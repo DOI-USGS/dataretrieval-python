@@ -292,9 +292,10 @@ service.
 
 **Dialect**: The per-API differences the shared OGC code needs to
 serve two services from one code path: which collections must be POSTed as
-CQL2, which render dates date-only, which columns to coerce and sort by. An
-adapter supplies one and the shared code reads it, so protocol code
-names no service.
+CQL2, which render dates date-only, which columns to coerce and sort by, and
+the shortest time chunk for each collection whose interval divides. An
+adapter supplies one and the shared code reads it, which is how protocol code
+stays free of service names.
 
 **Single-shot adapter**: An adapter whose query is always exactly one request:
 WQP, NLDI, and StreamStats. Nothing divides and nothing
