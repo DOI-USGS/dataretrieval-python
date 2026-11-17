@@ -478,8 +478,9 @@ class NgwmnConfiguration(
     concurrency : int or str, optional
         Maximum number of chunks fetched concurrently, or ``"unbounded"``.
     parallel_chunks : int, optional
-        Baseline fan-out for multi-value queries. Each chunk counts
-        against the rate limit, so raise it only for pulls you know are large.
+        Baseline fan-out for queries with a multi-value argument or a closed
+        ``datetime`` interval. Each chunk counts against the rate limit, so
+        raise it only for pulls you know are large.
     """
 
     adapter: ClassVar[str] = "ngwmn"
