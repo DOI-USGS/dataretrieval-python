@@ -240,7 +240,7 @@ def test_elapsed_retry_after_still_backs_off() -> None:
 def _dns_failure(errno: int) -> NetworkError:
     """A DNS failure shaped the way one reaches the retry loop.
 
-    httpx2 and httpcore link their wrappers with ``__context__`` (implicit
+    httpx2 and httpcore2 link their wrappers with ``__context__`` (implicit
     chaining), not ``__cause__``, so a walker following only explicit causes
     never reaches the ``gaierror``.
     """
