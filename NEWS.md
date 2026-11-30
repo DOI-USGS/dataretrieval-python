@@ -1,3 +1,18 @@
+**11/30/2026:** Water Data and NGWMN OGC responses build frames faster
+for flat properties and point geometries, with unchanged results,
+and a fan-out no longer holds each chunk's page body in memory
+for the life of the call.
+**Behavior change:** the raw aggregate response reached through `partial_response`
+-- on `ChunkInterrupted`, `FanOutInterrupted`, and the `ChunkedCall` they carry --
+now has an empty body rather than one arbitrary page's bytes.
+Status, headers, URL, and elapsed are unchanged; the data is the returned frame.
+Response metadata is unaffected: it has never retained the response object.
+The page-body lifetime contract is documented in
+[ADR 0006](docs/source/architecture/decisions/0006-service-neutral-transport.rst).
+**Deprecation:** `utils.format_datetime` now emits a `DeprecationWarning`
+and will be removed on or after 2027-11-30.
+Combine the columns with `pandas.to_datetime` directly.
+
 **11/21/2026:** **Bug fix:** `waterdata.get_ratings()` searched every collection in the Water Data STAC catalog. Since USGS added the `daily` and `continuous` collections in October 2026, `get_ratings(..., download_and_parse=False)` with a list of `file_type`s also returned each monitoring location's `daily` and `continuous` items: `get_ratings(monitoring_location_id="USGS-01104475", file_type=["exsa", "corr"], download_and_parse=False)` returned 5 items instead of 3. The search is now limited to the `ratings` collection. A single `file_type`, and the default `download_and_parse=True`, already returned only rating files.
 
 **11/20/2026:** **Bug fix:** `utils.query()` and the legacy `wqp` getters dropped any query value that was not a string or a list, with no error. `wqp.what_sites(lat=44.2, long=-88.9, within=2.5)` sent no location filter, and a number or `True` passed to any of them was omitted from the request. Numbers and booleans are now sent (`44.2`, `5`, `true`). Strings, lists and `None` behave as before.
