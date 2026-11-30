@@ -56,7 +56,7 @@ _OUTPUT_ID_BY_REFERENCE_COLLECTION: dict[str, str] = {
 
 
 def get_reference_table(
-    collection: str,
+    collection: METADATA_COLLECTIONS,
     limit: int | None = None,
     query: dict[str, Any] | None = None,
     max_rows: int | None = None,
