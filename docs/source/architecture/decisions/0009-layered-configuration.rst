@@ -123,12 +123,11 @@ Supporting decisions:
   matched as well as the host, because redirects and server-supplied next-page
   links are attacker-influenced data and a downgrade to http would send the
   credential in clear text. Userinfo on a caller-supplied URL is
-  stripped before the request is built, so ``httpx`` cannot build an
+  stripped before the request is built, so ``httpx2`` cannot build an
   ``Authorization`` header nobody configured. This states the predicate ADR
   0006 defers to the credentials leaf.
-- **TOML, read with** ``tomllib``. Stdlib from Python 3.11; the ``tomli``
-  backport is declared under an environment marker and is dropped when
-  ``requires-python`` moves to ``>=3.11``. YAML was rejected because PyYAML is
+- **TOML, read with** ``tomllib``. Stdlib from Python 3.11, the minimum
+  supported version, so no backport is needed. YAML was rejected because PyYAML is
   a dependency at every Python version and the settings are flat.
 - **Not every setting gets an environment variable.** ``parallel_chunks``
   spends rate-limit quota and must stay a deliberate choice: the library cannot
@@ -158,7 +157,7 @@ Supporting decisions:
   ``[profiles.<name>]`` table is opt-in per run, which is the scope this setting
   needs; the top-level form still works, but warns.
 - **``dataretrieval.configuration`` is a lightweight leaf.** It uses only the
-  standard library, the ``tomli`` backport on Python 3.10, and
+  standard library and
   ``dataretrieval.exceptions`` -- itself a dependency-free leaf, so this adds no
   dependencies and cannot create an import cycle. It is read by ``utils``
   (headers), ``ogc.chunking``, ``ogc.retry``, and ``ogc.progress``, so under
@@ -213,17 +212,16 @@ Consequences
   existing environment-variable users are unaffected.
 - A configuration file becomes a supported artifact whose format is now a
   compatibility surface.
-- The minimum Python version and the file format are coupled: raising
-  ``requires-python`` to ``>=3.11`` drops the ``tomli`` dependency with no
-  other change.
+- The minimum Python version and the file format are coupled: the
+  ``tomli`` backport was dropped when ``requires-python`` rose to ``>=3.11``,
+  with no other change.
 
 Compliance
 ----------
 
 ``tests/architecture_test.py::test_config_is_a_standard_library_only_leaf``
 asserts the module imports nothing from ``dataretrieval`` other than the
-``exceptions`` taxonomy leaf, and no third-party package other than the
-``tomli`` backport.
+``exceptions`` taxonomy leaf, and no third-party package at all.
 ``tests/configuration_test.py`` covers the precedence chain, per-setting merging,
 thread and asyncio isolation, host scoping for file-sourced keys, redaction in
 ``show_configuration``, and rejection of credential parameters on public getters.

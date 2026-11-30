@@ -38,8 +38,7 @@ column uses with pandas 3:
     >>> df["monitoring_location_id"].dtype.storage
     'pyarrow'
 
-pandas 2 stores text as ``object`` whether or not pyarrow is installed. Python
-3.10 gets pandas 2, because pandas 3 requires Python 3.11 or later.
+pandas 2 stores text as ``object`` whether or not pyarrow is installed.
 
 
 Converting to Arrow dtypes
