@@ -14,13 +14,15 @@ import warnings
 from collections.abc import Iterable
 from typing import Any, Literal, get_args
 
+import anyio
 import httpx
 import pandas as pd
 
+from dataretrieval._validation import render_options
 from dataretrieval.exceptions import DataRetrievalError, SkippedRatingWarning
-from dataretrieval.ogc.dates import _DURATION_RE, _format_api_dates
+from dataretrieval.ogc.dates import _DURATION_RE, _coerce_to_list, _format_api_dates
 from dataretrieval.ogc.errors import _raise_for_non_200
-from dataretrieval.ogc.filters import _quote_cql_str
+from dataretrieval.ogc.filters import _cql_in_clause
 from dataretrieval.ogc.requests import _check_monitoring_location_id
 from dataretrieval.rdb import extract_rdb_comment, read_rdb
 from dataretrieval.transport.fanout import FanOut, active_client
@@ -79,10 +81,13 @@ def get_ratings(
         (the default), the parsed ``DataFrame`` is returned without
         persisting the bytes to disk; ``df.attrs["url"]`` still records
         where each rating came from.
-    time : string or list of strings, optional
-        STAC ``datetime`` filter (passed through verbatim under that name)
-        — a single date / datetime, or an interval (``"start/end"``,
-        optionally half-bounded with ``..``). ISO 8601 *durations*
+    time : string, date, datetime, or pandas.Timestamp, or a list of them, optional
+        STAC ``datetime`` filter — a single date / datetime, an interval
+        (``"start/end"``, optionally half-bounded with ``..``), or a list of
+        two values with ``None`` for an open end (``["2026-04-29", None]``).
+        An interval string is read like the list form: each side is
+        converted to UTC, and a naive one is UTC, as in pandas. A value
+        that is not a date raises ``ValueError``. ISO 8601 *durations*
         (``"P1M"``, ``"PT36H"``, …) are **not** supported by the
         rating-curve service; passing one raises ``ValueError``.
     bbox : list of numbers, optional
@@ -94,8 +99,7 @@ def get_ratings(
     download_and_parse : bool, default ``True``
         If ``True``, download every matching RDB file and parse it into a
         ``DataFrame``. If ``False``, return the raw list of STAC feature
-        dicts so the caller can inspect what's available before pulling
-        bytes.
+        dicts so the caller can inspect what's available before downloading.
     ssl_check : bool, default ``True``
         Verify the server's SSL certificate.
 
@@ -104,7 +108,7 @@ def get_ratings(
     dict[str, pandas.DataFrame] or list[dict]
         When ``download_and_parse=True`` (the default), a dict keyed by
         feature ID (e.g. ``"USGS-01104475.exsa.rdb"``) mapping to a parsed
-        ``DataFrame``. Each frame carries provenance in
+        ``DataFrame``. Each frame records provenance in
         ``df.attrs["comment"]`` (the RDB ``#``-prefixed header lines, like
         rating id, parameter, last-shifted timestamp) and
         ``df.attrs["url"]`` (the asset URL it was fetched from). When
@@ -122,24 +126,22 @@ def get_ratings(
         or :class:`~dataretrieval.exceptions.NetworkError` if a request
         can't reach the service in a way retrying cannot fix.
     FanOutInterrupted
-        A transient failure (429 / 5xx / timeout) survived the built-in
-        retries during the search or a download. ``exc.call.resume()``
-        finishes the interrupted stage (see :doc:`/userguide/errors`); the
-        assembled per-feature dict is returned by a fresh ``get_ratings``
-        call.
+        A transient failure (429 / 5xx / timeout) was not resolved by the built-in
+        retries during the search or a download. ``exc.call.resume()`` finishes the
+        interrupted stage (see :doc:`/userguide/errors`); the assembled per-feature dict
+        is returned by a new ``get_ratings`` call.
 
     Warns
     -----
     SkippedRatingWarning
-        One feature of the batch failed *deterministically* -- a stale
-        catalog entry (404 on its data asset), a feature with no data asset,
-        a malformed RDB file. That feature is skipped and its id is absent
-        from the returned dict; the rest of the batch is unaffected. A site
-        with no published rating never warns -- it matches no feature in the
-        search, so there is nothing to skip. See
+        One feature of the batch failed *deterministically* -- a stale catalog entry
+        (404 on its data asset), a feature with no data asset, a malformed RDB file.
+        That feature is skipped and its id is absent from the returned dict; the rest of
+        the batch is unaffected. A monitoring location with no published rating never
+        produces a warning -- it matches no feature in the search, so there is nothing
+        to skip. See
         :class:`~dataretrieval.exceptions.SkippedItemWarning` for the policy
-        (transients never skip) and the ``filterwarnings`` recipe that makes
-        a skip fatal.
+        (transients never skip) and the ``filterwarnings`` call that makes a skip fatal.
 
     Examples
     --------
@@ -174,21 +176,22 @@ def get_ratings(
     """
     monitoring_location_id = _check_monitoring_location_id(monitoring_location_id)
     file_types = _as_list(file_type)
-    invalid = [ft for ft in file_types if ft not in _VALID_FILE_TYPES]
-    if invalid:
-        raise ValueError(
-            f"Invalid file_type {invalid!r}; "
-            f"valid options are {list(_VALID_FILE_TYPES)}."
+    _validate_file_types(file_types)
+    _validate_time_no_duration(time)
+    time_str = (
+        _format_api_dates(
+            time,
+            name="time",
+            single_value_hint="an instant ('2020-01-01')",
+            # The STAC firewall rejects ``datetime=../2026-01-01`` with HTTP
+            # 403; STAC treats an empty start (``/2026-01-01``) as open.
+            open_start="",
         )
+        if time is not None
+        else None
+    )
 
-    if time is not None and any(_DURATION_RE.match(str(v)) for v in _as_list(time)):
-        raise ValueError(
-            "ISO 8601 durations (e.g. 'P7D') are not supported in `time` "
-            "for the rating-curve service. Provide a date or interval instead."
-        )
-    time_str = _format_api_dates(time) if time is not None else None
-
-    # Mirror R: pin file_type server-side only when one type is requested.
+    # Match R: set file_type server-side only when one type is requested.
     server_file_type = file_types[0] if len(file_types) == 1 else None
     filter_str = _build_filter(monitoring_location_id, server_file_type)
 
@@ -197,10 +200,7 @@ def get_ratings(
     if not download_and_parse:
         return features
 
-    requested = set(file_types)
-    matching = [
-        f for f in features if f.get("properties", {}).get("file_type") in requested
-    ]
+    matching = _filter_features_by_type(features, file_types)
 
     if file_path is not None:
         os.makedirs(file_path, exist_ok=True)
@@ -213,6 +213,40 @@ def _as_list(x: str | Iterable[str]) -> list[str]:
     return [x] if isinstance(x, str) else list(x)
 
 
+def _validate_file_types(file_types: list[str]) -> None:
+    """Raise ValueError for any unrecognized file type."""
+    invalid = [ft for ft in file_types if ft not in _VALID_FILE_TYPES]
+    if invalid:
+        raise ValueError(
+            f"Invalid file_type: {render_options(invalid)}. "
+            f"Valid options are: {render_options(_VALID_FILE_TYPES)}."
+        )
+
+
+def _validate_time_no_duration(time: str | list[str] | None) -> None:
+    """Raise ValueError if ``time`` contains an ISO 8601 duration."""
+    if time is None:
+        return
+    # ``_coerce_to_list`` keeps a lone ``date``/``Timestamp`` whole, where
+    # ``_as_list`` would try to iterate it.
+    values = _coerce_to_list(time, "time")
+    if any(isinstance(v, str) and _DURATION_RE.match(v) for v in values):
+        raise ValueError(
+            "ISO 8601 durations (e.g. 'P7D') are not supported in `time` "
+            "for the rating-curve service. Provide a date or interval instead."
+        )
+
+
+def _filter_features_by_type(
+    features: list[dict[str, Any]], file_types: list[str]
+) -> list[dict[str, Any]]:
+    """Return only features whose file_type matches the requested types."""
+    requested = set(file_types)
+    return [
+        f for f in features if f.get("properties", {}).get("file_type") in requested
+    ]
+
+
 def _build_filter(
     monitoring_location_id: str | list[str] | None,
     file_type: str | None,
@@ -223,11 +257,16 @@ def _build_filter(
     """
     parts: list[str] = []
     if monitoring_location_id is not None:
-        ids = _as_list(monitoring_location_id)
-        joined = "', '".join(_quote_cql_str(i) for i in ids)
-        parts.append(f"monitoring_location_id IN ('{joined}')")
+        parts.append(
+            _cql_in_clause(
+                "monitoring_location_id",
+                _as_list(monitoring_location_id),
+                remedy="Pass an 'AGENCY-ID' id, e.g., 'USGS-01646500'.",
+            )
+        )
     if file_type is not None:
-        parts.append(f"file_type = '{_quote_cql_str(file_type)}'")
+        # Already checked against _VALID_FILE_TYPES, none of which has a quote.
+        parts.append(f"file_type = '{file_type}'")
     return " AND ".join(parts) if parts else None
 
 
@@ -238,17 +277,22 @@ def _search(
     limit: int,
     ssl_check: bool,
 ) -> list[dict[str, Any]]:
-    """Run STAC ``/search`` and return ALL matching features.
+    """Run STAC ``/search`` and return all matching features.
 
     ``limit`` is the page size (clamped to the service maximum of 10,000); the
     STAC ``next`` link is followed until exhausted so a result set larger than
-    one page isn't silently truncated.
+    one page is not truncated.
 
     The page walk is :func:`~dataretrieval.transport.pagination.run_paginated`
-    with STAC strategies. Pages carry features rather than rows, so each page
+    with STAC strategies. Pages hold features rather than rows, so each page
     frame wraps the raw feature dicts in a single ``feature`` column.
     """
-    query_params: dict[str, Any] = {"limit": min(limit, 10000)}
+    # ``/search`` spans every catalog collection. Unscoped, a search for one
+    # monitoring location also returns its ``daily`` and ``continuous`` items.
+    query_params: dict[str, Any] = {
+        "collections": "ratings",
+        "limit": min(limit, 10000),
+    }
     if filter_str is not None:
         query_params["filter"] = filter_str
     if time_str is not None:
@@ -262,13 +306,13 @@ def _search(
     def parse_response(resp: httpx.Response) -> tuple[pd.DataFrame, str | None]:
         body = resp.json()
         page = pd.DataFrame({"feature": body.get("features", [])})
-        # The STAC ``next`` link is a fully-formed GET href carrying the
+        # The STAC ``next`` link is a complete GET href that includes the
         # limit/filter/bbox and a continuation token, so it becomes the
         # cursor verbatim -- except for the shared safety policy: the href is
         # response data, so it is checked before it becomes a request. A link
-        # to another host would carry this request's API key off the
-        # authorized host, and one carrying ``user:pass@`` would mint an
-        # ``Authorization: Basic`` header the caller never configured.
+        # to another host would send this request's API key to a host
+        # other than the authorized one, and one with ``user:pass@`` would
+        # produce an ``Authorization: Basic`` header the caller never configured.
         href = next(
             (lnk["href"] for lnk in body.get("links", []) if lnk.get("rel") == "next"),
             None,
@@ -306,13 +350,19 @@ def _inert_response(
 ) -> httpx.Response:
     """A body-less stand-in the executor can aggregate.
 
-    The executor keeps every completed item's response until the drive ends,
+    The executor keeps every completed item's response until the run ends,
     but its aggregation reads only status, headers, and URL -- never the
-    body. Handing it a stand-in keeps a large batch from pinning every
-    downloaded file in memory for the whole drive. ``elapsed`` is left
+    body. Passing it a stand-in keeps a large batch from holding every
+    downloaded file in memory for the whole run. ``elapsed`` is left
     unset; the aggregate's ``_safe_elapsed`` treats that as zero.
     """
     return httpx.Response(status, headers=headers, request=httpx.Request("GET", url))
+
+
+def _write_rating(path: str, body: str) -> None:
+    """Write one rating to disk as UTF-8, preserving line endings."""
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        f.write(body)
 
 
 async def _fetch_rating(
@@ -320,25 +370,29 @@ async def _fetch_rating(
 ) -> tuple[pd.DataFrame, httpx.Response]:
     """Fetch one feature's data asset, parse RDB, optionally persist to disk.
 
-    Headers are evaluated against each asset href -- assets can live on a
-    different host than the catalog, and must not inherit its auth. Runs
-    inside a drive: the executor publishes the shared client before any
-    fetch starts.
+    Headers are evaluated against each asset href -- assets can be on a different host
+    than the catalog, and must not receive its credentials. Runs inside a fan-out run:
+    the executor sets the shared client before any fetch starts.
     """
     fid = feature["id"]
     href = _asset_href(feature)
     if not href:
-        raise ValueError(f"STAC feature {fid!r} carries no data asset href.")
+        raise ValueError(
+            f"Rating feature {fid!r} has no download URL, so there is nothing "
+            "to fetch. Retrying will not help; exclude this monitoring "
+            "location, or report it if a rating curve file is expected."
+        )
     headers = _default_headers(href)
     session = active_client()
     if session is None:
-        raise RuntimeError("_fetch_rating must run inside a FanOut drive.")
+        raise RuntimeError("_fetch_rating must run inside a FanOut run.")
     response = await session.get(href, headers=headers)
     _raise_for_non_200(response)
 
     if file_path is not None:
-        with open(os.path.join(file_path, fid), "w") as f:
-            f.write(response.text)
+        await anyio.to_thread.run_sync(
+            _write_rating, os.path.join(file_path, fid), response.text
+        )
 
     df = read_rdb(response.text)
     df.attrs["comment"] = extract_rdb_comment(response.text)
@@ -353,10 +407,10 @@ def _download_all(
 ) -> dict[str, pd.DataFrame]:
     """Download every feature's rating over the shared fan-out executor.
 
-    The plan is the feature list itself -- ``FanOut`` asks a plan only to be
+    The plan is the feature list itself -- ``FanOut`` requires a plan only to be
     sized and iterable -- so the downloads get bounded concurrency,
     per-attempt retry, the progress line, and the resumable interruption
-    taxonomy in place of the previous serial loop, which had none of them.
+    taxonomy.
 
     Failure policy (rationale on
     :class:`~dataretrieval.exceptions.SkippedItemWarning`): a *transient*
@@ -365,15 +419,15 @@ def _download_all(
     warns with :class:`~dataretrieval.exceptions.SkippedRatingWarning` and
     skips the feature. ``OSError`` writing ``file_path`` propagates -- a
     local disk problem is not a per-feature condition. Raw ``httpx`` errors
-    pass through untouched so the executor can classify and retry them.
+    pass through unchanged so the executor can classify and retry them.
 
     The public result is a dict keyed by feature id, so the fetch closure
     accumulates it; the executor's combined frame is not the return shape and
-    is discarded. Both outcomes hand the executor a body-less
+    is discarded. Both outcomes return to the executor a body-less
     :func:`_inert_response` -- a skip so the item counts as complete (a later
     ``resume()`` continues past it rather than re-attempting), a success so
-    the drive doesn't pin every downloaded file in memory while keeping the
-    real status and quota headers for aggregation.
+    the run does not hold every downloaded file in memory while keeping the
+    response's status and quota headers for aggregation.
     """
     out: dict[str, pd.DataFrame] = {}
     if not features:

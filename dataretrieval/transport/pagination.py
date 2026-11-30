@@ -21,6 +21,7 @@ from dataretrieval.combining import (
     _merge_response,
     _safe_elapsed,
 )
+from dataretrieval.credentials import accepts_api_key
 from dataretrieval.exceptions import DataRetrievalError, RateLimited
 
 # One-way: ``fanout`` does not import this module, so this edge cannot cycle.
@@ -42,11 +43,10 @@ _Cursor = TypeVar("_Cursor")
 async def _client_for(
     client: httpx.AsyncClient | None,
 ) -> AsyncIterator[httpx.AsyncClient]:
-    """Borrow a client: the caller's, else the running drive's, else a new one.
+    """Choose a client: the caller's, else the running fan-out's, else a new one.
 
-    Preferring the executor's published client over a fresh one keeps every
-    page of every request on one connection pool. Both callers wanted that and
-    each spelled it itself before it moved here.
+    Preferring the executor's shared client over a new one keeps every
+    page of every request on one connection pool.
     """
     borrowed = client if client is not None else active_client()
     if borrowed is not None:
@@ -56,8 +56,12 @@ async def _client_for(
         yield new
 
 
-def paginated_failure_message(pages_collected: int, cause: BaseException) -> str:
-    """Build a recovery-oriented message for an interrupted page walk."""
+def paginated_failure_message(
+    pages_collected: int,
+    cause: BaseException,
+    url: str | httpx.URL | None = None,
+) -> str:
+    """Build a message that names the recovery action for an interrupted page walk."""
     cause_str = str(cause).removesuffix(".")
     if not cause_str.strip():
         cause_str = type(cause).__name__
@@ -65,11 +69,13 @@ def paginated_failure_message(pages_collected: int, cause: BaseException) -> str
         action = "wait for the rate-limit window to reset and retry"
     else:
         action = "retry the request (possibly after a short backoff)"
+    # The token advice applies only to the host that accepts one.
+    token_advice = ", or obtain an API token" if accepts_api_key(url) else ""
     return (
         f"Paginated request failed after collecting {pages_collected} "
         f"page(s): {cause_str}. To recover: {action}, reduce the "
         f"request size (e.g. fewer locations, a shorter time range, or "
-        f"a smaller ``limit``), or obtain an API token."
+        f"a smaller ``limit``){token_advice}."
     )
 
 
@@ -93,7 +99,7 @@ async def paginate(
     reporter = _progress.current()
 
     def report_page(page: httpx.Response, frame: pd.DataFrame) -> None:
-        note_progress()  # a walk still delivering pages is not stalled
+        note_progress()  # a walk still receiving pages is not stalled
         if reporter is not None:
             reporter.set_rate_remaining(
                 page.headers.get(_QUOTA_HEADER),
@@ -109,9 +115,11 @@ async def paginate(
 
         try:
             frame, cursor = parse_response(response)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             logger.warning("Initial response parse failed.")
-            raise DataRetrievalError(paginated_failure_message(0, exc)) from exc
+            raise DataRetrievalError(
+                paginated_failure_message(0, exc, response.url)
+            ) from exc
 
         frames = [frame]
         nrows = len(frame)
@@ -132,12 +140,12 @@ async def paginate(
                 nrows += len(frame)
                 total_elapsed += _safe_elapsed(response)
                 report_page(response, frame)
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 logger.warning(
                     "Request failed at cursor %r. Data download interrupted.", cursor
                 )
                 raise DataRetrievalError(
-                    paginated_failure_message(len(frames), exc)
+                    paginated_failure_message(len(frames), exc, response.url)
                 ) from exc
 
         final_response = _merge_response(
@@ -165,14 +173,13 @@ def run_paginated(
     canonical_url: str | None = None,
     adapter: str | None = None,
 ) -> tuple[pd.DataFrame, Any]:
-    """Drive one full page walk per request through the shared executor.
+    """Run one full page walk per request through the shared executor.
 
     The adapter supplies its strategies (``parse_response``, ``follow_up``,
-    ``raise_for_status``, and optionally ``finalize``); this driver owns the
-    composition three adapters used to copy -- each request paginated on the
-    client the executor publishes unless ``client`` is injected, the retry
-    policy, bounded concurrency, and the canonical URL the aggregate reports
-    (the first request's, unless overridden).
+    ``raise_for_status``, and optionally ``finalize``); this driver owns the composition
+    -- each request paginated on the client the executor sets on ``_active_client``
+    unless ``client`` is injected, the retry policy, bounded concurrency, and the
+    canonical URL the aggregate reports (the first request's, unless overridden).
 
     Raw transport errors need no mapping in the strategies: the executor
     retries them and normalizes a deterministic one into the typed

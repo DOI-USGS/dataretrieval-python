@@ -4,7 +4,7 @@ See https://waterqualitydata.us/webservices_documentation for the API reference.
 
 .. todo::
 
-    - implement other services like Organization, Activity, etc.
+    - implement other collections like Organization, Activity, etc.
 
 """
 
@@ -12,12 +12,10 @@ from __future__ import annotations
 
 import warnings
 from dataclasses import dataclass
-from io import StringIO
-from typing import TYPE_CHECKING, Any, ClassVar
-
-import pandas as pd
+from typing import TYPE_CHECKING, Any, ClassVar, NamedTuple
 
 from dataretrieval import configuration as _configuration
+from dataretrieval._csv import read_code_csv
 from dataretrieval._response_metadata import BaseMetadata
 from dataretrieval._validation import require_one_of
 from dataretrieval.configuration import (
@@ -29,7 +27,7 @@ from dataretrieval.configuration import (
 from dataretrieval.credentials import refuse_credential_keywords
 from dataretrieval.exceptions import DataCurrencyWarning
 
-from ._querying import _query_with_retry
+from ._querying import _materialize_query_iterables, _query_with_retry
 from ._wqx import _attach_datetime_columns
 
 __all__ = [
@@ -56,12 +54,12 @@ if TYPE_CHECKING:
 
 #: Root the Water Quality Portal serves both its interfaces from. Private
 #: because the two builders below are the documented way to name a WQP URL;
-#: this is only the piece they share, and the piece a redirect replaces.
+#: this is only the part they share, and the part a redirect replaces.
 _WQP_BASE_URL = "https://www.waterqualitydata.us"
 
 result_profiles_wqx3 = ["basicPhysChem", "fullPhysChem", "narrow"]
 result_profiles_legacy = ["biological", "narrowResult", "resultPhysChem"]
-activity_profiles_legacy = ["activityAll"]
+activity_profiles_legacy = ["activity", "activityAll"]
 services_wqx3 = ["Activity", "Result", "Station"]
 services_legacy = [
     "Activity",
@@ -76,32 +74,90 @@ services_legacy = [
 ]
 
 
-def _is_code_column(name: str) -> bool:
-    """Report whether a WQP column name denotes a code or identifier.
+class _ProfileRule(NamedTuple):
+    """The ``dataProfile`` contract for one ``(service, legacy)`` pair."""
 
-    Such columns (HUCs, parameter codes, FIPS codes) have leading zeros that
-    are significant and must be preserved as ``str``. A name qualifies if it
-    ends with "code" or contains "identifier", "huc", or "fips".
-    """
-    lname = name.lower()
-    return lname.endswith("code") or any(
-        token in lname for token in ("identifier", "huc", "fips")
+    valid: list[str]
+    default: str | None = None
+
+
+# The dataProfile vocabulary, and any default, per service and profile.
+# An absent key means the service does not accept dataProfile at all.
+_PROFILE_RULES: dict[tuple[str, bool], _ProfileRule] = {
+    ("Result", True): _ProfileRule(result_profiles_legacy),
+    ("Result", False): _ProfileRule(result_profiles_wqx3, default="fullPhysChem"),
+    ("Activity", True): _ProfileRule(activity_profiles_legacy),
+}
+
+
+def _resolve_profile(
+    service: str, legacy: bool, kwargs: dict[str, Any]
+) -> dict[str, Any]:
+    """Validate ``dataProfile`` for a WQP service and apply the service default."""
+    rule = _PROFILE_RULES.get((service, legacy))
+    profile = kwargs.get("dataProfile")
+
+    if profile is None:
+        if rule is not None and rule.default is not None:
+            kwargs["dataProfile"] = rule.default
+        return kwargs
+
+    if rule is None:
+        raise ValueError(
+            f"The {service!r} service does not accept a dataProfile parameter. "
+            f"Remove dataProfile={profile!r} from your call."
+        )
+
+    kind = "legacy" if legacy else "WQX3.0"
+    require_one_of(
+        profile,
+        rule.valid,
+        name="dataProfile",
+        context=f"{kind} {service} service",
     )
+    return kwargs
 
 
-def _read_wqp_csv(text: str) -> DataFrame:
-    """Read a WQP CSV, forcing code/identifier columns to ``str``.
+def _query_wqp(
+    service: str,
+    *,
+    ssl_check: bool,
+    legacy: bool,
+    **kwargs: Any,
+) -> tuple[DataFrame, WQP_Metadata]:
+    """Run one WQP getter query against the selected collection.
 
-    WQP returns codes with significant leading zeros — HUCs, parameter codes
-    (``USGSpcode``), FIPS state/county codes. A bare ``read_csv`` infers those
-    as int/float and silently drops the zeros (``"00060"`` -> ``60``, HUC8
-    ``"07090002"`` -> ``7090002``). Read the header first, then re-read with
-    ``dtype=str`` for every column that :func:`_is_code_column` flags, so the
-    zeros survive.
+    Collections with a WQX3.0 equivalent (those in :data:`services_wqx3`,
+    which keeps its legacy name) use :func:`wqx3_url` when ``legacy=False``
+    and :func:`wqp_url` otherwise. Legacy-only collections route through
+    :func:`_legacy_only_url`, which warns and falls back to the legacy
+    profile. ``dataProfile`` is validated against :data:`_PROFILE_RULES`, and
+    the CSV response is parsed via :func:`dataretrieval._csv.read_code_csv`.
     """
-    columns = pd.read_csv(StringIO(text), delimiter=",", nrows=0).columns
-    str_cols = {col: str for col in columns if _is_code_column(col)}
-    return pd.read_csv(StringIO(text), delimiter=",", low_memory=False, dtype=str_cols)
+    kwargs = _check_kwargs(kwargs)
+    kwargs = _resolve_profile(service, legacy, kwargs)
+
+    # WQX3 rejects semicolon-joined array filters, so only the legacy
+    # interface gets a delimiter; delimiter=None repeats the key instead.
+    if service not in services_wqx3:
+        url = _legacy_only_url(service, legacy=legacy)
+        delimiter = ";"
+    elif legacy:
+        url = wqp_url(service)
+        delimiter = ";"
+    else:
+        url = wqx3_url(service)
+        delimiter = None
+
+    response = _query_with_retry(
+        url, payload=kwargs, delimiter=delimiter, ssl_check=ssl_check, adapter="wqp"
+    )
+    df = read_code_csv(response.text)
+    # Only get_results documents the appended DateTime columns and the
+    # activity-start sort, so the other collections keep their parsed shape.
+    if service == "Result":
+        df = _attach_datetime_columns(df)
+    return df, WQP_Metadata(response, **kwargs)
 
 
 def get_results(
@@ -138,8 +194,8 @@ def get_results(
         US state FIPS code (Example: Illinois is "US:17").
     countycode : string
         US county FIPS code.
-    huc : string
-        Eight-digit hydrologic unit (HUC), delimited by semicolons.
+    huc : string or iterable of strings
+        Eight-digit hydrologic unit (HUC).
     bBox : string
         Search bounding box (Example: bBox=-92.8,44.2,-88.9,46.0).
     lat : string
@@ -148,18 +204,17 @@ def get_results(
         Radial-search central longitude in WGS84 decimal degrees.
     within : string
         Radial-search distance in decimal miles.
-    pCode : string
-        Five-digit USGS parameter code, delimited by semicolons.
-        NWIS only.
+    pCode : string or iterable of strings
+        Five-digit USGS parameter code. NWIS only.
     startDateLo : string
         Date of the earliest desired data-collection activity,
         expressed as 'MM-DD-YYYY'.
     startDateHi : string
         Date of the last desired data-collection activity,
         expressed as 'MM-DD-YYYY'.
-    characteristicName : string
-        One or more case-sensitive characteristic names, separated by
-        semicolons (https://www.waterqualitydata.us/public_srsnames/).
+    characteristicName : string or iterable of strings
+        One or more case-sensitive characteristic names
+        (https://www.waterqualitydata.us/public_srsnames/).
     mimeType : string
         Output format. Only 'csv' is supported at this time.
 
@@ -195,62 +250,7 @@ def get_results(
         ... )
 
     """
-
-    kwargs = _check_kwargs(kwargs)
-
-    if legacy is True:
-        valid_profiles = result_profiles_legacy
-        kind = "legacy"
-        url = wqp_url("Result")
-    else:
-        valid_profiles = result_profiles_wqx3
-        kind = "WQX3.0"
-        url = wqx3_url("Result")
-
-    profile = kwargs.get("dataProfile")
-    if profile is not None:
-        require_one_of(
-            profile, valid_profiles, name="dataProfile", context=f"{kind} results"
-        )
-    if legacy is not True and profile is None:
-        kwargs["dataProfile"] = "fullPhysChem"
-
-    response = _query_with_retry(
-        url, kwargs, delimiter=";", ssl_check=ssl_check, adapter="wqp"
-    )
-
-    df = _read_wqp_csv(response.text)
-    df = _attach_datetime_columns(df)
-    return df, WQP_Metadata(response, **kwargs)
-
-
-def _what(
-    service: str,
-    *,
-    ssl_check: bool,
-    legacy: bool,
-    **kwargs: Any,
-) -> tuple[DataFrame, WQP_Metadata]:
-    """Shared implementation for the ``what_*`` metadata search functions.
-
-    ``service`` is the WQP service name (e.g. ``"Station"``). Services with a
-    WQX3.0 equivalent (those in :data:`services_wqx3`) use :func:`wqx3_url`
-    when ``legacy=False`` and :func:`wqp_url` otherwise. Legacy-only services
-    route through :func:`_legacy_only_url`, which warns and falls back to the
-    legacy profile. The CSV response is parsed via :func:`_read_wqp_csv`.
-    """
-    kwargs = _check_kwargs(kwargs)
-
-    if service in services_wqx3:
-        url = wqp_url(service) if legacy else wqx3_url(service)
-    else:
-        url = _legacy_only_url(service, legacy=legacy)
-
-    response = _query_with_retry(
-        url, payload=kwargs, delimiter=";", ssl_check=ssl_check, adapter="wqp"
-    )
-    df = _read_wqp_csv(response.text)
-    return df, WQP_Metadata(response, **kwargs)
+    return _query_wqp("Result", ssl_check=ssl_check, legacy=legacy, **kwargs)
 
 
 def what_sites(
@@ -297,7 +297,7 @@ def what_sites(
 
     """
 
-    return _what("Station", ssl_check=ssl_check, legacy=legacy, **kwargs)
+    return _query_wqp("Station", ssl_check=ssl_check, legacy=legacy, **kwargs)
 
 
 def what_organizations(
@@ -340,7 +340,7 @@ def what_organizations(
 
     """
 
-    return _what("Organization", ssl_check=ssl_check, legacy=legacy, **kwargs)
+    return _query_wqp("Organization", ssl_check=ssl_check, legacy=legacy, **kwargs)
 
 
 def what_projects(
@@ -383,7 +383,7 @@ def what_projects(
 
     """
 
-    return _what("Project", ssl_check=ssl_check, legacy=legacy, **kwargs)
+    return _query_wqp("Project", ssl_check=ssl_check, legacy=legacy, **kwargs)
 
 
 def what_activities(
@@ -439,7 +439,7 @@ def what_activities(
         ... )
     """
 
-    return _what("Activity", ssl_check=ssl_check, legacy=legacy, **kwargs)
+    return _query_wqp("Activity", ssl_check=ssl_check, legacy=legacy, **kwargs)
 
 
 def what_detection_limits(
@@ -488,7 +488,7 @@ def what_detection_limits(
 
     """
 
-    return _what(
+    return _query_wqp(
         "ResultDetectionQuantitationLimit",
         ssl_check=ssl_check,
         legacy=legacy,
@@ -536,7 +536,7 @@ def what_habitat_metrics(
 
     """
 
-    return _what("BiologicalMetric", ssl_check=ssl_check, legacy=legacy, **kwargs)
+    return _query_wqp("BiologicalMetric", ssl_check=ssl_check, legacy=legacy, **kwargs)
 
 
 def what_project_weights(
@@ -584,7 +584,7 @@ def what_project_weights(
 
     """
 
-    return _what(
+    return _query_wqp(
         "ProjectMonitoringLocationWeighting",
         ssl_check=ssl_check,
         legacy=legacy,
@@ -637,7 +637,7 @@ def what_activity_metrics(
 
     """
 
-    return _what("ActivityMetric", ssl_check=ssl_check, legacy=legacy, **kwargs)
+    return _query_wqp("ActivityMetric", ssl_check=ssl_check, legacy=legacy, **kwargs)
 
 
 def _validate_service(service: str, valid_services: list[str], profile: str) -> None:
@@ -650,10 +650,7 @@ def _service_base() -> str:
 
     The portal serves the legacy and WQX3 interfaces from one root under
     different paths, so a ``WqpConfiguration(base_url=...)`` names that root and
-    both follow it. Redirecting only the interface a caller happened to use
-    first would leave the other pointed at the service they were trying not to
-    talk to. Resolved per call, because a ``configure`` block is scoped to a
-    ``with`` statement.
+    both use it (ADR 0011).
     """
     return _configuration.base_url(adapter="wqp", default=_WQP_BASE_URL)
 
@@ -732,25 +729,37 @@ class WQP_Metadata(BaseMetadata):
 def _check_kwargs(kwargs: dict[str, Any]) -> dict[str, Any]:
     """Check kwargs for unsupported parameters.
 
-    Every WQP getter's ``**kwargs`` funnels through here on its way to the
-    query payload, so this is the choke point where a credential-shaped name is
+    Every WQP getter's ``**kwargs`` passes through here before it becomes the
+    query payload, so this is the one place where a credential-shaped name is
     refused. The predicate is the credentials leaf's, shared with Water Data's
     ``**queryables`` passthrough: ``api_key=`` is a plausible guess on any
-    getter now that ``configure(Configuration(api_key=...))`` is the spelling,
+    getter now that ``configure(Configuration(api_key=...))`` is the documented form,
     and this is the adapter with the widest passthrough -- ten getters, whose
-    filter names the portal rather than this package defines.
+    filter names the portal rather than this package defines. The returned
+    payload materializes non-string iterables as lists so one-shot iterators
+    remain reusable by both request serialization and response metadata.
     """
     refuse_credential_keywords(kwargs)
 
     mimetype = kwargs.get("mimeType")
     if mimetype == "geojson":
-        raise NotImplementedError("GeoJSON not yet supported. Set 'mimeType=csv'.")
+        raise NotImplementedError(
+            "GeoJSON is not supported by this package. Pass mimeType='csv' "
+            "(the default); coordinates are not in the default Result "
+            "profile -- get them from dataretrieval.wqp.what_sites "
+            "(LatitudeMeasure/LongitudeMeasure), from the returned "
+            "metadata's .site_info, or by passing legacy=False, whose "
+            "WQX3.0 profiles include Location_Latitude/Location_Longitude."
+        )
     elif mimetype != "csv" and mimetype is not None:
-        raise ValueError("Invalid mimeType. Set 'mimeType=csv'.")
+        raise ValueError(
+            f"Invalid mimeType: {mimetype!r}. Pass mimeType='csv', or omit it "
+            "-- csv is the only format this package parses."
+        )
     else:
         kwargs["mimeType"] = "csv"
 
-    return kwargs
+    return _materialize_query_iterables(kwargs)
 
 
 def _warn_wqx3_use() -> None:
@@ -773,8 +782,8 @@ def _warn_legacy_use() -> None:
 
 
 def _warn_wqx3_unavailable() -> None:
-    # stacklevel=4: warn -> _warn_wqx3_unavailable -> _legacy_only_url -> _what
-    # -> what_*, so the warning is attributed to the public ``what_*`` call.
+    # stacklevel=4: warn -> _warn_wqx3_unavailable -> _legacy_only_url ->
+    # _query_wqp -> what_*, so the warning is attributed to the public call.
     warnings.warn(
         "WQX3.0 profile not available, returning legacy profile.",
         UserWarning,
@@ -788,8 +797,8 @@ def _legacy_only_url(service: str, legacy: bool) -> str:
     Passing ``legacy=False`` to one of these helpers emits a ``UserWarning``
     explaining the fallback and *also* suppresses the legacy
     :class:`~dataretrieval.exceptions.DataCurrencyWarning` that ``wqp_url``
-    would otherwise raise. That warning's message claims setting
-    ``legacy=False`` removes it, which is a lie for endpoints that have no
+    would otherwise raise. That warning's message states that setting
+    ``legacy=False`` removes it, which is false for endpoints that have no
     WQX3.0 alternative.
     """
     with warnings.catch_warnings():
@@ -803,13 +812,11 @@ def _legacy_only_url(service: str, legacy: bool) -> str:
 class WqpConfiguration(_Redirectable, _Retrying, BaseConfiguration):
     """Settings for Water Quality Portal calls alone.
 
-    No fan-out dials: a WQP query is answered by a single request, so a
-    concurrency cap could only report a number nothing honours.
+    No fan-out settings: a WQP query is served by a single request, so a
+    concurrency cap could only report a number nothing reads.
 
-    Lives here rather than in :mod:`dataretrieval.configuration` because
-    *which* settings a service reads is the service's own knowledge (ADR
-    0011); what each of them means is shared, so the fields come from the
-    setting groups declared beside their grammar.
+    Declared here rather than in :mod:`dataretrieval.configuration`
+    (ADR 0011).
 
     Parameters
     ----------
@@ -820,14 +827,11 @@ class WqpConfiguration(_Redirectable, _Retrying, BaseConfiguration):
         stops.
     base_url : str, optional
         Root to send WQP requests to, instead of the portal's own. Both
-        interfaces hang off it, so one value moves the legacy ``/data/``
+        interfaces are built on it, so one value redirects the legacy ``/data/``
         and the WQX3 ``/wqx3/`` paths together. Code only: the file and
         the environment refuse it.
     """
 
-    # One request per call, so this service reads the retry dials and a
-    # redirectable base and no fan-out dial. Each setting is declared once,
-    # in :mod:`dataretrieval.configuration`, beside its grammar.
     adapter: ClassVar[str] = "wqp"
 
 

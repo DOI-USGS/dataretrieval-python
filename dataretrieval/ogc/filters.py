@@ -7,9 +7,10 @@ Public:
 Internal helpers used by ``chunking.multi_value_chunked``'s joint
 planner: ``_split_top_level_or`` (clause partitioning),
 ``_is_chunkable`` (filter-language gate), and
-``_check_numeric_filter_pitfall`` (the lexicographic-comparison guard).
-``_quote_cql_str`` escapes a single CQL-text string literal, shared by any
-getter that *builds* a CQL filter (e.g. ``waterdata.ratings``).
+``_check_numeric_filter_pitfall`` (the lexicographic-comparison check).
+``_cql_text_literal`` quotes a CQL-text string literal and ``_cql_in_clause``
+builds a ``prop IN (...)`` clause, for any getter that *builds* a CQL filter
+(the list fold in ``ogc.requests``, ``waterdata.ratings``).
 
 Other CQL shapes (``AND``, ``NOT``, ``LIKE``, spatial/temporal
 predicates, function calls) are forwarded verbatim — only top-level
@@ -20,6 +21,7 @@ can be union'd.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable, Iterator
 from typing import Any, Literal
 
 FILTER_LANG = Literal["cql-text", "cql-json"]
@@ -51,16 +53,28 @@ _BETWEEN_NUMERIC_RE = re.compile(
 _QUOTED_STR_RE = re.compile(r"'[^']*'")
 
 
-def _quote_cql_str(value: str) -> str:
-    """Escape a single-quoted CQL2-text literal by doubling embedded quotes.
+def _cql_text_literal(value: str, *, remedy: str) -> str:
+    """``value`` as a CQL-text string literal; ``remedy`` ends the error for a
+    value no literal can hold.
 
-    CQL2 text escapes a ``'`` inside a string literal by doubling it, so
-    ``O'Brien`` becomes ``O''Brien`` (wrap the result in ``'…'`` at the call
-    site). Defends against malformed filters / injection on arbitrary user
-    input. Shared by every getter that builds a CQL-text literal (e.g. the
-    STAC ``/search`` filter in ``waterdata.ratings``).
+    The Water Data parser rejects the ``''`` escape with HTTP 400, so a value
+    containing ``'`` is double-quoted instead. A double-quoted token that names
+    a property is read as that property, which no value containing ``'`` can.
     """
-    return value.replace("'", "''")
+    if "'" not in value:
+        return f"'{value}'"
+    if '"' not in value:
+        return f'"{value}"'
+    raise ValueError(
+        f"{value!r} contains both ' and \", which a CQL-text filter cannot "
+        f"express. {remedy}"
+    )
+
+
+def _cql_in_clause(prop: str, values: Iterable[Any], *, remedy: str) -> str:
+    """``prop IN ('a', 'b')``, each value a CQL-text string literal."""
+    quoted = ", ".join(_cql_text_literal(str(v), remedy=remedy) for v in values)
+    return f"{prop} IN ({quoted})"
 
 
 def _skip_space(expr: str, i: int) -> int:
@@ -73,10 +87,10 @@ def _skip_space(expr: str, i: int) -> int:
 def _resume_after_or(expr: str, i: int) -> int | None:
     """Where the clause after a top-level ``OR`` begins, if one starts at ``i``.
 
-    ``i`` is the index of a space that may open a ``<space>OR<space>``
-    separator. Returns the index of the next clause's first character, or
-    ``None`` when this space does not begin one -- so the caller's test is
-    "is this a separator?" rather than four nested boundary checks.
+    ``i`` is the index of a space that may open a ``<space>OR<space>`` separator.
+    Returns the index of the next clause's first character, or ``None`` when this space
+    does not begin one -- so the caller tests one condition rather than four nested
+    boundary checks.
 
     The trailing space is required: without it ``A ORDER BY b`` would split on
     the ``OR`` inside ``ORDER``.
@@ -90,39 +104,102 @@ def _resume_after_or(expr: str, i: int) -> int | None:
     return _skip_space(expr, after_word)
 
 
+def _skip_quoted(expr: str, i: int) -> int:
+    """Index just past the quoted span opening at ``i``.
+
+    An unterminated quote extends to the end of the expression. A doubled
+    ``''`` escape reads as close-then-reopen, which produces the same state.
+    """
+    close = expr.find(expr[i], i + 1)
+    return len(expr) if close == -1 else close + 1
+
+
+def _iter_top_level_spaces(expr: str) -> Iterator[int]:
+    """Yield the indices of whitespace outside quotes and parens.
+
+    Owns the depth/quote state so callers receive only split candidates; quoted
+    spans are skipped entirely.
+    """
+    depth = 0
+    i = 0
+    n = len(expr)
+    while i < n:
+        ch = expr[i]
+        if ch in ("'", '"'):
+            i = _skip_quoted(expr, i)
+            continue
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+        elif depth == 0 and ch.isspace():
+            yield i
+        i += 1
+
+
 def _split_top_level_or(expr: str) -> list[str]:
     """Split ``expr`` at each top-level ``OR``, respecting quotes and parens.
 
-    ``OR`` tokens inside ``(A OR B)`` or ``'word OR word'`` are left alone.
+    ``OR`` tokens inside ``(A OR B)`` or ``'word OR word'`` are not split.
     Matching is case-insensitive; whitespace around each part is stripped;
     empty parts are dropped.
     """
     parts: list[str] = []
     last = 0
-    depth = 0
-    in_quote: str | None = None
-    i = 0
-    n = len(expr)
-    while i < n:
-        ch = expr[i]
-        if in_quote is not None:
-            if ch == in_quote:
-                in_quote = None
-        elif ch in ("'", '"'):
-            in_quote = ch
-        elif ch == "(":
-            depth += 1
-        elif ch == ")":
-            depth -= 1
-        elif depth == 0 and ch.isspace():
-            resume = _resume_after_or(expr, i + 1)
-            if resume is not None:
-                parts.append(expr[last:i].strip())
-                last = i = resume
-                continue
-        i += 1
+    for i in _iter_top_level_spaces(expr):
+        if i < last:
+            continue  # inside an already-consumed OR separator
+        resume = _resume_after_or(expr, i + 1)
+        if resume is not None:
+            parts.append(expr[last:i].strip())
+            last = resume
     parts.append(expr[last:].strip())
     return [p for p in parts if p]
+
+
+def _numeric_pitfall_error(field: str, offense: str) -> ValueError:
+    """Build the error for an unquoted numeric comparison."""
+    return ValueError(
+        f"Filter uses an unquoted numeric comparison against {field!r} "
+        f"(``{offense}``). Every queryable on the Water Data API is "
+        f"typed as a string, so the server rejects unquoted numeric "
+        f"literals with HTTP 500; even quoting the literal gives a "
+        f"lexicographic comparison (``value > '10'`` matches "
+        f"``value='34.52'``, ``parameter_code = '60'`` matches nothing "
+        f"because the real codes are of the form ``'00060'``). For a true "
+        f"numeric filter, fetch a wider result and reduce in pandas."
+    )
+
+
+def _check_compare(masked: str) -> None:
+    """Raise on a bare ``field op number`` or ``number op field`` pattern."""
+    compare = _NUMERIC_COMPARE_RE.search(masked)
+    if not compare:
+        return
+    field = compare.group("field1") or compare.group("field2")
+    op = compare.group("op1") or compare.group("op2")
+    num = compare.group("num1") or compare.group("num2")
+    raise _numeric_pitfall_error(field, f"{field} {op} {num}")
+
+
+def _check_in_membership(masked: str) -> None:
+    """Raise on a ``field [NOT] IN (…numeric…)`` pattern."""
+    membership = _IN_NUMERIC_RE.search(masked)
+    if not membership:
+        return
+    field = membership.group("field")
+    op = "NOT IN" if membership.group("negated") else "IN"
+    raise _numeric_pitfall_error(field, f"{field} {op} (…)")
+
+
+def _check_between(masked: str) -> None:
+    """Raise on a ``field [NOT] BETWEEN … AND …`` pattern with numerics."""
+    between = _BETWEEN_NUMERIC_RE.search(masked)
+    if not between:
+        return
+    field = between.group("field")
+    op = "NOT BETWEEN" if between.group("negated") else "BETWEEN"
+    raise _numeric_pitfall_error(field, f"{field} {op} …")
 
 
 def _check_numeric_filter_pitfall(filter_expr: str) -> None:
@@ -134,48 +211,20 @@ def _check_numeric_filter_pitfall(filter_expr: str) -> None:
     ``hydrologic_unit_code``, ``channel_flow``). Any unquoted numeric
     comparison — ``value >= 1000``, ``parameter_code = 60``,
     ``parameter_code IN (60, 61)``, ``value BETWEEN 5 AND 10`` — either gets
-    rejected with HTTP 500 or silently produces lexicographic results.
+    rejected with HTTP 500 or produces lexicographic results without an error.
     Zero-padded codes are the worst case (``parameter_code = '60'`` matches
-    nothing because the real codes are ``'00060'``-shaped).
+    nothing because the real codes are of the form ``'00060'``).
 
     Quoted literals (``value >= '1000'``) are not flagged — the caller has
-    signalled they know the column is textual.
+    indicated that the column is textual.
     """
-    # Mask quoted strings so ``name = 'value > 5'`` doesn't false-positive.
+    # Mask quoted strings so ``name = 'value > 5'`` is not flagged.
     masked = (
         _QUOTED_STR_RE.sub("''", filter_expr) if "'" in filter_expr else filter_expr
     )
-
-    def fail(field: str, offense: str) -> None:
-        raise ValueError(
-            f"Filter uses an unquoted numeric comparison against {field!r} "
-            f"(``{offense}``). Every queryable on the Water Data API is "
-            f"typed as a string, so the server rejects unquoted numeric "
-            f"literals with HTTP 500; even quoting the literal gives a "
-            f"lexicographic comparison (``value > '10'`` matches "
-            f"``value='34.52'``, ``parameter_code = '60'`` matches nothing "
-            f"because the real codes are ``'00060'``-shaped). For a true "
-            f"numeric filter, fetch a wider result and reduce in pandas."
-        )
-
-    compare = _NUMERIC_COMPARE_RE.search(masked)
-    if compare:
-        field = compare.group("field1") or compare.group("field2")
-        op = compare.group("op1") or compare.group("op2")
-        num = compare.group("num1") or compare.group("num2")
-        fail(field, f"{field} {op} {num}")
-
-    membership = _IN_NUMERIC_RE.search(masked)
-    if membership:
-        field = membership.group("field")
-        op = "NOT IN" if membership.group("negated") else "IN"
-        fail(field, f"{field} {op} (…)")
-
-    between = _BETWEEN_NUMERIC_RE.search(masked)
-    if between:
-        field = between.group("field")
-        op = "NOT BETWEEN" if between.group("negated") else "BETWEEN"
-        fail(field, f"{field} {op} …")
+    _check_compare(masked)
+    _check_in_membership(masked)
+    _check_between(masked)
 
 
 def _is_chunkable(filter_expr: Any, filter_lang: Any) -> bool:

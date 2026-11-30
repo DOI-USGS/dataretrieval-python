@@ -1,8 +1,8 @@
-"""Getters that answer "what data exists?" rather than returning it.
+"""Getters that describe what data exists rather than returning it.
 
 The monitoring-location catalog, the time-series inventory, and the joins over
 them. These are the discovery step: narrow down which locations and parameters
-are worth requesting before pulling observations from
+to request before pulling observations from
 :mod:`~dataretrieval.waterdata.time_series`.
 """
 
@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 
+from dataretrieval._deprecation import REMOVALS, warn_deprecated
 from dataretrieval.waterdata.utils import (
     _get_args,
     _with_state,
@@ -74,6 +75,10 @@ def get_monitoring_locations(
     filter_lang: FILTER_LANG | None = None,
     convert_type: bool = True,
     max_rows: int | None = None,
+    *,
+    revision_created: str | Iterable[str] | None = None,
+    revision_modified: str | Iterable[str] | None = None,
+    revision_note: str | Iterable[str] | None = None,
     **queryables: Any,
 ) -> tuple[pd.DataFrame, BaseMetadata]:
     """Get the catalog of monitoring locations and their attributes.
@@ -119,7 +124,8 @@ def get_monitoring_locations(
     state : string or iterable of strings, optional
         State/territory filter (the recommended parameter). Accepts a full name
         (``"Wisconsin"``), a two-letter postal code (``"WI"``), or a two-digit
-        ANSI/FIPS code (``"55"``).
+        ANSI/FIPS code (``"55"``). A dataretrieval argument rather than an API
+        field: it is sent as the API's ``state_name``.
     state_code : string or iterable of strings, optional
         State code. A two-digit ANSI code (formerly FIPS code) as defined by
         the American National Standards Institute, to define States and
@@ -213,7 +219,9 @@ def get_monitoring_locations(
     uses_daylight_savings : string or iterable of strings, optional
         A flag indicating whether a monitoring location uses daylight savings.
     construction_date : string or iterable of strings, optional
-        Date the well was completed.
+        Date the well was completed. The service records it at day, month, or
+        year precision (``"19950812"``, ``"199508"``, ``"2005"``), so the
+        returned column holds these strings as sent.
     aquifer_code : string or iterable of strings, optional
         Local aquifers in the USGS water resources data base are identified by a
         geohydrologic unit code (a three-digit number related to the age of the
@@ -249,6 +257,14 @@ def get_monitoring_locations(
         A code indicating the source of water-level data. A `list of
         codes <https://help.waterdata.usgs.gov/code/water_level_src_cd_query?fmt=html>`_
         is available.
+    revision_created : string or iterable of strings, optional
+        The date a revision statement was created.
+    revision_modified : string or iterable of strings, optional
+        The most recent date a revision statement was modified.
+    revision_note : string or iterable of strings, optional
+        Text explaining a revision to this location's approved data. Revisions are
+        also flagged by revision qualifier codes in the data. Explanations from
+        before 2017 may not be online but can be requested.
     properties : string or iterable of strings, optional
         The columns to return from the query. Available
         options are: geometry, id, agency_code, agency_name,
@@ -264,7 +280,8 @@ def get_monitoring_locations(
         contributing_drainage_area, time_zone_abbreviation,
         uses_daylight_savings, construction_date, aquifer_code,
         national_aquifer_code, aquifer_type_code, well_constructed_depth,
-        hole_constructed_depth, depth_source_code.
+        hole_constructed_depth, depth_source_code, revision_created,
+        revision_modified, revision_note.
     bbox : list of numbers, optional
         Only features whose geometry intersects the bounding box are selected.
         The bounding box is provided as four or six numbers, depending on
@@ -276,7 +293,7 @@ def get_monitoring_locations(
     limit : int, optional
         The number of features returned in each page. The maximum allowable
         limit is 50000; the default (None) requests that maximum. Set a lower
-        number if your internet connection is spotty. This is a per-page size,
+        number if your internet connection is unreliable. This is a per-page size,
         not a cap on the total result: a query matching more rows than ``limit``
         still returns every matching row across multiple pages. Use ``max_rows``
         to cap the total instead.
@@ -343,6 +360,50 @@ def get_monitoring_locations(
     return get_ogc_data(args, collection, max_rows=max_rows)
 
 
+#: Filters that v1 of ``time-series-metadata`` dropped (it responds with 400 or
+#: 500 to them, as a filter or in ``properties``), mapped to what to use
+#: instead. ``state`` resolves to ``state_name`` before the check, so that entry
+#: covers both; its replacement names whichever of the two the caller passed,
+#: because :func:`get_combined_metadata` accepts both.
+#:
+#: The renames do not use ``_accept_legacy_kwargs`` (ADR 0012) because the old
+#: name may also appear in ``properties``, and translating it would rename a
+#: column the caller asked for by name.
+_V0_ONLY_FILTERS: dict[str, str] = {
+    "begin_utc": "begin=...",
+    "end_utc": "end=...",
+    "state_name": "get_combined_metadata({name}=...)",
+    "hydrologic_unit_code": "get_combined_metadata(hydrologic_unit_code=...)",
+}
+
+
+def _time_series_metadata(
+    args: dict[str, Any], *, max_rows: int | None, state_given: bool
+) -> tuple[pd.DataFrame, BaseMetadata]:
+    """Send the query, to v0 if it names a filter or ``properties`` column that
+    v1 dropped."""
+    requested = set(args.get("properties", ()))
+    legacy = [n for n in _V0_ONLY_FILTERS if n in args or n in requested]
+    for name in legacy:
+        spelled = "state" if name == "state_name" and state_given else name
+        warn_deprecated(
+            f"The {spelled!r} argument of get_time_series_metadata",
+            replacement=_V0_ONLY_FILTERS[name].format(name=spelled),
+            removal=REMOVALS["waterdata.get_time_series_metadata(v0 filters)"],
+            detail=(
+                "v1 of the Water Data API has no such field, so this call is "
+                "sent to v0."
+            ),
+            stacklevel=3,
+        )
+    return get_ogc_data(
+        args,
+        "time-series-metadata",
+        max_rows=max_rows,
+        api_version="v0" if legacy else None,
+    )
+
+
 def get_time_series_metadata(
     monitoring_location_id: str | Iterable[str] | None = None,
     parameter_code: str | Iterable[str] | None = None,
@@ -373,6 +434,10 @@ def get_time_series_metadata(
     filter_lang: FILTER_LANG | None = None,
     convert_type: bool = True,
     max_rows: int | None = None,
+    *,
+    statistics_begin: str | Iterable[str] | None = None,
+    data_gap_interval: str | Iterable[str] | None = None,
+    parameter_description: str | Iterable[str] | None = None,
     **queryables: Any,
 ) -> tuple[pd.DataFrame, BaseMetadata]:
     """Get metadata describing the time series available at a location.
@@ -399,20 +464,30 @@ def get_time_series_metadata(
         available at https://help.waterdata.usgs.gov/codes-and-parameters/parameters.
     parameter_name : string or iterable of strings, optional
         A human-understandable name corresponding to parameter_code.
+    data_gap_interval : string or iterable of strings, optional
+        The time interval threshold used for gap detection in the time series, as an
+        ISO 8601 duration.
+    parameter_description : string or iterable of strings, optional
+        A description of what the parameter code represents, as used by WDFN and other
+        USGS data dissemination products.
     properties : string or iterable of strings, optional
         The columns to return from the query.
-        Available options are: begin, begin_utc, computation_identifier,
-        computation_period_identifier, end, end_utc, geometry,
-        hydrologic_unit_code, id, last_modified, monitoring_location_id,
-        parameter_code, parameter_description, parameter_name,
-        parent_time_series_id, primary, state_name, statistic_id,
-        sublocation_identifier, thresholds, unit_of_measure, web_description
+        Available options are: begin, computation_identifier,
+        computation_period_identifier, data_gap_interval, end, geometry, id,
+        last_modified, monitoring_location_id, parameter_code,
+        parameter_description, parameter_name, parent_time_series_id, primary,
+        statistic_id, statistics_begin, sublocation_identifier, thresholds,
+        unit_of_measure, web_description
     statistic_id : string or iterable of strings, optional
         A code corresponding to the statistic an observation represents.
         Example codes include 00001 (max), 00002 (min), and 00003 (mean).
         A complete list of codes and their descriptions can be found at
         https://help.waterdata.usgs.gov/code/stat_cd_nm_query?stat_nm_cd=%25&fmt=html.
     hydrologic_unit_code : string or iterable of strings, optional
+        Deprecated: v1 of the Water Data API does not filter this collection by
+        hydrologic unit. A call that passes it is sent to v0, with a
+        ``DeprecationWarning``, until v0 is retired in June 2027. Use
+        :func:`get_combined_metadata` with ``hydrologic_unit_code`` instead.
         A unique hydrologic unit code (HUC) of two to eight digits, based on the
         four levels of classification in the hydrologic unit system. The United
         States is divided and sub-divided into successively smaller hydrologic
@@ -421,12 +496,16 @@ def get_time_series_metadata(
         each other, from the smallest (cataloging units) to the largest
         (regions).
     state : string or iterable of strings, optional
-        State/territory filter (the recommended parameter). Accepts a full name
-        (``"Wisconsin"``), a two-letter postal code (``"WI"``), or a two-digit
-        ANSI/FIPS code (``"55"``).
+        Deprecated, as ``hydrologic_unit_code`` is: v1 does not filter this
+        collection by state. Use :func:`get_combined_metadata` with ``state``
+        instead. ``state`` is a dataretrieval argument rather than an API
+        field: it accepts a full name (``"Wisconsin"``), a two-letter postal
+        code (``"WI"``), or a two-digit ANSI/FIPS code (``"55"``) and is sent
+        as ``state_name``.
     state_name : string or iterable of strings, optional
-        The name of the state or state equivalent in which the monitoring location
-        is located.
+        Deprecated, as ``state`` is. Use :func:`get_combined_metadata` with
+        ``state_name`` instead. The name of the state or state equivalent in
+        which the monitoring location is located.
     last_modified : string, optional
         The last time a record was refreshed in our database. A refresh may
         happen due to regular operational processes and does not necessarily
@@ -441,58 +520,60 @@ def get_time_series_metadata(
             * A bounded interval: "2018-02-12T00:00:00Z/2018-03-18T12:31:12Z"
             * Half-bounded intervals: "2018-02-12T00:00:00Z/.." or
                 "../2018-03-18T12:31:12Z"
+            * A list of two values: ["2018-02-12", "2018-03-18"], with None
+                for an open end: ["2018-02-12", None]
             * Duration objects: "P1M" for data from the past month or "PT36H"
                 for the last 36 hours
 
     begin : string or iterable of strings, optional
-        This field contains the same information as "begin_utc", but in the
-        local time of the monitoring location. It is retained for backwards
-        compatibility, but will be removed in V1 of these APIs.
+        The datetime of the earliest observation in the time series, in UTC
+        with a time zone. Together with end, this field represents the period
+        of record of a time series. Note that some time series may have large
+        gaps in their collection record. You can query this field using
+        date-times or intervals, adhering to RFC 3339, or using ISO 8601
+        duration objects. Intervals may be bounded or half-bounded (double-dots
+        at start or end). Only features that have a begin that intersects the
+        value of datetime are selected.
+        Examples:
+
+            * A date-time: "2018-02-12T23:20:50Z"
+            * A bounded interval: "2018-02-12T00:00:00Z/2018-03-18T12:31:12Z"
+            * Half-bounded intervals: "2018-02-12T00:00:00Z/.." or
+                "../2018-03-18T12:31:12Z"
+            * A list of two values: ["2018-02-12", "2018-03-18"], with None
+                for an open end: ["2018-02-12", None]
+            * Duration objects: "P1M" for data from the past month or
+                "PT36H" for the last 36 hours
+
     end : string or iterable of strings, optional
-        This field contains the same information as "end_utc", but in the
-        local time of the monitoring location. It is retained for backwards
-        compatibility, but will be removed in V1 of these APIs.
+        The datetime of the most recent observation in the time series, in UTC
+        with a time zone. Data returned by this endpoint updates at most once
+        per day, and potentially less frequently than that, and as such there
+        may be more recent observations within a time series than the time
+        series end value reflects. Together with begin, this field represents
+        the period of record of a time series. It is additionally used to
+        determine whether a time series is "active". You can query this field
+        using date-times or intervals, adhering to RFC 3339, or using ISO 8601
+        duration objects. Intervals may be bounded or half-bounded (double-dots
+        at start or end). Only features that have an end that intersects the
+        value of datetime are selected.
+        Examples:
+
+            * A date-time: "2018-02-12T23:20:50Z"
+            * A bounded interval: "2018-02-12T00:00:00Z/2018-03-18T12:31:12Z"
+            * Half-bounded intervals: "2018-02-12T00:00:00Z/.." or
+                "../2018-03-18T12:31:12Z"
+            * A list of two values: ["2018-02-12", "2018-03-18"], with None
+                for an open end: ["2018-02-12", None]
+            * Duration objects: "P1M" for data from the past month or
+                "PT36H" for the last 36 hours
+
     begin_utc : string or iterable of strings, optional
-        The datetime of the earliest observation in the time series. Together
-        with end, this field represents the period of record of a time series.
-        Note that some time series may have large gaps in their collection
-        record. This field is currently in the local time of the monitoring
-        location. We intend to update this in version v0 to use UTC with a time
-        zone. You can query this field using date-times or intervals, adhering
-        to RFC 3339, or using ISO 8601 duration objects. Intervals may be
-        bounded or half-bounded (double-dots at start or end). Only features
-        that have a begin that intersects the value of datetime are selected.
-        Examples:
-
-            * A date-time: "2018-02-12T23:20:50Z"
-            * A bounded interval: "2018-02-12T00:00:00Z/2018-03-18T12:31:12Z"
-            * Half-bounded intervals: "2018-02-12T00:00:00Z/.." or
-                "../2018-03-18T12:31:12Z"
-            * Duration objects: "P1M" for data from the past month or
-                "PT36H" for the last 36 hours
-
+        Deprecated, as ``hydrologic_unit_code`` is: in v1, ``begin`` holds this
+        value.
     end_utc : string or iterable of strings, optional
-        The datetime of the most recent observation in the time series. Data returned by
-        this endpoint updates at most once per day, and potentially less frequently than
-        that, and as such there may be more recent observations within a time series
-        than the time series end value reflects. Together with begin, this field
-        represents the period of record of a time series. It is additionally used to
-        determine whether a time series is "active". We intend to update this in
-        version v0 to use UTC with a time zone.
-        You can query this field using date-times or intervals,
-        adhering to RFC 3339, or using ISO 8601 duration objects. Intervals
-        may be bounded or half-bounded (double-dots at start or end). Only
-        features that have an end that intersects the value of datetime are
-        selected.
-        Examples:
-
-            * A date-time: "2018-02-12T23:20:50Z"
-            * A bounded interval: "2018-02-12T00:00:00Z/2018-03-18T12:31:12Z"
-            * Half-bounded intervals: "2018-02-12T00:00:00Z/.." or
-                "../2018-03-18T12:31:12Z"
-            * Duration objects: "P1M" for data from the past month or
-                "PT36H" for the last 36 hours
-
+        Deprecated, as ``hydrologic_unit_code`` is: in v1, ``end`` holds this
+        value.
     unit_of_measure : string or iterable of strings, optional
         A human-readable description of the units of measurement associated
         with an observation.
@@ -501,6 +582,12 @@ def get_time_series_metadata(
     computation_identifier : string or iterable of strings, optional
         Indicates whether the data from this time series represent a specific
         statistical computation.
+    statistics_begin : string or iterable of strings, optional
+        The year from which statistics are computed for this time series. When
+        it is populated, WDFN ignores data before that year when computing
+        statistics; when it is empty, the full period of record is used.
+        Published by v1 only, so a call routed to v0 by one of the deprecated
+        filters above cannot use it.
     thresholds : number or list of numbers, optional
         Thresholds represent known numeric limits for a time series, for example
         the historic maximum value for a parameter or a level below which a
@@ -508,6 +595,9 @@ def get_time_series_metadata(
         automatically determine if an observation is erroneous due to sensor
         error, and therefore shouldn't be included in the time series.
     sublocation_identifier : string or iterable of strings, optional
+        Where at the monitoring location the time series is recorded, a
+        free-text label such as "YSI DOWN" or "30 CM"; null when none is
+        recorded.
     primary : string or iterable of strings, optional
     parent_time_series_id : string or iterable of strings, optional
     time_series_id : string or iterable of strings, optional
@@ -531,7 +621,7 @@ def get_time_series_metadata(
     limit : int, optional
         The number of features returned in each page. The maximum allowable
         limit is 50000; the default (None) requests that maximum. Set a lower
-        number if your internet connection is spotty. This is a per-page size,
+        number if your internet connection is unreliable. This is a per-page size,
         not a cap on the total result: a query matching more rows than ``limit``
         still returns every matching row across multiple pages. Use ``max_rows``
         to cap the total instead.
@@ -583,15 +673,13 @@ def get_time_series_metadata(
         ...     begin="1990-01-01/..",
         ... )
     """
-    collection = "time-series-metadata"
-
     # Build argument dictionary, omitting None values (resolving the unified
     # `state` argument into the OGC `state_name` queryable).
     args = _get_args(
         _with_state(locals(), to="name", into="state_name"), exclude={"max_rows"}
     )
 
-    return get_ogc_data(args, collection, max_rows=max_rows)
+    return _time_series_metadata(args, max_rows=max_rows, state_given=state is not None)
 
 
 def get_combined_metadata(
@@ -659,6 +747,9 @@ def get_combined_metadata(
     filter_lang: FILTER_LANG | None = None,
     convert_type: bool = True,
     max_rows: int | None = None,
+    *,
+    data_gap_interval: str | Iterable[str] | None = None,
+    reading_type: str | Iterable[str] | None = None,
     **queryables: Any,
 ) -> tuple[pd.DataFrame, BaseMetadata]:
     """Get combined monitoring-location and time-series metadata.
@@ -666,15 +757,15 @@ def get_combined_metadata(
     The ``combined-metadata`` collection joins the monitoring-locations
     catalog with the time-series-metadata catalog so that one row is
     returned per (location, parameter, statistic) inventory entry,
-    carrying every column from both source endpoints. This makes it the
-    most flexible "what data is available" endpoint in the Water Data
+    with every column from both source endpoints. This makes it the
+    most flexible inventory endpoint in the Water Data
     API: any monitoring-location attribute (state, HUC, site type,
     drainage area, well-construction depth, …) can be combined with any
     time-series attribute (parameter code, statistic, data type, period
     of record, …) in a single query.
 
     See the OpenAPI reference for the full list of supported fields:
-    https://api.waterdata.usgs.gov/ogcapi/v0/openapi?f=html#/combined-metadata
+    https://api.waterdata.usgs.gov/ogcapi/v1/openapi?f=html#/combined-metadata
 
     All ~35 location-catalog kwargs are accepted (``agency_code``,
     ``state_name``, ``drainage_area``, ``aquifer_code``, …) but only
@@ -695,7 +786,8 @@ def get_combined_metadata(
     parameter_name : string or iterable of strings, optional
         A human-understandable name corresponding to ``parameter_code``.
     parameter_description : string or iterable of strings, optional
-        A human-readable description of what is being measured.
+        A description of what the parameter code represents, as used by WDFN and other
+        USGS data dissemination products.
     unit_of_measure : string or iterable of strings, optional
         A human-readable description of the units of measurement
         associated with an observation.
@@ -711,9 +803,12 @@ def get_combined_metadata(
         Indicates whether the data from this time series represent a
         specific statistical computation.
     thresholds : number or list of numbers, optional
-        Numeric limits known for a time series (e.g. historic maximum,
-        below-which-the-sensor-is-non-operative).
+        Numeric limits known for a time series (e.g. the historic maximum, or the level
+        below which the sensor is non-operative).
     sublocation_identifier : string or iterable of strings, optional
+        Where at the monitoring location the time series is recorded, a
+        free-text label such as "YSI DOWN" or "30 CM"; null when none is
+        recorded.
     primary : string or iterable of strings, optional
         A flag identifying whether the time series is "primary". Primary
         time series are standard observations that have undergone Bureau
@@ -732,15 +827,22 @@ def get_combined_metadata(
     state : string or iterable of strings, optional
         State/territory filter (the recommended parameter). Accepts a full
         name (``"Wisconsin"``), a two-letter postal code (``"WI"``), or a
-        two-digit ANSI/FIPS code (``"55"``).
+        two-digit ANSI/FIPS code (``"55"``). A dataretrieval argument rather
+        than an API field: it is sent as the API's ``state_name``.
     state_name, county_name, hydrologic_unit_code, site_type, \
 site_type_code : string or iterable of strings, optional
-        Common location-catalog filters carried over from the
+        Common location-catalog filters shared with the
         ``monitoring-locations`` collection. The function also accepts
         the full list of location-catalog kwargs (agency, district,
         altitude, vertical/horizontal datum, drainage area, aquifer,
         well construction, …); see :func:`get_monitoring_locations` for
         descriptions of each.
+    data_gap_interval : string or iterable of strings, optional
+        The time interval threshold used for gap detection in the time series, as an
+        ISO 8601 duration.
+    reading_type : string or iterable of strings, optional
+        Distinguishes field-measurement readings from measurements. Readings have a
+        value of ReferencePrimary; measurements are Discharge or MeanGageHeight.
     properties : string or iterable of strings, optional
         Subset of columns to return. Defaults to every available
         property.
@@ -827,8 +929,8 @@ site_type_code : string or iterable of strings, optional
         ...     parameter_code="00060",
         ... )
 
-        >>> # Two-step "what's available?" → "fetch it" workflow:
-        >>> # 1. inventory the sites in two HUCs
+        >>> # Two-step workflow: inventory, then fetch:
+        >>> # 1. inventory the monitoring locations in two HUCs
         >>> hucs, _ = dataretrieval.waterdata.get_combined_metadata(
         ...     hydrologic_unit_code=["11010008", "11010009"],
         ...     site_type="Stream",
@@ -868,6 +970,9 @@ def get_field_measurements_metadata(
     filter_lang: FILTER_LANG | None = None,
     convert_type: bool = True,
     max_rows: int | None = None,
+    *,
+    reading_type: str | Iterable[str] | None = None,
+    sublocation_identifier: str | Iterable[str] | None = None,
     **queryables: Any,
 ) -> tuple[pd.DataFrame, BaseMetadata]:
     """Get field-measurement metadata: one row per (location, parameter) series.
@@ -879,12 +984,11 @@ def get_field_measurements_metadata(
 
     This is the discrete-measurement analogue to
     :func:`get_time_series_metadata` (which describes daily and continuous
-    series). It's primarily useful for inventory queries: "what
-    field-measurement parameters does this site have, and over what date
-    range?"
+    series). It is primarily useful for inventory queries: which
+    field-measurement parameters a site has, and over what date range.
 
     See the OpenAPI reference for the full list of supported fields:
-    https://api.waterdata.usgs.gov/ogcapi/v0/openapi?f=html#/field-measurements-metadata
+    https://api.waterdata.usgs.gov/ogcapi/v1/openapi?f=html#/field-measurements-metadata
 
     Parameters
     ----------
@@ -897,12 +1001,16 @@ def get_field_measurements_metadata(
     parameter_name : string or iterable of strings, optional
         A human-understandable name corresponding to ``parameter_code``.
     parameter_description : string or iterable of strings, optional
-        A human-readable description of what is being measured.
+        A description of what the parameter code represents, as used by WDFN and other
+        USGS data dissemination products.
     begin, end, last_modified : string, optional
         Datetime fields that accept either an RFC 3339 datetime, an
         interval (``"start/end"``, optionally half-bounded with ``..``),
         or an ISO 8601 duration (e.g. ``"P1M"``, ``"PT36H"``). See
         :func:`get_time_series_metadata` for the full grammar.
+    reading_type : string or iterable of strings, optional
+        Distinguishes field-measurement readings from measurements. Readings have a
+        value of ReferencePrimary; measurements are Discharge or MeanGageHeight.
     properties : string or iterable of strings, optional
         Subset of columns to return. Defaults to every available property.
     skip_geometry : boolean, optional
@@ -930,6 +1038,10 @@ def get_field_measurements_metadata(
         instead of downloading the whole result. Unlike ``limit`` (the
         per-page size), this bounds the total result across every page.
         The default (None) follows pagination to completion.
+    sublocation_identifier : string or iterable of strings, optional
+        Where at the monitoring location the series' measurements are
+        recorded, such as "Primary", "Backup", or "HWM"; null when none is
+        recorded.
     **queryables : string or iterable of strings, optional
         Any other queryable property of this collection, passed through as a
         server-side filter. Call :func:`get_queryables` to see the queryables a

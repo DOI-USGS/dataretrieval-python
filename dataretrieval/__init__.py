@@ -6,14 +6,9 @@ Access each service through its submodule::
 
     df, meta = waterdata.get_daily(monitoring_location_id="USGS-05427718")
 
-    from dataretrieval import nwis  # legacy NWIS services
-
-    df, meta = nwis.get_dv(sites="05427718")
-
 Available service modules: ``waterdata``, ``wqp`` (Water Quality Portal),
 ``nwdc`` (National Water Availability Assessment Data Companion, incl.
-water use), ``nldi``, ``streamstats``, and the
-deprecated ``nwis``.
+water use), ``nldi``, and ``streamstats``.
 
 ``nldi`` requires geopandas (``pip install dataretrieval[nldi]``) and is
 imported on demand: ``from dataretrieval import nldi``.
@@ -27,14 +22,15 @@ A setting for one service goes on that adapter's own configuration, such as
 reports what is in effect and where each value came from.
 
 A failed request raises a subclass of :class:`dataretrieval.DataRetrievalError`
-(the taxonomy lives in ``dataretrieval.exceptions``); connection-level failures
+(the taxonomy is defined in ``dataretrieval.exceptions``); connection-level failures
 (timeouts, DNS) are wrapped as :class:`dataretrieval.NetworkError`. A fanned-out
-request interrupted mid-stream raises :class:`dataretrieval.FanOutInterrupted`
+request interrupted partway raises :class:`dataretrieval.FanOutInterrupted`
 (also available under its original ``ChunkInterrupted`` name), whose
 ``.call.resume()`` continues from the work already completed.
 """
 
 from importlib.metadata import PackageNotFoundError, version
+from typing import TYPE_CHECKING
 
 try:
     __version__ = version("dataretrieval")
@@ -42,7 +38,7 @@ except PackageNotFoundError:
     __version__ = "version-unknown"
 
 # Layered configuration: a ``with configure(...)`` block, the environment, then
-# the config file. The canonical home is ``dataretrieval.configuration``;
+# the config file. It is defined in ``dataretrieval.configuration``;
 # the callable is named ``configure`` so it doesn't shadow that module.
 #
 # The module itself is deliberately absent from ``__all__`` below: it and the
@@ -56,7 +52,6 @@ from dataretrieval.exceptions import (
     DataRetrievalError,
     HTTPError,
     NetworkError,
-    NoSitesError,
     RateLimited,
     RequestTooLarge,
     ServiceUnavailable,
@@ -70,8 +65,8 @@ from dataretrieval.exceptions import (
 # Resumable fan-out interruption exceptions. They are defined in
 # ``dataretrieval.interruptions`` rather than ``dataretrieval.exceptions``
 # because they carry pandas/httpx state and a resumable ``FanOut`` handle,
-# which would pull heavy dependencies into the lightweight exceptions module.
-# They are not under ``ogc`` because Water Use raises them too. Surfaced here so
+# which would make the exceptions module depend on pandas and httpx.
+# They are not under ``ogc`` because Water Use raises them too. Re-exported here so
 # callers get a stable public path: ``from dataretrieval import ChunkInterrupted``.
 from dataretrieval.interruptions import (
     ChunkInterrupted,
@@ -81,7 +76,7 @@ from dataretrieval.interruptions import (
 )
 
 # Parallel-chunks control (a context manager). Defined with the chunker in
-# ``dataretrieval.ogc.chunking``; surfaced here for a stable public path
+# ``dataretrieval.ogc.chunking``; re-exported here for a stable public path
 # ``from dataretrieval import parallel_chunks``.
 from dataretrieval.ogc.chunking import parallel_chunks
 
@@ -89,15 +84,41 @@ from . import (
     exceptions,
     ngwmn,
     nwdc,
-    nwis,
     streamstats,
     utils,
     waterdata,
     wqp,
 )
 
+# Shared by the ``nwis`` stub and ``__getattr__`` below (ADR 0005). It lives
+# here because the stub raises on import, so its text cannot be imported from it.
+_NWIS_REMOVED_MESSAGE = (
+    "The dataretrieval.nwis module has been removed because USGS is retiring the "
+    "legacy waterservices endpoints. Use dataretrieval.waterdata instead, or "
+    "dataretrieval.nwdc for water use. To keep using nwis while the endpoints "
+    "remain online, pin the last release that includes it: "
+    'pip install "dataretrieval<=1.4.0"'
+)
+
+# Hidden from mypy: a module-level ``__getattr__`` would make mypy accept any
+# misspelled ``dataretrieval.<name>`` as valid.
+if not TYPE_CHECKING:
+
+    def __getattr__(name):
+        """Raise ``AttributeError`` for a name the package does not define.
+
+        Called only when normal attribute lookup fails (PEP 562). For
+        ``nwis`` the error carries the removal message, so
+        ``dataretrieval.nwis`` after ``import dataretrieval`` names the
+        replacement; ``hasattr(dataretrieval, "nwis")`` still returns ``False``.
+        """
+        if name == "nwis":
+            raise AttributeError(_NWIS_REMOVED_MESSAGE)
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
 __all__ = [
-    # layered configuration (canonical home: ``dataretrieval.configuration``)
+    # layered configuration (defined in ``dataretrieval.configuration``)
     "Configuration",
     "configure",
     "show_configuration",
@@ -105,19 +126,17 @@ __all__ = [
     # service modules
     "ngwmn",
     "nwdc",
-    "nwis",
     "streamstats",
     "utils",
     "waterdata",
     "wqp",
-    # error taxonomy (canonical home: ``dataretrieval.exceptions``), re-exported
+    # error taxonomy (defined in ``dataretrieval.exceptions``), re-exported
     # so callers can ``except dataretrieval.DataRetrievalError``
     "exceptions",
     "DataCurrencyWarning",
     "DataRetrievalError",
     "HTTPError",
     "NetworkError",
-    "NoSitesError",
     "RateLimited",
     "RequestTooLarge",
     "ServiceUnavailable",

@@ -6,6 +6,9 @@ Status
 
 Accepted
 
+Amended after acceptance under :doc:`0000-documenting-decisions`; the
+``Notes`` section records every clause added or corrected.
+
 Context
 -------
 
@@ -22,11 +25,11 @@ Decision
 Maintain one installable distribution organized as a modular monolith. Expose
 functions grouped by data portal. Keep service- and protocol-specific adapters
 independent behind those facades, and share infrastructure only where its
-contract is genuinely API-neutral.
+contract is API-neutral.
 
 Treat the OGC subsystem as a protocol component used by Water Data and NGWMN,
 not as a universal service framework. Do not force NLDI, StreamStats, WQP, or
-Water Use into OGC-shaped return values or paging semantics.
+Water Use into return values or paging semantics in OGC's form.
 
 Consequences
 ------------
@@ -37,15 +40,21 @@ Consequences
   therefore require import checks and review discipline.
 - Shared infrastructure must remain small enough that it does not become a god
   module.
-- A new service should begin as its own adapter and earn shared abstractions
-  through demonstrated duplication rather than up-front generalization.
+- A new service should begin as its own adapter and acquire shared abstractions
+  only after duplication has been demonstrated, not by up-front generalization.
 
 Compliance
 ----------
 
 ``.importlinter`` prevents shared OGC infrastructure from importing service
-adapters and prevents modern modules from depending on legacy NWIS;
-``lint-imports`` checks it in pre-commit and CI. A package-wide fitness function
-requires the runtime import graph, including package facades, to stay acyclic.
-The installed-wheel CI job verifies that the whole monolith ships as one usable
-artifact.
+adapters; ``lint-imports`` checks it in pre-commit and CI. A package-wide
+fitness function requires the runtime import graph, including package facades,
+to stay acyclic. The installed-wheel CI job verifies that the whole monolith
+ships as one usable artifact.
+
+Notes
+-----
+
+The Compliance paragraph was corrected after acceptance. It also named the
+contract that kept modern modules from depending on legacy NWIS, which was
+deleted with ``dataretrieval.nwis`` (:doc:`0005-legacy-nwis`).

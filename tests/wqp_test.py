@@ -3,9 +3,11 @@ from unittest import mock
 
 import pytest
 from pandas import DataFrame
+from pandas.testing import assert_frame_equal
 
 import dataretrieval
 import dataretrieval.wqp as wqp
+from dataretrieval._csv import read_code_csv
 from dataretrieval.exceptions import DataCurrencyWarning
 from dataretrieval.wqp import (
     WQP_Metadata,
@@ -23,7 +25,7 @@ from dataretrieval.wqp import (
 
 
 def mock_request(httpx_mock, request_url, file_path):
-    with open(file_path) as text:
+    with open(file_path, encoding="utf-8") as text:
         httpx_mock.add_response(
             method="GET",
             url=request_url,
@@ -57,17 +59,26 @@ def test_get_results_opts_into_retry(monkeypatch):
     assert query.call_count == 1
 
 
-def test_read_wqp_csv_preserves_leading_zero_codes():
-    """Regression: WQP code columns (HUCs, parameter codes, FIPS) carry
-    significant leading zeros; a bare ``read_csv`` inferred them as int/float
-    and dropped the zeros (``"00060"`` -> ``60``). ``_read_wqp_csv`` reads
-    code/identifier columns as ``str`` while leaving value columns numeric."""
-    from dataretrieval.wqp import _read_wqp_csv
-
-    csv = (
-        "Location_HUCEightDigitCode,USGSpcode,ResultMeasureValue\n07090002,00060,1.5\n"
+def test_get_results_preserves_leading_zero_codes(httpx_mock):
+    """Regression: WQP code columns (HUCs, parameter codes, FIPS) have significant
+    leading zeros; a bare ``read_csv`` inferred them as int/float and dropped the zeros
+    (``"00060"`` -> ``60``). The getter reads code/identifier columns as ``str`` while
+    leaving value columns numeric. The reader's own cases are in ``_csv_test.py``."""
+    request_url = (
+        "https://www.waterqualitydata.us/data/Result/Search?"
+        "siteid=USGS-05427718&mimeType=csv"
     )
-    df = _read_wqp_csv(csv)
+    httpx_mock.add_response(
+        method="GET",
+        url=request_url,
+        text=(
+            "Location_HUCEightDigitCode,USGSpcode,ResultMeasureValue\n"
+            "07090002,00060,1.5\n"
+        ),
+    )
+
+    df, _ = wqp.get_results(siteid="USGS-05427718")
+
     assert df["Location_HUCEightDigitCode"].iloc[0] == "07090002"
     assert df["USGSpcode"].iloc[0] == "00060"
     assert df["ResultMeasureValue"].iloc[0] == 1.5
@@ -92,7 +103,7 @@ def test_get_results(httpx_mock):
     assert df.shape == (5, 65)
     _assert_wqp_metadata(md, request_url)
     assert df["ActivityStartDateTime"].notna().all()
-    # Regression: the getter must thread the query kwargs into the metadata
+    # Regression: the getter must pass the query kwargs into the metadata
     # (it previously built WQP_Metadata(response), dropping them), so that
     # md.site_info has a siteid to look up instead of always returning None.
     assert md._parameters.get("siteid") == "WIDNR_WQX-10032762"
@@ -116,9 +127,98 @@ def test_get_results_WQX3(httpx_mock):
         startDateHi="09-30-2011",
     )
     assert type(df) is DataFrame
-    assert df.shape == (5, 186)
+    assert df.shape == (5, 187)
     _assert_wqp_metadata(md, request_url)
     assert df["Activity_StartDateTime"].notna().all()
+    # Recorded response codes keep their zeros: HUC8 07090002, county 025.
+    assert set(df["Location_HUCEightDigitCode"]) == {"07090002"}
+    assert set(df["Location_CountyCode"]) == {"025"}
+
+
+@pytest.mark.parametrize("profile", wqp.activity_profiles_legacy)
+def test_what_activities_accepts_documented_legacy_profiles(httpx_mock, profile):
+    """Accept both Activity profiles published by the WQP OpenAPI document."""
+    httpx_mock.add_response(method="GET", text="ActivityIdentifier\nA\n")
+
+    with pytest.warns(DataCurrencyWarning):
+        df, _ = what_activities(dataProfile=profile)
+
+    assert df["ActivityIdentifier"].tolist() == ["A"]
+    assert httpx_mock.get_requests()[-1].url.params["dataProfile"] == profile
+
+
+def test_wqx3_get_results_repeats_list_query_parameters(httpx_mock):
+    """WQX3 array filters use repeated keys rather than semicolons."""
+    with open("tests/data/wqp3_results.txt", encoding="utf-8") as text:
+        httpx_mock.add_response(method="GET", text=text.read())
+
+    get_results(
+        legacy=False,
+        characteristicName=["Carbon", "Total carbon"],
+        siteType=["Stream", "Well"],
+        dataProfile="basicPhysChem",
+    )
+
+    params = httpx_mock.get_requests()[-1].url.params
+    assert params.get_list("characteristicName") == ["Carbon", "Total carbon"]
+    assert params.get_list("siteType") == ["Stream", "Well"]
+
+
+@pytest.mark.parametrize(
+    "values_factory",
+    [
+        pytest.param(lambda: ("Carbon", "Total carbon"), id="tuple"),
+        pytest.param(
+            lambda: (value for value in ("Carbon", "Total carbon")), id="generator"
+        ),
+        pytest.param(
+            lambda: DataFrame({"value": ["Carbon", "Total carbon"]})["value"],
+            id="series",
+        ),
+    ],
+)
+def test_wqx3_get_results_repeats_iterable_query_parameters(httpx_mock, values_factory):
+    """WQX3 materializes non-list iterables before httpx serialization."""
+    with open("tests/data/wqp3_results.txt", encoding="utf-8") as text:
+        httpx_mock.add_response(method="GET", text=text.read())
+
+    _df, md = get_results(
+        legacy=False,
+        characteristicName=values_factory(),
+        dataProfile="basicPhysChem",
+    )
+
+    params = httpx_mock.get_requests()[-1].url.params
+    assert params.get_list("characteristicName") == ["Carbon", "Total carbon"]
+    assert params.get_list("dataProfile") == ["basicPhysChem"]
+    assert list(md._parameters["characteristicName"]) == ["Carbon", "Total carbon"]
+
+
+def test_legacy_get_results_preserves_generator_values_in_metadata(httpx_mock):
+    """Legacy serialization must not leave an exhausted metadata iterator."""
+    with open("tests/data/wqp_results.txt", encoding="utf-8") as text:
+        httpx_mock.add_response(method="GET", text=text.read())
+
+    _df, md = get_results(
+        legacy=True,
+        pCode=(value for value in ("00010", "00300")),
+        dataProfile="narrowResult",
+    )
+
+    params = httpx_mock.get_requests()[-1].url.params
+    assert params.get_list("pCode") == ["00010;00300"]
+    assert md._parameters["pCode"] == ["00010", "00300"]
+
+
+def test_wqx3_what_sites_repeats_list_query_parameters(httpx_mock):
+    """The WQX3 serializer also applies to metadata search endpoints."""
+    with open("tests/data/wqp_sites.txt", encoding="utf-8") as text:
+        httpx_mock.add_response(method="GET", text=text.read())
+
+    what_sites(legacy=False, siteType=["Stream", "Well"])
+
+    params = httpx_mock.get_requests()[-1].url.params
+    assert params.get_list("siteType") == ["Stream", "Well"]
 
 
 @pytest.mark.parametrize(
@@ -145,7 +245,7 @@ def test_wqp_url_profiles(builder, service, expected, warning):
 
 
 def test_a_configured_base_url_moves_both_interfaces():
-    """One root, both paths: the portal serves legacy and WQX3 from one host.
+    """The portal serves legacy and WQX3 from one host, so one root covers both paths.
 
     Redirecting only the interface a caller happened to use first would leave
     the other pointed at the service they were redirecting away from, which is
@@ -163,7 +263,7 @@ def test_a_configured_base_url_moves_both_interfaces():
     assert wqx3 == f"{mirror}/wqx3/Result/search?"
 
     # Outside the block, the portal's own root again -- the redirect is scoped
-    # to the ``with`` statement, not latched at import.
+    # to the ``with`` statement, not fixed at import.
     with pytest.warns(DataCurrencyWarning):
         assert wqp.wqp_url("Result").startswith("https://www.waterqualitydata.us/")
 
@@ -234,7 +334,7 @@ _WHAT_CASES = [
     ids=[case[0].__name__ for case in _WHAT_CASES],
 )
 def test_what_query(httpx_mock, func, service, fixture, profile_column):
-    """Each WQP ``what_*`` wrapper hits its own service endpoint and returns the
+    """Each WQP ``what_*`` wrapper requests its own service endpoint and returns the
     parsed DataFrame + metadata."""
     request_url = (
         f"https://www.waterqualitydata.us/data/{service}/Search?"
@@ -245,11 +345,16 @@ def test_what_query(httpx_mock, func, service, fixture, profile_column):
     assert type(df) is DataFrame
     assert not df.empty
     assert profile_column in df.columns
+    # Only get_results post-processes: the shared query path must return each
+    # what_* response exactly as parsed, with no DateTime columns and no sort.
+    with open(f"tests/data/{fixture}", encoding="utf-8") as text:
+        assert_frame_equal(df, read_code_csv(text.read()))
     _assert_wqp_metadata(md, request_url)
 
 
 def test_check_kwargs():
-    """Tests that correct errors are raised for invalid mimetypes."""
+    """An unsupported mimetype raises ``NotImplementedError``; an unknown one
+    raises ``ValueError``."""
     kwargs = {"mimeType": "geojson"}
     with pytest.raises(NotImplementedError):
         kwargs = _check_kwargs(kwargs)
@@ -278,7 +383,7 @@ def test_credential_shaped_wqp_kwargs_are_rejected(name):
     "name", ["siteid", "characteristicName", "statecode", "providers", "pCode"]
 )
 def test_real_wqp_filters_still_pass_through(name):
-    """The denylist must not claim names the portal owns."""
+    """The denylist must not include names the portal defines."""
     assert _check_kwargs({name: "v"})[name] == "v"
 
 
@@ -287,7 +392,7 @@ def test_get_results_wqx3_preserves_user_dataProfile(httpx_mock):
 
     Regression: previously the `else` branch of the `dataProfile` validation
     triggered whenever the value was *not invalid*, including any valid
-    user-supplied profile, silently overwriting it with 'fullPhysChem'.
+    user-supplied profile, overwriting it with 'fullPhysChem'.
     """
     request_url = (
         "https://www.waterqualitydata.us/wqx3/Result/search?"
@@ -326,7 +431,7 @@ def test_wqp_metadata_site_info_is_accessible_property():
 
 
 def test_wqp_metadata_site_info_routes_to_what_sites(monkeypatch):
-    """When the query carried a ``siteid`` (WQP's site identifier),
+    """When the query included a ``siteid`` (WQP's site identifier),
     ``site_info`` delegates to ``wqp.what_sites`` with that identifier."""
     import dataretrieval.wqp as wqp_mod
 

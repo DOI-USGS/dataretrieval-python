@@ -1,12 +1,12 @@
 """Getters for observations that form a time series.
 
 Daily and continuous values, their most-recent counterparts, and the
-period-of-record statistics computed over them. What unites them is shape: a
+period-of-record statistics computed over them. What they share is shape: a
 monitoring location and a parameter, repeated over time.
 
 Metadata *about* these series -- what a location measures, over what period --
-lives in :mod:`~dataretrieval.waterdata.metadata`, so a caller can discover what
-exists before asking for the observations.
+is in :mod:`~dataretrieval.waterdata.metadata`, so a caller can discover what
+exists before requesting the observations.
 """
 
 from __future__ import annotations
@@ -112,6 +112,8 @@ def get_daily(
     qualifier : string or iterable of strings, optional
         Any qualifiers associated with an observation, for instance whether a
         sensor may have been impacted by ice or whether values were estimated.
+        Matches observations whose qualifiers are exactly these, in this order:
+        ``"ICE"`` matches ``["ICE"]`` but not ``["ESTIMATED", "ICE"]``.
     value : string or iterable of strings, optional
         The value of the observation. Values are transmitted as strings in
         the JSON response format to preserve precision.
@@ -129,6 +131,8 @@ def get_daily(
             * A bounded interval: "2018-02-12T00:00:00Z/2018-03-18T12:31:12Z"
             * Half-bounded intervals: "2018-02-12T00:00:00Z/.." or
                 "../2018-03-18T12:31:12Z"
+            * A list of two values: ["2018-02-12", "2018-03-18"], with None
+                for an open end: ["2018-02-12", None]
             * Duration objects: "P1M" for data from the past month or
                 "PT36H" for the last 36 hours
 
@@ -150,6 +154,8 @@ def get_daily(
             * A bounded interval: "2018-02-12T00:00:00Z/2018-03-18T12:31:12Z"
             * Half-bounded intervals: "2018-02-12T00:00:00Z/.." or
                 "../2018-03-18T12:31:12Z"
+            * A list of two values: ["2018-02-12", "2018-03-18"], with None
+                for an open end: ["2018-02-12", None]
             * Duration objects: "P1M" for data from the past month or
                 "PT36H" for the last 36 hours
 
@@ -164,7 +170,7 @@ def get_daily(
     limit : int, optional
         The number of features returned in each page. The maximum allowable
         limit is 50000; the default (None) requests that maximum. Set a lower
-        number if your internet connection is spotty. This is a per-page size,
+        number if your internet connection is unreliable. This is a per-page size,
         not a cap on the total result: a query matching more rows than ``limit``
         still returns every matching row across multiple pages. Use ``max_rows``
         to cap the total instead.
@@ -211,7 +217,7 @@ def get_daily(
         ...     time="2021-01-01T00:00:00Z/2022-01-01T00:00:00Z",
         ... )
 
-        >>> # Quick "show me the last week" idiom (ISO 8601 duration)
+        >>> # The last seven days, as an ISO 8601 duration
         >>> df, md = dataretrieval.waterdata.get_daily(
         ...     monitoring_location_id="USGS-02238500",
         ...     parameter_code="00060",
@@ -226,18 +232,19 @@ def get_daily(
         ... )
 
         >>> # Pull only rows whose underlying record was refreshed in the
-        >>> # last 7 days — handy for incremental ETL polling
+        >>> # last 7 days — useful for incremental ETL polling
         >>> df, md = dataretrieval.waterdata.get_daily(
         ...     monitoring_location_id="USGS-02238500",
         ...     parameter_code="00060",
         ...     last_modified="P7D",
         ... )
 
-        >>> # Chain queries: pull all stream sites in a state, then their
-        >>> # daily discharge for the last week. The site list can be hundreds
-        >>> # of values long — the request is transparently chunked across
-        >>> # multiple chunks so the URL stays under the server's byte
-        >>> # limit. Combined output looks like a single query.
+        >>> # Chain queries: pull all stream monitoring locations in a
+        >>> # state, then their daily discharge for the last week. The
+        >>> # location list can be hundreds of values long — the request
+        >>> # is split into several chunks so the URL stays under the
+        >>> # server's byte limit. The combined output is the same as for
+        >>> # a single request.
         >>> sites_df, _ = dataretrieval.waterdata.get_monitoring_locations(
         ...     state="Ohio",
         ...     site_type="Stream",
@@ -274,6 +281,8 @@ def get_continuous(
     filter_lang: FILTER_LANG | None = None,
     convert_type: bool = True,
     max_rows: int | None = None,
+    *,
+    method_category: str | Iterable[str] | None = None,
     **queryables: Any,
 ) -> tuple[pd.DataFrame, BaseMetadata]:
     """Get continuous sensor observations, typically at a 15-minute interval.
@@ -315,7 +324,8 @@ def get_continuous(
         The columns to return from the query.
         Available options are: geometry, id, time_series_id,
         monitoring_location_id, parameter_code, statistic_id, time, value,
-        unit_of_measure, approval_status, qualifier, last_modified
+        unit_of_measure, approval_status, qualifier, method_category,
+        last_modified
     time_series_id : string or iterable of strings, optional
         A unique identifier representing a single time series, corresponding to
         the id field in the time-series-metadata endpoint.
@@ -344,6 +354,14 @@ def get_continuous(
     qualifier : string or iterable of strings, optional
         Any qualifiers associated with an observation, for instance whether a
         sensor may have been impacted by ice or whether values were estimated.
+        Matches observations whose qualifiers are exactly these, in this order:
+        ``"ICE"`` matches ``["ICE"]`` but not ``["ESTIMATED", "ICE"]``.
+    method_category : string or iterable of strings, optional
+        The RLMS method category code for the method in effect over the
+        observation's interval: "STNRD" (standardized, with known uncertainty
+        and full QA/QC), "LMTUS" (limited use: a modified or externally
+        sourced method), "EXPER" (experimental), or "UNKWN" (unknown).
+        Null for time series that have not been categorized.
     value : string or iterable of strings, optional
         The value of the observation. Values are transmitted as strings in
         the JSON response format to preserve precision.
@@ -361,6 +379,8 @@ def get_continuous(
             * A bounded interval: "2018-02-12T00:00:00Z/2018-03-18T12:31:12Z"
             * Half-bounded intervals: "2018-02-12T00:00:00Z/.." or
                 "../2018-03-18T12:31:12Z"
+            * A list of two values: ["2018-02-12", "2018-03-18"], with None
+                for an open end: ["2018-02-12", None]
             * Duration objects: "P1M" for data from the past month or
                 "PT36H" for the last 36 hours
 
@@ -378,13 +398,15 @@ def get_continuous(
             * A bounded interval: "2018-02-12T00:00:00Z/2018-03-18T12:31:12Z"
             * Half-bounded intervals: "2018-02-12T00:00:00Z/.." or
                 "../2018-03-18T12:31:12Z"
+            * A list of two values: ["2018-02-12", "2018-03-18"], with None
+                for an open end: ["2018-02-12", None]
             * Duration objects: "P1M" for data from the past month or
                 "PT36H" for the last 36 hours
 
     limit : int, optional
         The number of features returned in each page. The maximum allowable
         limit is 10000; the default (None) requests that maximum. Set a lower
-        number if your internet connection is spotty. This is a per-page size,
+        number if your internet connection is unreliable. This is a per-page size,
         not a cap on the total result: a query matching more rows than ``limit``
         still returns every matching row across multiple pages. Use ``max_rows``
         to cap the total instead.
@@ -474,6 +496,8 @@ def get_latest_continuous(
     filter_lang: FILTER_LANG | None = None,
     convert_type: bool = True,
     max_rows: int | None = None,
+    *,
+    method_category: str | Iterable[str] | None = None,
     **queryables: Any,
 ) -> tuple[pd.DataFrame, BaseMetadata]:
     """Get only the most recent observation of each continuous time series.
@@ -511,7 +535,7 @@ def get_latest_continuous(
         The columns to return from the query. Available
         options are: geometry, id, time_series_id, monitoring_location_id,
         parameter_code, statistic_id, time, value, unit_of_measure,
-        approval_status, qualifier, last_modified
+        approval_status, qualifier, method_category, last_modified
     time_series_id : string or iterable of strings, optional
         A unique identifier representing a single time series, corresponding to
         the id field in the time-series-metadata endpoint.
@@ -540,6 +564,14 @@ def get_latest_continuous(
     qualifier : string or iterable of strings, optional
         Any qualifiers associated with an observation, for instance whether a
         sensor may have been impacted by ice or whether values were estimated.
+        Matches observations whose qualifiers are exactly these, in this order:
+        ``"ICE"`` matches ``["ICE"]`` but not ``["ESTIMATED", "ICE"]``.
+    method_category : string or iterable of strings, optional
+        The RLMS method category code for the method in effect over the
+        observation's interval: "STNRD" (standardized, with known uncertainty
+        and full QA/QC), "LMTUS" (limited use: a modified or externally
+        sourced method), "EXPER" (experimental), or "UNKWN" (unknown).
+        Null for time series that have not been categorized.
     value : string or iterable of strings, optional
         The value of the observation. Values are transmitted as strings in
         the JSON response format to preserve precision.
@@ -557,6 +589,8 @@ def get_latest_continuous(
             * A bounded interval: "2018-02-12T00:00:00Z/2018-03-18T12:31:12Z"
             * Half-bounded intervals: "2018-02-12T00:00:00Z/.." or
                 "../2018-03-18T12:31:12Z"
+            * A list of two values: ["2018-02-12", "2018-03-18"], with None
+                for an open end: ["2018-02-12", None]
             * Duration objects: "P1M" for data from the past month or
                 "PT36H" for the last 36 hours
 
@@ -578,6 +612,8 @@ def get_latest_continuous(
             * A bounded interval: "2018-02-12T00:00:00Z/2018-03-18T12:31:12Z"
             * Half-bounded intervals: "2018-02-12T00:00:00Z/.." or
                 "../2018-03-18T12:31:12Z"
+            * A list of two values: ["2018-02-12", "2018-03-18"], with None
+                for an open end: ["2018-02-12", None]
             * Duration objects: "P1M" for data from the past month or
                 "PT36H" for the last 36 hours
 
@@ -592,7 +628,7 @@ def get_latest_continuous(
     limit : int, optional
         The number of features returned in each page. The maximum allowable
         limit is 50000; the default (None) requests that maximum. Set a lower
-        number if your internet connection is spotty. This is a per-page size,
+        number if your internet connection is unreliable. This is a per-page size,
         not a cap on the total result: a query matching more rows than ``limit``
         still returns every matching row across multiple pages. Use ``max_rows``
         to cap the total instead.
@@ -753,6 +789,8 @@ def get_latest_daily(
     qualifier : string or iterable of strings, optional
         Any qualifiers associated with an observation, for instance whether a
         sensor may have been impacted by ice or whether values were estimated.
+        Matches observations whose qualifiers are exactly these, in this order:
+        ``"ICE"`` matches ``["ICE"]`` but not ``["ESTIMATED", "ICE"]``.
     value : string or iterable of strings, optional
         The value of the observation. Values are transmitted as strings in
         the JSON response format to preserve precision.
@@ -770,6 +808,8 @@ def get_latest_daily(
             * A bounded interval: "2018-02-12T00:00:00Z/2018-03-18T12:31:12Z"
             * Half-bounded intervals: "2018-02-12T00:00:00Z/.." or
                 "../2018-03-18T12:31:12Z"
+            * A list of two values: ["2018-02-12", "2018-03-18"], with None
+                for an open end: ["2018-02-12", None]
             * Duration objects: "P1M" for data from the past month or
                 "PT36H" for the last 36 hours
 
@@ -791,6 +831,8 @@ def get_latest_daily(
             * A bounded interval: "2018-02-12T00:00:00Z/2018-03-18T12:31:12Z"
             * Half-bounded intervals: "2018-02-12T00:00:00Z/.." or
                 "../2018-03-18T12:31:12Z"
+            * A list of two values: ["2018-02-12", "2018-03-18"], with None
+                for an open end: ["2018-02-12", None]
             * Duration objects: "P1M" for data from the past month or
                 "PT36H" for the last 36 hours
 
@@ -805,7 +847,7 @@ def get_latest_daily(
     limit : int, optional
         The number of features returned in each page. The maximum allowable
         limit is 50000; the default (None) requests that maximum. Set a lower
-        number if your internet connection is spotty. This is a per-page size,
+        number if your internet connection is unreliable. This is a per-page size,
         not a cap on the total result: a query matching more rows than ``limit``
         still returns every matching row across multiple pages. Use ``max_rows``
         to cap the total instead.
@@ -897,7 +939,7 @@ def get_stats_por(
 ) -> tuple[pd.DataFrame, BaseMetadata]:
     """Get day-of-year and month-of-year statistics over the historical record.
 
-    Answers "how does today compare to a normal day here?" -- minimum, maximum,
+    Compares a day to the same day of year across the record: minimum, maximum,
     mean, median, and percentiles computed per day of year and month of year
     (the ``observationNormals`` endpoint). For more on how these statistics are
     calculated, see the Statistics documentation page:
@@ -920,7 +962,8 @@ def get_stats_por(
     state: string or iterable of strings, optional
         State/territory filter (the recommended parameter). Accepts a full name
         ("Wisconsin"), a two-letter postal code ("WI"), or a two-digit
-        ANSI/FIPS code ("55").
+        ANSI/FIPS code ("55"). A dataretrieval argument rather than an API
+        field: it is sent as the API's ``state_code``, in its "US:XX" format.
     state_code: string, optional
         State query parameter. Takes the format "US:XX", where XX is
         the two-digit state code. API defaults to "US:42" (Pennsylvania).
@@ -942,11 +985,11 @@ def get_stats_por(
         The number of results to return per page, where one result represents a
         monitoring location. The default is 1000.
     parent_time_series_id: string, optional
-        Returns statistics tied to a particular database entry.
+        Returns statistics associated with a particular database entry.
     site_type_code: string, optional
         Site type code query parameter. A list of valid site type codes is
         available at
-        https://api.waterdata.usgs.gov/ogcapi/v0/collections/site-types/items.
+        https://api.waterdata.usgs.gov/ogcapi/v1/collections/site-types/items.
         Example: "GW" (Groundwater site)
     site_type_name: string, optional
         Site type name query parameter.
@@ -1037,7 +1080,7 @@ def get_stats_date_range(
 ) -> tuple[pd.DataFrame, BaseMetadata]:
     """Get statistics summarizing whole months and years of the record.
 
-    Answers "how did this month or year compare to others?" -- minimum, maximum,
+    Compares a month or year to the others in the record: minimum, maximum,
     mean, median, and percentiles per month-year and per water or calendar year
     (the ``observationIntervals`` endpoint). For more on how these statistics are
     calculated, see the Statistics documentation page:
@@ -1060,7 +1103,8 @@ def get_stats_date_range(
     state: string or iterable of strings, optional
         State/territory filter (the recommended parameter). Accepts a full name
         ("Wisconsin"), a two-letter postal code ("WI"), or a two-digit
-        ANSI/FIPS code ("55").
+        ANSI/FIPS code ("55"). A dataretrieval argument rather than an API
+        field: it is sent as the API's ``state_code``, in its "US:XX" format.
     state_code: string, optional
         State query parameter. Takes the format "US:XX", where XX is
         the two-digit state code. API defaults to "US:42" (Pennsylvania).
@@ -1084,16 +1128,16 @@ def get_stats_date_range(
         The number of results to return per page, where one result represents a
         monitoring location. The default is 1000.
     parent_time_series_id: string, optional
-        Returns statistics tied to a particular database entry.
+        Returns statistics associated with a particular database entry.
     site_type_code: string, optional
         Site type code query parameter. A list of valid site type codes is
         available at
-        https://api.waterdata.usgs.gov/ogcapi/v0/collections/site-types/items.
+        https://api.waterdata.usgs.gov/ogcapi/v1/collections/site-types/items.
         Example: "GW" (Groundwater site)
     site_type_name: string, optional
         Site type name query parameter. A list of valid site type names is
         available at
-        https://api.waterdata.usgs.gov/ogcapi/v0/collections/site-types/items.
+        https://api.waterdata.usgs.gov/ogcapi/v1/collections/site-types/items.
         Example: "Well"
     parameter_code : string or iterable of strings, optional
         A 5-digit code identifying the constituent measured and the units of

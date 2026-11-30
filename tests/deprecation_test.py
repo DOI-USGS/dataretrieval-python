@@ -1,17 +1,18 @@
-"""The behavioural claim: downstream CI hygiene must not break the library."""
+"""The behavioural claim: a downstream ``-W error::DeprecationWarning``
+filter must not break the library."""
 
 import warnings
 
 import pytest
 
 import dataretrieval.wqp as wqp
-from dataretrieval._deprecation import REMOVALS, warn_deprecated
+from dataretrieval._deprecation import warn_deprecated
 from dataretrieval.exceptions import DataCurrencyWarning
 
 
 def test_default_wqp_calls_survive_error_on_deprecationwarning():
-    """A downstream project running ``-W error::DeprecationWarning`` -- ordinary
-    CI hygiene -- must still be able to call wqp with default arguments.
+    """A downstream project running ``-W error::DeprecationWarning``
+    must still be able to call wqp with default arguments.
 
     ``legacy=True`` is the default on every wqp getter and ``wqp_url`` warns
     unconditionally, so emitting that advisory as a ``DeprecationWarning``
@@ -24,17 +25,17 @@ def test_default_wqp_calls_survive_error_on_deprecationwarning():
 
 
 def test_data_currency_is_not_a_deprecation():
-    """The two categories must stay independently filterable: silencing stale
-    data must not silence a real removal notice, or vice versa."""
+    """The two categories must stay independently filterable: filtering the stale-data
+    warning must not filter a removal notice, or vice versa."""
     assert not issubclass(DataCurrencyWarning, DeprecationWarning)
     assert issubclass(DataCurrencyWarning, UserWarning)
 
 
 def test_warn_deprecated_names_replacement_and_horizon():
     with pytest.warns(
-        DeprecationWarning, match=r"on or after 2027-05-06.*use `x` instead"
+        DeprecationWarning, match=r"on or after 2027-01-01.*use `x` instead"
     ):
-        warn_deprecated("`nwis.get_dv`", replacement="`x`", removal=REMOVALS["nwis"])
+        warn_deprecated("`a`", replacement="`x`", removal="2027-01-01")
 
 
 def test_warn_deprecated_without_a_date_promises_nothing_specific():

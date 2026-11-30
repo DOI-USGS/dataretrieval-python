@@ -5,13 +5,14 @@ the getters' result-shaping contract — snake_case column names, dtype coercion
 per the API dialect, the wire ``id`` rename + column ordering, row sort,
 ``max_rows`` truncation, and wrapping as ``BaseMetadata``. These are output
 conventions, with their own reason to change independent of the request and
-pagination machinery in :mod:`dataretrieval.ogc.engine`.
+pagination code in :mod:`dataretrieval.ogc.engine`.
 """
 
 from __future__ import annotations
 
 import logging
 import re
+import warnings
 from typing import Any
 
 import httpx
@@ -31,8 +32,7 @@ logger = logging.getLogger(__name__)
 
 # Water Data OGC coordinates are published in WGS84, so attach that CRS where the
 # GeoDataFrame is built (otherwise the result is CRS-naive and ``to_crs`` /
-# spatial joins fail). Mirrors the constants in ``nldi`` (EPSG:4326) and ``nwis``
-# (EPSG:4269).
+# spatial joins fail). Matches the constant in ``nldi`` (EPSG:4326).
 _CRS = "EPSG:4326"
 
 # Whether geopandas is present is a static, environment-level fact, so warn
@@ -53,29 +53,28 @@ def _empty_feature_frame(
 
     ``geopd`` and ``include_geometry`` are selected once before pagination and
     reused for every page and the final all-empty result. This keeps empty and
-    non-empty pages in the same frame family, so ordinary ``pd.concat`` is
+    non-empty pages in the same frame type, so ordinary ``pd.concat`` is
     sufficient. ``columns`` is supplied only when finalization has fetched the
-    collection schema; page-level empties intentionally remain schema-light.
+    collection schema; page-level empty frames intentionally have no schema columns.
     """
     result_columns = list(columns or [])
-    if include_geometry:
-        if "geometry" not in result_columns:
-            result_columns.append("geometry")
-    else:
+    if not include_geometry:
         result_columns = [name for name in result_columns if name != "geometry"]
+    elif "geometry" not in result_columns:
+        result_columns.append("geometry")
 
     data = {name: pd.Series(dtype=object) for name in result_columns}
-    if not geopd:
-        return pd.DataFrame(data, columns=result_columns)
-
-    data["geometry"] = gpd.GeoSeries([], crs=_CRS)
-    return gpd.GeoDataFrame(data, columns=result_columns, geometry="geometry", crs=_CRS)
+    if geopd:
+        data["geometry"] = gpd.GeoSeries([], crs=_CRS)
+        return gpd.GeoDataFrame(
+            data, columns=result_columns, geometry="geometry", crs=_CRS
+        )
+    return pd.DataFrame(data, columns=result_columns)
 
 
 def _attach_coordinates(df: pd.DataFrame, features: list[dict[str, Any]]) -> None:
-    """Attach a ``geometry`` column of raw coordinate lists (in place) when
-    any feature carries geometry. Shared by the non-geopandas GeoJSON
-    feature-frame builders.
+    """Attach a ``geometry`` column of raw coordinate lists (in place) when any feature
+    includes geometry. Shared by the non-geopandas GeoJSON feature-frame builders.
     """
     geoms = [(f.get("geometry") or {}).get("coordinates") for f in features]
     if any(g is not None for g in geoms):
@@ -83,20 +82,39 @@ def _attach_coordinates(df: pd.DataFrame, features: list[dict[str, Any]]) -> Non
 
 
 def _geo_feature_frame(features: list[dict[str, Any]]) -> pd.DataFrame:
-    """Build a ``GeoDataFrame`` from GeoJSON features, tolerating a missing
+    """Build a ``GeoDataFrame`` from GeoJSON features, accepting a missing
     ``geometry`` key.
 
     ``GeoDataFrame.from_features`` indexes ``feature["geometry"]`` directly, so
     collections that omit it (NGWMN observation collections, Water Data
     statistics features) would raise ``KeyError``. Default the key to ``None``
-    for only those features, so features that already carry geometry (the
+    for only those features, so features that already include geometry (the
     common sites case) are passed through without a per-feature dict copy.
-    The single home for this upstream-schema workaround.
+    The one place this upstream-schema workaround is applied.
     """
     return gpd.GeoDataFrame.from_features(
         [f if "geometry" in f else {**f, "geometry": None} for f in features],
         crs=_CRS,
     )
+
+
+def _plain_feature_frame(
+    features: list[dict[str, Any]], *, include_geometry: bool
+) -> pd.DataFrame:
+    """Build a plain DataFrame from GeoJSON features."""
+    properties = [feature.get("properties") or {} for feature in features]
+    df = pd.json_normalize(properties, sep="_")
+    df["id"] = [feature.get("id") for feature in features]
+    if include_geometry:
+        _attach_coordinates(df, features)
+    return df
+
+
+def _spatial_feature_frame(features: list[dict[str, Any]]) -> pd.DataFrame:
+    """Build a GeoDataFrame from GeoJSON features with ``id`` first."""
+    df = _geo_feature_frame(features)
+    df["id"] = [f.get("id") for f in features]
+    return df[["id"] + [col for col in df.columns if col != "id"]]
 
 
 def _get_resp_data(
@@ -128,12 +146,10 @@ def _get_resp_data(
     Returns
     -------
     gpd.GeoDataFrame or pd.DataFrame
-        A ``GeoDataFrame`` when ``geopd`` is True; otherwise a plain
-        ``DataFrame`` carrying the feature properties plus an ``id``
-        column (always present, possibly all-None) and a ``geometry``
-        column (coordinates list) when at least one feature includes
-        geometry. Returns an empty ``DataFrame`` when no features are
-        returned.
+        A ``GeoDataFrame`` when ``geopd`` is True; otherwise a plain ``DataFrame``
+        holding the feature properties plus an ``id`` column (always present, possibly
+        all-None) and a ``geometry`` column (coordinates list) when at least one feature
+        includes geometry. Returns an empty ``DataFrame`` when no features are returned.
 
     Notes
     -----
@@ -149,34 +165,20 @@ def _get_resp_data(
         body = resp.json()
     # Key the empty-result short-circuit off ``features`` rather than
     # ``numberReturned``: the main Water Data API reports ``numberReturned``,
-    # but the NGWMN OGC API omits it, so trusting it would discard pages that
-    # actually carry features. An absent/empty ``features`` is also the real
-    # schema-drift shape (a 200 with no features) — treat it as empty rather
-    # than crash with a ``KeyError`` downstream, which ``_paginate`` would
-    # mistake for a transient transport error. The request-level mode gives
-    # this page the same frame family as every non-empty page in the walk.
+    # but the NGWMN OGC API omits it, so relying on it would discard pages that
+    # contain features. An absent/empty ``features`` is also the
+    # shape a schema change produces (a 200 with no features) — treat it as empty rather
+    # than raise a ``KeyError`` downstream, which ``_paginate`` would
+    # classify as a transient transport error. The request-level mode gives
+    # this page the same frame type as every non-empty page in the walk.
     features = body.get("features") or []
     if not features:
         return _empty_feature_frame(geopd, include_geometry=include_geometry)
 
     if not geopd:
-        properties = [feature.get("properties") or {} for feature in features]
-        df = pd.json_normalize(properties, sep="_")
-        # Always materialize the feature-level ID (possibly all-None) so
-        # ``_arrange_cols`` can perform the documented collection-specific rename.
-        df["id"] = [feature.get("id") for feature in features]
-        if include_geometry:
-            _attach_coordinates(df, features)
-        return df
+        return _plain_feature_frame(features, include_geometry=include_geometry)
 
-    # A spatial request remains geospatial even when this particular page
-    # carries only null/missing geometries; changing frame family based on page
-    # contents makes pagination concat order-dependent.
-    df = _geo_feature_frame(features)
-    # Mirror the plain branch's defensive ``f.get("id")`` so a feature missing
-    # a top-level id yields None rather than a KeyError.
-    df["id"] = [f.get("id") for f in features]
-    return df[["id"] + [col for col in df.columns if col != "id"]]
+    return _spatial_feature_frame(features)
 
 
 def _deal_with_empty(
@@ -190,9 +192,9 @@ def _deal_with_empty(
 ) -> pd.DataFrame:
     """Apply the collection schema when an entire result is empty.
 
-    Page-level empties already carry the request's frame family. The complete
+    Page-level empty frames already have the request's frame type. The complete
     column list is available only from explicit ``properties`` or the
-    collection schema, so construct the fully shaped empty once here rather
+    collection schema, so construct the fully shaped empty frame once here rather
     than fetching schema during pagination.
     """
     if not return_list.empty:
@@ -232,7 +234,7 @@ def _arrange_cols(
     output_id : str
         The name to which the 'id' column should be renamed if applicable.
     extra_id_cols : set or frozenset, optional
-        Synthetic, meaningless-to-user id columns to move to the end of the
+        Synthetic id columns that have no meaning to the user to move to the end of the
         result frame when the wire ``id`` is returned (i.e. ``properties`` was
         not specified). Defaults to an empty set (no reordering).
 
@@ -246,31 +248,26 @@ def _arrange_cols(
     # Rename id column to output_id
     df = df.rename(columns={"id": output_id})
 
-    if properties and not all(pd.isna(properties)):
-        # Don't alias the caller's list — we mutate below.
-        local_properties = list(properties)
-        if "geometry" in df.columns and "geometry" not in local_properties:
-            local_properties.append("geometry")
-        # 'id' is a valid collection column, but expose it under the
-        # collection-specific output_id name instead.
-        if "id" in local_properties:
-            local_properties[local_properties.index("id")] = output_id
-        df = df.loc[:, [col for col in local_properties if col in df.columns]]
+    # --- No explicit properties: move extra-id cols with no user meaning to the end ---
+    if not properties or all(pd.isna(properties)):
+        extra_id_col = set(df.columns).intersection(extra_id_cols)
+        if extra_id_col:
+            id_col_order = [
+                col for col in df.columns if col not in extra_id_col
+            ] + list(extra_id_col)
+            df = df.loc[:, id_col_order]
+        return df
 
-    # Move meaningless-to-user, extra id columns to the end
-    # of the dataframe, if they exist
-    extra_id_col = set(df.columns).intersection(extra_id_cols)
-
-    # If the arbitrary id column is returned (either due to properties
-    # being none or NaN), then move it to the end of the dataframe, but
-    # if part of properties, keep in requested order
-    if extra_id_col and (properties is None or all(pd.isna(properties))):
-        id_col_order = [col for col in df.columns if col not in extra_id_col] + list(
-            extra_id_col
-        )
-        df = df.loc[:, id_col_order]
-
-    return df
+    # --- Explicit properties: select and reorder columns per the list ---
+    # Do not alias the caller's list; it is mutated below.
+    local_properties = list(properties)
+    if "geometry" in df.columns and "geometry" not in local_properties:
+        local_properties.append("geometry")
+    # 'id' is a valid collection column, but expose it under the
+    # collection-specific output_id name instead.
+    if "id" in local_properties:
+        local_properties[local_properties.index("id")] = output_id
+    return df.loc[:, [col for col in local_properties if col in df.columns]]
 
 
 def _type_cols(df: pd.DataFrame, dialect: OgcDialect) -> pd.DataFrame:
@@ -283,22 +280,56 @@ def _type_cols(df: pd.DataFrame, dialect: OgcDialect) -> pd.DataFrame:
         The input DataFrame.
     dialect : OgcDialect
         Supplies ``time_cols`` / ``numerical_cols`` — which columns to
-        coerce to datetime/numeric. The engine itself holds no
-        API-specific column knowledge.
+        coerce to datetime/numeric. The engine itself holds no API-specific column list.
 
     Returns
     -------
     pd.DataFrame
         The DataFrame with columns cast to appropriate types.
+
+    Notes
+    -----
+    Numeric columns are always ``float64``. ``pd.to_numeric`` alone infers
+    ``int64`` when every value happens to be whole, so the same column would
+    change dtype between calls (issue #428). The columns are measurements, and
+    ``float64`` also holds the ``NaN`` that marks a missing value.
+
+    A value that cannot be parsed is still set to ``NaN``/``NaT``, so one bad
+    value does not fail a whole download, but a warning names the column and
+    the count, so a parse failure is distinguishable from a missing value.
     """
     cols = set(df.columns)
-    for col in cols.intersection(dialect.time_cols):
-        df[col] = pd.to_datetime(df[col], errors="coerce")
+    for col in sorted(cols.intersection(dialect.time_cols)):
+        parsed = pd.to_datetime(df[col], errors="coerce")
+        _warn_unparsed(df[col], parsed, col, "datetimes")
+        df[col] = parsed
 
-    for col in cols.intersection(dialect.numerical_cols):
-        df[col] = pd.to_numeric(df[col], errors="coerce")
+    for col in sorted(cols.intersection(dialect.numerical_cols)):
+        parsed = pd.to_numeric(df[col], errors="coerce").astype("float64")
+        _warn_unparsed(df[col], parsed, col, "numbers")
+        df[col] = parsed
 
     return df
+
+
+def _warn_unparsed(raw: pd.Series, parsed: pd.Series, col: str, kind: str) -> None:
+    """Warn when coercion turned values that were present into ``NaN``/``NaT``.
+
+    A value counts as present when it is neither null nor an empty string, so
+    missing values reported either way do not trigger the warning.
+    """
+    if not parsed.isna().any():
+        return
+    lost = int((parsed.isna() & raw.notna() & (raw != "")).sum())
+    if lost:
+        values = "1 value" if lost == 1 else f"{lost} values"
+        warnings.warn(
+            f"{values} in column {col!r} could not be parsed as {kind} and "
+            "were set to missing. To inspect the raw values, repeat the call "
+            "with convert_type=False.",
+            UserWarning,
+            stacklevel=2,
+        )
 
 
 def _sort_rows(df: pd.DataFrame, dialect: OgcDialect) -> pd.DataFrame:
@@ -307,8 +338,8 @@ def _sort_rows(df: pd.DataFrame, dialect: OgcDialect) -> pd.DataFrame:
 
     Sorting is applied only when the primary (first) sort column is
     present; any later sort columns also present become secondary keys.
-    This mirrors the historical Water Data behavior (sort by ``time``,
-    then ``monitoring_location_id``) while letting other APIs key off
+    This matches the historical Water Data behavior (sort by ``time``,
+    then ``monitoring_location_id``) while letting other APIs sort by
     their own columns (e.g. NGWMN's ``sample_time``).
 
     Parameters
@@ -331,7 +362,7 @@ def _sort_rows(df: pd.DataFrame, dialect: OgcDialect) -> pd.DataFrame:
 
 # Matches a lowercase letter or digit immediately followed by an uppercase
 # letter — the camelCase/PascalCase word boundary where a ``_`` is inserted.
-# A letter/digit boundary is intentionally NOT split (so ``navd88`` stays put).
+# A letter/digit boundary is intentionally not split (so ``navd88`` is unchanged).
 _CAMEL_BOUNDARY_RE = re.compile(r"([a-z0-9])([A-Z])")
 
 
@@ -372,21 +403,19 @@ def _finalize_ogc(
 ) -> tuple[pd.DataFrame, BaseMetadata]:
     """Shape a combined OGC result into the user-facing ``(df, md)``.
 
-    The single home for the OGC getters' result shaping: empties
+    The one place the OGC getters' results are shaped: empty results
     normalized, column names normalized to snake_case, types coerced (when
     ``convert_type``), the wire ``id`` renamed and columns ordered, rows
     sorted, optionally truncated to ``max_rows``, and the response wrapped
     as :class:`~dataretrieval.utils.BaseMetadata`.
 
     Injected into the chunker as its ``finalize`` hook (see
-    :data:`~dataretrieval.ogc.chunking._Finalize`) so the
-    un-interrupted return *and* a resumed ``ChunkInterrupted.call.resume()``
-    produce the same post-processed ``(DataFrame, BaseMetadata)`` shape, not
-    the chunker's raw frame and bare ``httpx.Response``.
+    :data:`~dataretrieval.ogc.chunking._Finalize`); ADR 0008 makes that hook
+    part of the fan-out contract.
 
     ``max_rows`` is applied here (after dedup/sort, on the *combined* frame)
     rather than only per-chunk, so a chunked call's total is bounded
-    to exactly ``max_rows`` and a resumed call honors the cap too. The
+    to exactly ``max_rows`` and a resumed call applies the cap too. The
     per-page ``row_cap`` bound in the engine is only an early-stop download
     bound. ``base_url`` is required and captured with the finalizer so resumed
     calls query the same API's schema when their combined result is empty.
@@ -401,11 +430,11 @@ def _finalize_ogc(
         geopd=geopd,
         include_geometry=include_geometry,
     )
-    # Normalize to PEP-8 snake_case column names *first*, so the dialect's
+    # Normalize to PEP-8 snake_case column names first, so the dialect's
     # ``time_cols``/``numerical_cols``/``sort_cols`` (all snake_case) match
     # regardless of whether the API returns snake_case (Water Data, where
     # this is a no-op) or camelCase (a sibling OGC API). Doing it before
-    # type coercion is what makes ``convert_type`` reach a camelCase field.
+    # type coercion is what makes ``convert_type`` apply to a camelCase field.
     renames = {
         col: snake
         for col in frame.columns

@@ -2,7 +2,7 @@
 
 Reference tables and per-collection queryables -- the parameter codes, statistic
 codes, and filterable properties the other getters accept. These describe the
-service rather than the water, so they are the one family whose results are
+service rather than the measurements, so they are the one family whose results are
 mostly stable between calls.
 """
 
@@ -41,28 +41,29 @@ def get_reference_table(
         One of the following options: "agency-codes", "altitude-datums",
         "aquifer-codes", "aquifer-types", "coordinate-accuracy-codes",
         "coordinate-datum-codes", "coordinate-method-codes", "counties",
-        "hydrologic-unit-codes", "medium-codes", "national-aquifer-codes",
-        "parameter-codes", "reliability-codes", "site-types", "states",
-        "statistic-codes", "topographic-codes", "time-zone-codes"
+        "countries", "hydrologic-unit-codes", "medium-codes",
+        "national-aquifer-codes", "parameter-codes", "reliability-codes",
+        "site-types", "states", "statistic-codes", "topographic-codes",
+        "time-zone-codes".
     limit : int, optional
         The number of features returned in each page. The maximum allowable
         limit is 50000; the default (None) requests that maximum. Set a lower
-        number if your internet connection is spotty.
+        number if your internet connection is unreliable.
     query: dictionary, optional
         A dictionary of extra query parameters to pass to the collection API
         call.
     max_rows : int, optional
         Cap the total number of rows returned, stopping pagination early
-        instead of downloading the whole table. Useful for cheaply
-        previewing large tables (e.g. ``hydrologic-unit-codes`` has ~125k
-        rows). Unlike ``limit`` (the per-page size), this bounds the total
+        instead of downloading the whole table. Useful for previewing
+        large tables in a few requests (e.g. ``hydrologic-unit-codes`` has
+        ~125k rows). Unlike ``limit`` (the per-page size), this bounds the total
         result. The default (None) downloads every page.
 
     Returns
     -------
     df : ``pandas.DataFrame`` or ``geopandas.GeoDataFrame``
         Formatted data returned from the API query. The primary metadata
-        of each reference table will show up in the first column, where
+        of each reference table appears in the first column, where
         the name of the column is the singular form of the collection name,
         separated by underscores (e.g. the "medium-codes" reference table
         has a column called "medium_code", which contains all possible
@@ -95,12 +96,13 @@ def get_reference_table(
     require_one_of(collection, get_args(METADATA_COLLECTIONS), name="collection")
 
     # Give the ID column the collection name, singularized and underscored.
-    if collection == "counties":
-        output_id = "county"
-    elif collection.endswith("s"):
-        output_id = collection[:-1].replace("-", "_")
+    # ``removesuffix`` rather than an ``endswith`` branch, whose non-plural arm
+    # was unreachable; ``removesuffix`` returns a singular collection name
+    # unchanged if one appears.
+    if collection in ("counties", "countries"):
+        output_id = collection.removesuffix("ies") + "y"
     else:
-        output_id = collection.replace("-", "_")
+        output_id = collection.removesuffix("s").replace("-", "_")
 
     query_args = dict(query) if query else {}
     if limit is not None:
@@ -118,7 +120,7 @@ def get_queryables(collection: str) -> tuple[pd.DataFrame, BaseMetadata]:
     """List the queryable properties of a Water Data API collection.
 
     Every OGC collection (``daily``, ``continuous``, ``monitoring-locations``,
-    ...) advertises the set of properties that can be filtered on -- exposed as
+    ...) lists the set of properties that can be filtered on -- exposed as
     the typed keyword arguments of the matching ``get_*`` function, and usable
     directly in a CQL2 ``filter``. This function returns that set, so you can
     discover the available filters programmatically and monitor them for
@@ -158,9 +160,9 @@ def get_queryables(collection: str) -> tuple[pd.DataFrame, BaseMetadata]:
         'string'
     """
     # Reading the queryables document is OGC protocol work; this getter only
-    # names the API to ask -- which is the redirected one when a ``configure``
+    # names the API to query -- which is the redirected one when a ``configure``
     # block set a base URL, so the queryables describe the API the getters are
-    # actually querying.
+    # querying.
     return queryables_frame(collection, base_url=ogc_api_url())
 
 

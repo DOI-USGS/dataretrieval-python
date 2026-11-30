@@ -1,14 +1,13 @@
-"""Data-shaping helpers, and the historical home of the legacy query path.
+"""Data-shaping helpers, plus re-exports for names documented at this path.
 
-What is *defined* here is frame munging that names no service: building a UTC
-datetime column out of the separate date/time/zone columns a caller points at.
-The one-shot HTTP query path that used to sit alongside it now lives in
-:mod:`dataretrieval._querying`, and the WQX3 / legacy-WQP column conventions
-live in :mod:`dataretrieval._wqx`; nothing here depends on either -- the names
-below are re-exported so their documented ``dataretrieval.utils`` paths keep
-resolving.
+What is *defined* here is frame reshaping that names no service: building a UTC
+datetime column out of the separate date/time/zone columns a caller names.
+The one-shot HTTP query path is in :mod:`dataretrieval._querying` and the
+WQX3 / legacy-WQP column conventions in :mod:`dataretrieval._wqx`; nothing here
+depends on either -- the names below are re-exported so their documented
+``dataretrieval.utils`` paths keep resolving.
 
-By default, do not add new service-specific behavior here.
+By default, do not add new service-specific behavior here (ADR 0001).
 """
 
 from __future__ import annotations
@@ -19,9 +18,9 @@ import pandas as pd
 
 import dataretrieval._querying as _querying
 import dataretrieval.transport.http as _transport_http
-from dataretrieval._ambient import Ambient  # noqa: F401 - compatibility re-export
+from dataretrieval._ambient import Ambient  # noqa: F401 # compatibility re-export
 from dataretrieval._response_metadata import (
-    BaseMetadata,  # noqa: F401  — compatibility re-export; defined there now
+    BaseMetadata,  # noqa: F401 # compatibility re-export; defined there now
 )
 from dataretrieval.codes import tz
 
@@ -60,7 +59,6 @@ def format_datetime(
         The data frame with a formatted 'datetime' column.
 
     """
-    # create a datetime index from the columns in qwdata response
     df[tz_field] = df[tz_field].map(tz)
 
     df["datetime"] = pd.to_datetime(
@@ -73,8 +71,8 @@ def format_datetime(
     if df["datetime"].isna().any():
         count = df["datetime"].isna().sum()
         warnings.warn(
-            f"Warning: {count} incomplete dates found, "
-            + "consider setting datetime_index to False.",
+            f"{count} incomplete dates found; those rows are NaT in 'datetime'. "
+            f"Check their {date_field!r}, {time_field!r}, and {tz_field!r} values.",
             UserWarning,
             stacklevel=2,
         )

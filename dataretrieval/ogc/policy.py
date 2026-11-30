@@ -1,15 +1,15 @@
 """Low-level OGC policy: the dialect type and control validation.
 
-This module is the single source of truth for the :class:`OgcDialect` type
+This module is the one definition of the :class:`OgcDialect` type
 (per-API quirks the generic request builder needs) and OGC control validation.
 It depends only on the stdlib, so any OGC submodule can import it without
 creating cycles.
 
 It names no endpoint: which API an OGC call targets is the *adapter's*
-policy, supplied per call as ``base_url``. A default here would quietly
-point every generic OGC caller at one API.
+policy, supplied per call as ``base_url``. A default here would
+direct every generic OGC caller to one API.
 
-It must NOT import engine, shaping, or any collection adapter.
+It must not import engine, shaping, or any collection adapter.
 """
 
 from __future__ import annotations
@@ -38,37 +38,45 @@ def _require_positive_int(
 
 @dataclass(frozen=True)
 class OgcDialect:
-    """Per-API quirks the generic request builder needs to know about.
+    """Per-API differences the generic request builder must handle.
 
     Attributes
     ----------
-    cql2_services : frozenset[str]
-        Collections that don't accept comma-separated multi-value GET
-        parameters and so must be queried via POST with a CQL2 JSON body.
+    lists_as_cql2 : bool
+        Whether a filter with more than one value is sent as a CQL2 ``in``
+        predicate, rather than as a comma-joined GET value (``site=A,B``, the
+        default) that the API would read as one value.
     date_only_services : frozenset[str]
         Collections whose time arguments are rendered date-only
         (``YYYY-MM-DD``) rather than as a full UTC datetime. The
         ``last_modified`` parameter is always rendered as a full datetime
         regardless of this set.
     time_cols : frozenset[str]
-        Result columns to coerce to datetime when ``convert_type`` is set.
-        Empty by default, so the generic engine carries no API-specific
-        column knowledge; each API supplies its own.
+        Result columns to coerce to datetime when ``convert_type`` is set. Empty by
+        default, so the generic engine holds no API-specific column list; each API
+        supplies its own.
     numerical_cols : frozenset[str]
         Result columns to coerce to numeric when ``convert_type`` is set.
     sort_cols : tuple[str, ...]
         Columns to sort the combined result by, in priority order. Sorting
         is applied only when the first (primary) column is present; any
         later columns also present are added as secondary keys.
+    open_start : str
+        The string written for the open start of a date range: ``".."``
+        (``"../2024-01-01"``, the default) or ``""`` (``"/2024-01-01"``).
+        OGC API Features allows both, but each service accepts only one: the
+        Water Data API rejects an empty start with HTTP 400, and the NGWMN
+        firewall rejects ``"../"`` with HTTP 403.
     """
 
-    cql2_services: frozenset[str] = field(default_factory=frozenset)
+    lists_as_cql2: bool = False
     date_only_services: frozenset[str] = field(default_factory=frozenset)
     time_cols: frozenset[str] = field(default_factory=frozenset)
     numerical_cols: frozenset[str] = field(default_factory=frozenset)
     sort_cols: tuple[str, ...] = field(default_factory=tuple)
+    open_start: str = ".."
 
 
-# Default dialect: a plain OGC API with no CQL2-only collections and no
-# date-only collections (every time argument rendered as a full UTC datetime).
+# Default dialect: a plain OGC API, with lists comma-joined in the URL and every
+# time argument rendered as a full UTC datetime.
 DEFAULT_DIALECT = OgcDialect()

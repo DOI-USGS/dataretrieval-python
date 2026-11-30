@@ -2,10 +2,9 @@
 
 The Samples database and the Water Quality Portal both split an instant across
 three columns -- a date, a time, and a time-zone abbreviation -- and they spell
-the trio two different ways. Recognizing either spelling and folding it into one
-UTC column is knowledge about those response formats, so it lives in its own
-leaf rather than in :mod:`dataretrieval.utils`, whose docstring reserves that
-module for shaping that is not service-specific.
+the trio two different ways. Recognizing either spelling and combining it into one
+UTC column is service-specific knowledge, so it is in its own leaf rather
+than in :mod:`dataretrieval.utils` (ADR 0001).
 
 Depends on pandas and the time-zone table only; nothing here issues a request.
 """
@@ -48,6 +47,49 @@ def _build_utc_datetime(
     )
 
 
+def _build_triplet_datetime(
+    df: pd.DataFrame, prefix: str, columns: set[str]
+) -> pd.Series | None:
+    """Try each Time/TimeZone suffix pair and return a UTC Series, or None."""
+    for time_suffix, tz_suffix in _TIME_TZ_SUFFIXES:
+        time_col = prefix + time_suffix
+        tz_col = prefix + tz_suffix
+        if time_col in columns and tz_col in columns:
+            return _build_utc_datetime(df[prefix + "Date"], df[time_col], df[tz_col])
+    return None
+
+
+def _find_datetime_triplets(df: pd.DataFrame) -> dict[str, pd.Series]:
+    """Detect Date/Time/TimeZone column triplets and build UTC datetime columns.
+
+    Returns a mapping of new column names to UTC Series.
+    """
+    columns = set(df.columns)
+    new_columns: dict[str, pd.Series] = {}
+
+    for col in df.columns:
+        if not col.endswith("Date"):
+            continue
+        prefix = col.removesuffix("Date")
+        target = prefix + "DateTime"
+        if target in columns or target in new_columns:
+            continue
+        utc_series = _build_triplet_datetime(df, prefix, columns)
+        if utc_series is not None:
+            new_columns[target] = utc_series
+
+    return new_columns
+
+
+def _resolve_sort_key(df: pd.DataFrame) -> str | None:
+    """Pick the canonical sort column, falling back to the first ``*Date``."""
+    if "Activity_StartDateTime" in df.columns:
+        return "Activity_StartDateTime"
+    if "ActivityStartDateTime" in df.columns:
+        return "ActivityStartDateTime"
+    return next((c for c in df.columns if c.endswith("Date")), None)
+
+
 def _attach_datetime_columns(df: pd.DataFrame) -> pd.DataFrame:
     """Append a UTC ``<prefix>DateTime`` column per Date/Time/TimeZone triplet.
 
@@ -64,11 +106,10 @@ def _attach_datetime_columns(df: pd.DataFrame) -> pd.DataFrame:
     are left intact, and an existing ``<prefix>DateTime`` column is never
     overwritten.
 
-    Rows are sorted (and the index reset) by the canonical activity-start
-    datetime when present — ``Activity_StartDateTime`` (WQX3) or
-    ``ActivityStartDateTime`` (legacy WQP) — falling back to the first
-    detected ``*Date`` column. Mirrors R ``dataRetrieval``'s
-    end-of-pipeline sort in ``importWQP.R``.
+    Rows are sorted (and the index reset) by the canonical activity-start datetime when
+    present — ``Activity_StartDateTime`` (WQX3) or ``ActivityStartDateTime`` (legacy
+    WQP) — falling back to the first detected ``*Date`` column. Matches R
+    ``dataRetrieval``'s end-of-pipeline sort in ``importWQP.R``.
 
     Parameters
     ----------
@@ -82,37 +123,16 @@ def _attach_datetime_columns(df: pd.DataFrame) -> pd.DataFrame:
         and rows sorted by the activity-start datetime (if any date column
         was detected).
     """
-    columns = set(df.columns)
-    new_columns = {}
-    first_date_col = None
-    for col in df.columns:
-        if not col.endswith("Date"):
-            continue
-        if first_date_col is None:
-            first_date_col = col
-        prefix = col.removesuffix("Date")
-        target = prefix + "DateTime"
-        if target in columns or target in new_columns:
-            continue
-        for time_suffix, tz_suffix in _TIME_TZ_SUFFIXES:
-            time_col = prefix + time_suffix
-            tz_col = prefix + tz_suffix
-            if time_col in columns and tz_col in columns:
-                new_columns[target] = _build_utc_datetime(
-                    df[col], df[time_col], df[tz_col]
-                )
-                break
+    new_columns = _find_datetime_triplets(df)
+
     if new_columns:
         # Concat in one shot — per-column assignment on a wide CSV-derived
         # frame triggers pandas' fragmentation PerformanceWarning.
         df = pd.concat([df, pd.DataFrame(new_columns, index=df.index)], axis=1)
-    sort_key: str | None
-    if "Activity_StartDateTime" in df.columns:
-        sort_key = "Activity_StartDateTime"
-    elif "ActivityStartDateTime" in df.columns:
-        sort_key = "ActivityStartDateTime"
-    else:
-        sort_key = first_date_col
+
+    # The appended columns end in "DateTime", so the first "*Date" column is
+    # the same before and after the concat.
+    sort_key = _resolve_sort_key(df)
     if sort_key is not None:
         df = df.sort_values(by=sort_key, ignore_index=True)
     return df

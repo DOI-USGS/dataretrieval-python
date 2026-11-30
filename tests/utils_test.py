@@ -1,11 +1,13 @@
 """Unit tests for functions in utils.py"""
 
+import warnings
 from unittest import mock
 
+import numpy
 import pandas as pd
 import pytest
 
-from dataretrieval import _querying, _wqx, exceptions, nwis, utils
+from dataretrieval import _querying, _wqx, exceptions, utils
 
 
 class Test_Ambient:
@@ -26,46 +28,31 @@ class Test_Ambient:
 
 
 class Test_query:
-    """Tests of the query function (mocked — no live NWIS calls)."""
-
-    def test_url_too_long(self, httpx_mock):
-        """A 413 / 414 from the service (an over-long query URL, Issue #64) is
-        surfaced as the typed URLTooLong."""
-        httpx_mock.add_response(method="GET", status_code=414)
-        with pytest.raises(exceptions.URLTooLong):
-            nwis.get_iv(sites=["01491000", "01491001"])
+    """Tests of the query function (mocked — no live calls)."""
 
     def test_header(self, httpx_mock):
         """query() sends a User-Agent header and returns the response."""
-        httpx_mock.add_response(method="GET", json={"value": {"timeSeries": []}})
-        url = "https://waterservices.usgs.gov/nwis/dv"
-        payload = {
-            "format": "json",
-            "startDT": "2010-10-01",
-            "endDT": "2010-10-10",
-            "sites": "01646500",
-            "multi_index": True,
-        }
-        response = utils.query(url, payload)
+        httpx_mock.add_response(method="GET")
+        response = utils.query("https://example.invalid/x", {"a": "1"})
         assert response.status_code == 200  # GET was successful
         assert "user-agent" in response.request.headers
 
-    def test_no_sites_detection_respects_response_charset(self, httpx_mock):
-        """The legacy sentinel is checked after HTTP charset decoding."""
-        url = "https://example.invalid/x"
-        body = "No sites/data found".encode("utf-16")
-        httpx_mock.add_response(
-            method="GET",
-            url=url,
-            content=body,
-            headers={"Content-Type": "text/plain; charset=utf-16"},
+    def test_numeric_and_boolean_values_are_sent(self, httpx_mock):
+        """A numeric or boolean value is sent, not silently dropped."""
+        httpx_mock.add_response(method="GET")
+        utils.query(
+            "https://example.invalid/x",
+            {"lat": 44.2, "within": 5, "flag": True, "ids": [1, 2], "n": None},
         )
-
-        with pytest.raises(exceptions.NoSitesError):
-            utils.query(url, {})
+        params = httpx_mock.get_requests()[0].url.params
+        assert params["lat"] == "44.2"
+        assert params["within"] == "5"
+        assert params["flag"] == "true"
+        assert params["ids"] == "1,2"
+        assert "n" not in params
 
     def test_query_does_not_opt_into_retry(self, httpx_mock, monkeypatch):
-        """The public legacy adapter still surfaces the first transient failure."""
+        """The public ``utils.query`` still raises the first transient failure."""
         url = "https://example.invalid/x"
         request_url = f"{url}?a=1"
         httpx_mock.add_response(method="GET", url=request_url, status_code=503)
@@ -78,7 +65,8 @@ class Test_query:
         assert len(httpx_mock.get_requests()) == 1
 
     def test_opt_in_retry_recovers_from_transient(self, httpx_mock, monkeypatch):
-        """Active adapters can opt into bounded retry without changing NWIS."""
+        """Active adapters can opt into bounded retry without changing the
+        single-shot query path."""
         import dataretrieval.transport.retry as retry
 
         url = "https://example.invalid/x"
@@ -99,7 +87,7 @@ class Test_error_taxonomy:
     """The unified request-error hierarchy.
 
     Every module's request failure is catchable as ``DataRetrievalError``.
-    A status error is an ``HTTPError`` carrying ``.status_code`` (the retryable
+    A status error is an ``HTTPError`` with ``.status_code`` (the retryable
     429 / 5xx subset is ``TransientError``); a connection failure is a
     ``NetworkError``. The sole base is ``DataRetrievalError`` -- no builtin
     (``ValueError`` / ``RuntimeError``) mixins.
@@ -117,7 +105,7 @@ class Test_error_taxonomy:
     )
     def test_query_maps_status_to_typed_error(self, httpx_mock, status, exc_name):
         """``query`` maps each HTTP status to the right typed ``DataRetrievalError``:
-        a generic ``HTTPError`` (carrying ``.status_code``) for a fatal 4xx, and
+        a generic ``HTTPError`` (with ``.status_code``) for a fatal 4xx, and
         the transient ``RateLimited`` / ``ServiceUnavailable`` for 429 / 5xx. The
         too-long-URL statuses (413 / 414) are covered separately because their
         message is the actionable remediation, not the bare status number."""
@@ -132,7 +120,7 @@ class Test_error_taxonomy:
 
     @pytest.mark.parametrize("status", [413, 414])
     def test_query_too_long_url_gives_actionable_message(self, httpx_mock, status):
-        """A server 413 / 414 surfaces as ``URLTooLong`` carrying the actionable
+        """A server 413 / 414 is raised as ``URLTooLong`` with the actionable
         "Modify your query" remediation (the same message as the client-side
         over-long-URL path), not a bare ``HTTP 414`` status line."""
         url = "https://example.invalid/x"
@@ -142,7 +130,7 @@ class Test_error_taxonomy:
         assert isinstance(excinfo.value, exceptions.RequestTooLarge)
 
     def test_transport_error_wrapped_as_network_error(self, httpx_mock):
-        """A connection-level failure (no HTTP response) surfaces as the typed
+        """A connection-level failure (no HTTP response) is raised as the typed
         ``NetworkError`` -- catchable via ``except DataRetrievalError`` like the
         response-based errors, with the original ``httpx`` exception on
         ``__cause__`` -- rather than leaking a raw ``httpx`` exception."""
@@ -166,10 +154,8 @@ class Test_error_taxonomy:
         """Every error exposes ``.status_code`` / ``.retry_after`` / ``.retryable``
         so a base ``except DataRetrievalError as e`` can branch and retry without
         an ``AttributeError`` on the types that lack a status (URLTooLong,
-        NetworkError, NoSitesError, ...). ``.retryable`` marks the 429/5xx and
+        NetworkError, ...). ``.retryable`` marks the 429/5xx and
         connection failures."""
-        import httpx
-
         # (error, status_code, retry_after, retryable)
         cases = [
             (exceptions.error_for_status(404, "x"), 404, None, False),
@@ -177,7 +163,6 @@ class Test_error_taxonomy:
             (exceptions.error_for_status(503, "x"), 503, None, True),
             (exceptions.error_for_status(414, "x"), None, None, False),  # URLTooLong
             (exceptions.NetworkError("x"), None, None, True),
-            (exceptions.NoSitesError(httpx.URL("https://x/y")), None, None, False),
             (exceptions.Unchunkable("x"), None, None, False),
         ]
         for err, status, retry_after, retryable in cases:
@@ -185,31 +170,18 @@ class Test_error_taxonomy:
             assert err.retry_after == retry_after, err
             assert err.retryable is retryable, err
 
-    def test_no_sites_error_is_data_retrieval_error(self):
-        """``NoSitesError`` (the legacy nwis no-data signal) roots at
-        ``DataRetrievalError`` and is not a builtin ``ValueError``, so it is
-        caught by the unified ``except dataretrieval.DataRetrievalError``."""
-        assert issubclass(exceptions.NoSitesError, exceptions.DataRetrievalError)
-        assert not issubclass(exceptions.NoSitesError, ValueError)
-        import dataretrieval
-
-        assert dataretrieval.NoSitesError is exceptions.NoSitesError
-
     def test_typed_errors_survive_pickle_and_deepcopy(self):
         """Typed errors round-trip through pickle/deepcopy -- they get pickled
         back from multiprocessing / lithops workers, and their constructor fields
-        (status_code, retry_after, url) must survive the trip."""
+        (status_code, retry_after) must be preserved."""
         import copy
         import pickle
-
-        import httpx
 
         samples = [
             exceptions.error_for_status(404, "not found"),  # bare HTTPError
             exceptions.error_for_status(429, "slow down", retry_after=5.0),
             exceptions.error_for_status(503, "down"),
             exceptions.TransientError("boom", status_code=502, retry_after=1.5),
-            exceptions.NoSitesError(httpx.URL("https://example.invalid/x?a=1")),
             exceptions.NetworkError("could not reach the service"),
         ]
         for err in samples:
@@ -220,20 +192,18 @@ class Test_error_taxonomy:
                     assert revived.status_code == err.status_code
                 if isinstance(err, exceptions.TransientError):
                     assert revived.retry_after == err.retry_after
-                if isinstance(err, exceptions.NoSitesError):
-                    assert revived.url == err.url
 
     def test_waterdata_exceptions_share_the_root(self):
         """waterdata's typed exceptions are ``DataRetrievalError`` too, so one
         ``except`` clause spans the legacy and waterdata subsystems, and they
-        slot under the shared family bases (``HTTPError`` / ``TransientError`` /
+        are subclasses of the shared base classes (``HTTPError`` / ``TransientError`` /
         ``RequestTooLarge``)."""
         from dataretrieval.exceptions import (
             RateLimited,
             ServiceUnavailable,
             Unchunkable,
         )
-        from dataretrieval.ogc.interruptions import ChunkInterrupted
+        from dataretrieval.interruptions import ChunkInterrupted
 
         for cls in (RateLimited, ServiceUnavailable, Unchunkable, ChunkInterrupted):
             assert issubclass(cls, exceptions.DataRetrievalError)
@@ -241,7 +211,7 @@ class Test_error_taxonomy:
         assert issubclass(RateLimited, exceptions.TransientError)
         assert issubclass(ServiceUnavailable, exceptions.TransientError)
         assert issubclass(ServiceUnavailable, exceptions.HTTPError)
-        # "Too large" failures slot under RequestTooLarge.
+        # "Too large" failures are subclasses of RequestTooLarge.
         assert issubclass(Unchunkable, exceptions.RequestTooLarge)
 
     def test_base_exported_at_top_level(self):
@@ -253,10 +223,10 @@ class Test_error_taxonomy:
     def test_chunk_interruptions_exported_at_top_level(self):
         """The resumable chunk-interruption exceptions are reachable from the
         top level (``from dataretrieval import ChunkInterrupted``) instead of
-        only the internal ``dataretrieval.ogc.interruptions`` module, and
-        resolve to the same classes."""
+        only the internal ``dataretrieval.interruptions`` leaf, and resolve to
+        the same classes."""
         import dataretrieval
-        from dataretrieval.ogc import interruptions
+        from dataretrieval import interruptions
 
         for name in ("ChunkInterrupted", "QuotaExhausted", "ServiceInterrupted"):
             assert getattr(dataretrieval, name) is getattr(interruptions, name)
@@ -268,6 +238,46 @@ class Test_error_taxonomy:
         assert issubclass(
             dataretrieval.ChunkInterrupted, dataretrieval.DataRetrievalError
         )
+
+    def test_ordinary_imports_do_not_load_ogc_interruptions(self):
+        """Only callers naming the deprecated path should see its warning."""
+        import importlib
+        import sys
+
+        import dataretrieval
+        import dataretrieval.ogc as ogc
+
+        sys.modules.pop("dataretrieval.ogc.interruptions", None)
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            importlib.reload(ogc)
+
+        assert not [w for w in caught if issubclass(w.category, DeprecationWarning)]
+        assert "dataretrieval.ogc.interruptions" not in sys.modules
+        assert dataretrieval.ChunkInterrupted is not None
+
+    def test_ogc_interruptions_path_warns_and_names_the_replacement(self):
+        """The v1.2.0 import path works through its migration window."""
+        import importlib
+        import sys
+
+        sys.modules.pop("dataretrieval.ogc.interruptions", None)
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            module = importlib.import_module("dataretrieval.ogc.interruptions")
+
+        deprecations = [w for w in caught if issubclass(w.category, DeprecationWarning)]
+        assert len(deprecations) == 1, [str(w.message) for w in caught]
+        message = str(deprecations[0].message)
+        assert "`dataretrieval.ogc.interruptions` is deprecated" in message
+        assert "`dataretrieval.interruptions`" in message
+        assert module.OGC_INTERRUPTIONS_REMOVAL_DATE in message
+        assert "future major release" in message
+
+        import dataretrieval
+
+        for name in module.__all__:
+            assert getattr(module, name) is getattr(dataretrieval, name)
 
     def test_parallel_chunks_exported_at_top_level_and_waterdata(self):
         """The ``parallel_chunks`` context manager is reachable both from the top
@@ -296,7 +306,7 @@ class Test_BaseMetadata:
         assert md.query_time is not None
         assert md.header is not None
 
-        # site_info is abstract on BaseMetadata; only nwis/wqp implement it.
+        # site_info is abstract on BaseMetadata; only wqp implements it.
         with pytest.raises(NotImplementedError):
             _ = md.site_info
 
@@ -392,6 +402,29 @@ class Test_attach_datetime_columns:
             "2024-01-09 18:00:00", tz="UTC"
         )
 
+    @pytest.mark.parametrize(
+        ("zone", "utc"),
+        [
+            # Guam Standard Time, UTC+10, in both the USGS time-zone codes and
+            # the WQX TimeZone domain -- not Gulf Standard Time (UTC+4).
+            ("GST", "2024-06-01 00:00:00"),
+            # Hawaii-Aleutian Daylight Time, UTC-9, from the USGS codes.
+            ("HDT", "2024-06-01 19:00:00"),
+            # American Samoa as the Samples database writes it (USGS codes).
+            ("ZP-11", "2024-06-01 21:00:00"),
+        ],
+    )
+    def test_zone_resolves_as_the_services_define_it(self, zone, utc):
+        df = pd.DataFrame(
+            {
+                "Activity_StartDate": ["2024-06-01"],
+                "Activity_StartTime": ["10:00:00"],
+                "Activity_StartTimeZone": [zone],
+            }
+        )
+        df = _wqx._attach_datetime_columns(df)
+        assert df["Activity_StartDateTime"][0] == pd.Timestamp(utc, tz="UTC")
+
     def test_unknown_timezone_is_NaT(self):
         df = pd.DataFrame(
             {
@@ -448,7 +481,7 @@ class Test_to_state:
     def test_rejects_unknown_target(self):
         from dataretrieval.codes.states import to_state
 
-        with pytest.raises(ValueError, match="to must be"):
+        with pytest.raises(ValueError, match="Invalid to"):
             to_state("WI", "zipcode")
 
     def test_resolves_an_iterable_element_wise(self):
@@ -461,9 +494,99 @@ class Test_to_state:
             "Ohio",
         ]
         assert to_state(["WI", "CA"], "fips_us") == ["US:55", "US:06"]
-        # A bad element fails the whole call (fail-fast).
+        # An unrecognized element fails the whole call (fail-fast).
         with pytest.raises(ValueError, match="not a recognized US state"):
             to_state(["WI", "XX"])
+
+    def test_the_table_names_no_endpoint_parameter_of_its_own(self):
+        """``to_state`` is a pure conversion with no ``state`` argument and no
+        endpoint behind it, so its rejection must not tell a caller to pass a
+        differently-named parameter that this call does not accept."""
+        from dataretrieval.codes.states import to_state
+
+        with pytest.raises(ValueError) as excinfo:
+            to_state("Atlantis")
+        message = str(excinfo.value)
+        assert "state_name" not in message
+        assert "state_code" not in message
+
+
+class TestTerritories:
+    """The five territories are real ANSI/FIPS entities, and every service this package
+    queries has data for them.
+    """
+
+    @pytest.mark.parametrize(
+        ("name", "postal", "fips"),
+        [
+            ("Puerto Rico", "PR", "72"),
+            ("Guam", "GU", "66"),
+            ("Virgin Islands", "VI", "78"),
+            ("American Samoa", "AS", "60"),
+            ("Northern Mariana Islands", "MP", "69"),
+        ],
+    )
+    def test_each_territory_is_in_both_code_tables(self, name, postal, fips):
+        """Each code resolves to the others. The input encodings themselves are
+        :class:`Test_to_state`'s concern."""
+        from dataretrieval.codes.states import to_state
+
+        for value in (name, postal, fips):
+            assert to_state(value, "name") == name
+            assert to_state(value, "postal") == postal
+            assert to_state(value, "fips") == fips
+
+    def test_the_census_name_of_the_virgin_islands_is_accepted(self):
+        """The table names it as the services do; the name it had before is
+        still accepted as input."""
+        from dataretrieval.codes.states import to_state
+
+        assert to_state("US Virgin Islands") == "Virgin Islands"
+
+    def test_the_ngwmn_shim_routes_a_territory_to_each_queryable(self):
+        """``sites`` filters on ``state_name``, ``providers`` on ``state``."""
+        from dataretrieval.codes.states import apply_state
+
+        assert apply_state({"state": "Puerto Rico"}, to="name", into="state_name") == {
+            "state_name": "Puerto Rico"
+        }
+        assert apply_state({"state": "Puerto Rico"}, to="postal", into="state") == {
+            "state": "PR"
+        }
+
+
+class TestApplyStateUnrecognized:
+    """The remedy for an unknown value names the endpoint's API state parameter.
+
+    Which parameter is public differs by endpoint, so the message must be built
+    where those names are known.
+    """
+
+    def test_the_remedy_names_this_endpoints_native_parameters(self):
+        from dataretrieval.codes.states import apply_state
+
+        with pytest.raises(ValueError) as excinfo:
+            apply_state(
+                {"state": "Atlantis"},
+                to="name",
+                into="state_name",
+                reject=("state_code", "state_name"),
+            )
+        message = str(excinfo.value)
+        assert "not a recognized US state" in message
+        assert "Pass state_name or state_code directly instead" in message
+        assert "using the API's native value" in message
+
+    def test_an_endpoint_with_no_alternative_offers_none(self):
+        """NGWMN's getters expose only the unified ``state``, so appending a remedy from
+        ``into`` directed a caller to ``get_sites(state_name=...)`` (``TypeError``) or
+        back to this same error."""
+        from dataretrieval.codes.states import apply_state
+
+        for into, to in (("state", "postal"), ("state_name", "name")):
+            with pytest.raises(ValueError) as excinfo:
+                apply_state({"state": "Atlantis"}, to=to, into=into)
+            assert "instead" not in str(excinfo.value)
 
 
 def test_retrying_get_maps_invalid_url(monkeypatch):
@@ -478,3 +601,58 @@ def test_retrying_get_maps_invalid_url(monkeypatch):
 
     with pytest.raises(exceptions.URLTooLong):
         _querying._get_with_retry("https://example.invalid")
+
+
+class TestFormatDatetime:
+    """``format_datetime`` joins the three columns NWIS RDB splits a
+    timestamp across, and is the only place the package parses a local time
+    with a named zone."""
+
+    def test_joins_date_time_and_zone_into_utc(self):
+        df = pd.DataFrame(
+            {
+                "sample_dt": ["2018-01-24", "2018-06-24"],
+                "sample_tm": ["10:30", "10:30"],
+                "sample_tz_cd": ["EST", "EDT"],
+            }
+        )
+
+        out = utils.format_datetime(df, "sample_dt", "sample_tm", "sample_tz_cd")
+
+        assert str(out["datetime"].dt.tz) == "UTC"
+        # EST is -0500 and EDT -0400, so the same wall clock is a different
+        # instant in each row -- the reason the zone column cannot be ignored.
+        assert out["datetime"][0].hour == 15
+        assert out["datetime"][1].hour == 14
+
+    def test_warns_and_keeps_going_when_a_timestamp_will_not_parse(self):
+        """An unparseable row becomes NaT rather than failing the whole frame,
+        but dropping timestamps would return an incomplete frame with
+        nothing to mark the gap -- so it warns, and names the columns to
+        check."""
+        df = pd.DataFrame(
+            {
+                # A missing date field, as an RDB row with an unrecorded
+                # sample date arrives. There is no ``errors="coerce"``, so a
+                # malformed *string* raises; only an absent value reaches here.
+                "sample_dt": ["2018-01-24", numpy.nan],
+                "sample_tm": ["10:30", "10:30"],
+                "sample_tz_cd": ["EST", "EST"],
+            }
+        )
+
+        with pytest.warns(UserWarning, match="incomplete dates"):
+            out = utils.format_datetime(df, "sample_dt", "sample_tm", "sample_tz_cd")
+
+        assert out["datetime"].isna().sum() == 1
+        assert out["datetime"].notna().sum() == 1
+
+
+def test_base_metadata_repr_names_the_type_and_url():
+    """``md`` is what a user prints when a query returns something unexpected, so
+    the repr has to say which metadata class it is and which URL produced it."""
+    response = mock.MagicMock()
+    response.url = "https://example.test/items?limit=1"
+    md = utils.BaseMetadata(response)
+    assert "BaseMetadata" in repr(md)
+    assert "https://example.test/items?limit=1" in repr(md)

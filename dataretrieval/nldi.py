@@ -16,7 +16,14 @@ from typing import Any, ClassVar, Literal, cast
 
 from dataretrieval import configuration as _configuration
 from dataretrieval._querying import _query_with_retry
-from dataretrieval._validation import require_one_of
+from dataretrieval._validation import (
+    reject_together,
+    render_options,
+    require_argument,
+    require_exactly_one,
+    require_one_of,
+    require_together,
+)
 from dataretrieval.configuration import (
     BaseConfiguration,
     _Redirectable,
@@ -37,12 +44,26 @@ __all__ = [
 try:
     import geopandas as gpd
 except ImportError as err:
-    raise ImportError("Install geopandas to use the NLDI module.") from err
+    raise ImportError(
+        "The NLDI module requires geopandas, which is not installed. "
+        "Install it with `pip install 'dataretrieval[nldi]'` "
+        "(quoted, so the shell does not glob the brackets)."
+    ) from err
 
 NLDI_API_BASE_URL = "https://api.water.usgs.gov/nldi/linked-data"
 _AVAILABLE_DATA_SOURCES = None
 _CRS = "EPSG:4326"
 _VALID_NAVIGATION_MODES = ("UM", "DM", "UT", "DD")
+#: Built from the tuple above, so a mode added there cannot go unmentioned.
+_NAVIGATION_MODES_HINT = f"Pass one of {render_options(_VALID_NAVIGATION_MODES)}."
+#: Shared by the conflict check and the nothing-supplied check, so both
+#: offer the same remedy.
+_ORIGIN_HINT = (
+    "Navigate from a comid, e.g. comid=13294314, or from a "
+    "feature_source/feature_id pair -- not both"
+)
+_ORIGIN_REMEDY = f"{_ORIGIN_HINT}."
+_ORIGIN_REMEDY_NEITHER = f"{_ORIGIN_HINT}, and not neither."
 
 
 def _api_base() -> str:
@@ -50,14 +71,7 @@ def _api_base() -> str:
 
     Every URL below is built from this rather than from
     :data:`NLDI_API_BASE_URL` directly, so a ``NldiConfiguration(base_url=...)``
-    reaches every navigation, basin, and catalog request alike -- a redirect
-    that covered only some of them would leave the library asking the real
-    service about the mirror's data. Resolved per call, because a ``configure``
-    block is scoped to a ``with`` statement rather than to the process.
-
-    Six call sites, which is what this seam is for; choosing between the
-    redirect and the service's own base is the accessor's job, not each
-    service's.
+    applies to every navigation, basin, and catalog request alike (ADR 0011).
     """
     return _configuration.base_url(adapter="nldi", default=NLDI_API_BASE_URL)
 
@@ -66,9 +80,9 @@ def _query_nldi(
     url: str,
     query_params: dict[str, str],
 ) -> dict[str, Any] | list[Any]:
-    # A helper function to query the NLDI API. ``query()`` already raises a
-    # typed ``DataRetrievalError`` for any HTTP error response, so a returned
-    # response is a success that we only need to parse.
+    # A helper function to query the NLDI API. ``query()`` already raises a typed
+    # ``DataRetrievalError`` for any HTTP error response, so a returned response is a
+    # success that only needs parsing.
     response = _query_with_retry(url, payload=query_params, adapter="nldi")
     response_data: dict[str, Any] | list[Any] = {}
     try:
@@ -81,13 +95,14 @@ def _query_nldi(
 
 
 def _features_to_gdf(feature_collection: dict[str, Any]) -> gpd.GeoDataFrame:
-    """Build a GeoDataFrame from an NLDI FeatureCollection, tolerating empties.
+    """Build a GeoDataFrame from an NLDI FeatureCollection, accepting an empty
+    collection.
 
-    NLDI can legitimately return no features (e.g. a feature with nothing
-    upstream), and :func:`_query_nldi` returns ``{}`` when a 200 response
-    carries no JSON body. ``GeoDataFrame.from_features`` raises on both cases
-    (there's no geometry column to attach the CRS to), so return an empty
-    GeoDataFrame with the correct CRS instead of crashing.
+    NLDI can validly return no features (e.g. a feature with nothing upstream), and
+    :func:`_query_nldi` returns ``{}`` when a 200 response has no JSON body.
+    ``GeoDataFrame.from_features`` raises on both cases (there's no geometry column to
+    attach the CRS to), so return an empty GeoDataFrame with ``_CRS`` set instead of
+    raising.
     """
     features = feature_collection.get("features") if feature_collection else None
     if not features:
@@ -156,7 +171,7 @@ def get_flowlines(
     navigation_mode = _validate_navigation_mode(navigation_mode)
     _validate_feature_source_comid(feature_source, feature_id, comid)
     if feature_source:
-        _validate_data_source(feature_source)
+        _validate_data_source(feature_source, name="feature source")
     url, query_params = _navigation_request(
         feature_source=feature_source,
         feature_id=feature_id,
@@ -208,9 +223,15 @@ def get_basin(
         ... )
     """
     # validate the feature source
-    _validate_data_source(feature_source)
-    if not feature_id:
-        raise ValueError("feature_id is required")
+    _validate_data_source(feature_source, name="feature source")
+    require_argument(
+        "feature_id",
+        feature_id or None,
+        context=f"to say which {feature_source} feature the basin drains to",
+        remedy=(
+            "Pass the id as its source spells it, e.g. feature_id='USGS-01031500'."
+        ),
+    )
 
     url = f"{_api_base()}/{feature_source}/{feature_id}/basin"
     simplified_str = str(simplified).lower()
@@ -316,10 +337,10 @@ def _navigation_request(
 ) -> tuple[str, dict[str, str]]:
     """URL and query params for an NLDI navigation from a validated origin.
 
-    The single home for the navigation path grammar — ``{origin}/navigation/
-    {mode}/{tail}`` — and its ``distance`` knob. Callers add the knobs specific
-    to their endpoint (``trimStart``, ``stopComid``) afterwards, so the query
-    string keeps its documented parameter order.
+    The one definition of the navigation path grammar — ``{origin}/navigation/
+    {mode}/{tail}`` — and its ``distance`` parameter. Callers add the
+    parameters specific to their endpoint (``trimStart``, ``stopComid``)
+    afterwards, so the query string keeps its documented parameter order.
     """
     origin = f"{feature_source}/{feature_id}" if feature_source else f"comid/{comid}"
     url = f"{_api_base()}/{origin}/navigation/{navigation_mode}/{tail}"
@@ -339,44 +360,70 @@ def _get_features_request(
     stop_comid: int | None,
 ) -> tuple[str, dict[str, str]]:
     """Validate a feature origin and build its NLDI request parameters."""
-    if (lat is None) != (long is None):
-        raise ValueError("Both lat and long are required")
+    require_together(
+        {"lat": lat, "long": long},
+        context="to navigate from a point",
+        remedy="Pass both, e.g. lat=43.087, long=-89.509.",
+    )
 
     if lat is not None:
-        if comid is not None:
-            raise ValueError(
-                "Provide only one origin type - comid cannot be provided"
-                " with lat or long"
-            )
-        if feature_source is not None or feature_id is not None:
-            raise ValueError(
-                "Provide only one origin type - feature_source and feature_id cannot"
-                " be provided with lat or long"
-            )
+        # The pair is one origin, so it enters the conflict check as one entry.
+        reject_together(
+            {
+                "lat/long": lat,
+                "comid": comid,
+                "feature_source": feature_source,
+                "feature_id": feature_id,
+            },
+            context="each names a different origin to navigate from",
+            remedy=(
+                "Navigate from a point (lat and long), a comid, or a "
+                "feature_source/feature_id pair -- one origin per call."
+            ),
+        )
         return f"{_api_base()}/comid/position", {"coords": f"POINT({long} {lat})"}
 
-    if (comid is not None or data_source is not None) and navigation_mode is None:
-        raise ValueError(
-            "navigation_mode is required if comid or data_source is provided"
+    if comid is not None or data_source is not None:
+        require_argument(
+            "navigation_mode",
+            navigation_mode,
+            context="when comid or data_source is given",
+            remedy=_NAVIGATION_MODES_HINT,
         )
 
     _validate_feature_source_comid(feature_source, feature_id, comid)
     if data_source is not None:
         _validate_data_source(data_source)
     if feature_source is not None:
-        _validate_data_source(feature_source)
+        _validate_data_source(feature_source, name="feature source")
 
     if not navigation_mode:
         return f"{_api_base()}/{feature_source}/{feature_id}", {}
 
+    # Before the data_source check below: a caller who mistyped the mode should
+    # be told about the mode, not told to fix a second argument first.
     navigation_mode = _validate_navigation_mode(navigation_mode)
+    # The navigation's tail is the data source, so a missing one is written as
+    # "None" into the path and the service returns 200 with zero features.
+    data_source = require_argument(
+        "data_source",
+        data_source,
+        context=(
+            "when navigation_mode is given -- it names which features to "
+            "return along the navigation"
+        ),
+        remedy=(
+            "Pass the source of the features, e.g. data_source='nwissite'. "
+            "For the flowlines themselves call get_flowlines() instead."
+        ),
+    )
     url, query_params = _navigation_request(
         feature_source=feature_source,
         feature_id=feature_id,
         comid=comid,
         navigation_mode=navigation_mode,
         distance=distance,
-        tail=f"{data_source}",
+        tail=data_source,
     )
     if stop_comid is not None:
         query_params["stopComid"] = str(stop_comid)
@@ -405,7 +452,7 @@ def get_features_by_data_source(data_source: str) -> gpd.GeoDataFrame:
     .. doctest::
 
         >>> # "nwissite" returns every NWIS site nationwide, so this example is
-        >>> # skipped in the doctest build to avoid the (very large) download.
+        >>> # skipped in the doctest build to avoid the large download.
         >>> gdf = dataretrieval.nldi.get_features_by_data_source(  # doctest: +SKIP
         ...     data_source="nwissite"
         ... )
@@ -416,6 +463,53 @@ def get_features_by_data_source(data_source: str) -> gpd.GeoDataFrame:
     feature_collection = cast("dict[str, Any]", _query_nldi(url, {}))
     gdf = _features_to_gdf(feature_collection)
     return gdf
+
+
+def _search_basin(feature_source: str | None, feature_id: str | None) -> dict[str, Any]:
+    """Handle ``find='basin'`` for :func:`search`."""
+    remedy = (
+        "Pass both, e.g. feature_source='WQP', feature_id='USGS-01031500'; "
+        "a basin has no other origin."
+    )
+    require_together(
+        {"feature_source": feature_source, "feature_id": feature_id},
+        context="for find='basin'",
+        remedy=remedy,
+    )
+    feature_source = require_argument(
+        "feature_source", feature_source, context="for find='basin'", remedy=remedy
+    )
+    # require_together above: feature_id is present iff feature_source is.
+    return get_basin(
+        feature_source=feature_source,
+        feature_id=cast("str", feature_id),
+        as_json=True,
+    )
+
+
+def _search_flowlines(
+    *,
+    navigation_mode: str | None,
+    distance: int,
+    feature_source: str | None,
+    feature_id: str | None,
+    comid: int | None,
+) -> dict[str, Any]:
+    """Handle ``find='flowlines'`` for :func:`search`."""
+    navigation_mode = require_argument(
+        "navigation_mode",
+        navigation_mode,
+        context="for find='flowlines'",
+        remedy=_NAVIGATION_MODES_HINT,
+    )
+    return get_flowlines(
+        navigation_mode=navigation_mode,
+        distance=distance,
+        feature_source=feature_source,
+        feature_id=feature_id,
+        comid=comid,
+        as_json=True,
+    )
 
 
 def search(
@@ -496,48 +590,46 @@ def search(
         ... )
 
     """
-    if (lat is None) != (long is None):
-        raise ValueError("Both lat and long are required")
+    require_together(
+        {"lat": lat, "long": long},
+        context="to search from a point",
+        remedy="Pass both, e.g. lat=43.087, long=-89.509.",
+    )
 
     find = cast("Literal['basin', 'flowlines', 'features']", find.lower())
     require_one_of(find, ("basin", "flowlines", "features"), name="find")
     if lat is not None and find != "features":
         raise ValueError(
-            f"Invalid value for find: {find} - lat/long is to get features not {find}"
+            f"find={find!r} cannot be combined with lat/long -- a point origin "
+            "resolves to features only. Pass find='features' to keep the "
+            "point origin, or drop lat and long and pass the origin "
+            f"{find} takes: feature_source and feature_id"
+            f"{' or comid' if find == 'flowlines' else ''}."
         )
     if comid is not None and find == "basin":
         raise ValueError(
-            "Invalid value for find: basin - comid is to get features"
-            " or flowlines not basin"
+            "find='basin' cannot be combined with comid -- a basin is looked "
+            "up by feature, not by flowline. Pass feature_source and "
+            "feature_id instead, or keep comid and pass find='flowlines' "
+            "or find='features'."
         )
 
     if lat is not None:
         return get_features(lat=lat, long=long, as_json=True)
 
     if find == "basin":
-        if feature_source is None or feature_id is None:
-            raise ValueError(
-                "feature_source and feature_id are required to find a basin"
-            )
-        return get_basin(
-            feature_source=feature_source, feature_id=feature_id, as_json=True
-        )
+        return _search_basin(feature_source, feature_id)
 
     if find == "flowlines":
-        if navigation_mode is None:
-            raise ValueError(
-                "navigation_mode is required for find='flowlines';"
-                f" allowed values are {_VALID_NAVIGATION_MODES}"
-            )
-        return get_flowlines(
+        return _search_flowlines(
             navigation_mode=navigation_mode,
             distance=distance,
             feature_source=feature_source,
             feature_id=feature_id,
             comid=comid,
-            as_json=True,
         )
-    # here find == 'features'
+
+    # find == 'features'
     return get_features(
         data_source=data_source,
         navigation_mode=navigation_mode,
@@ -549,7 +641,7 @@ def search(
     )
 
 
-def _validate_data_source(data_source: str) -> None:
+def _validate_data_source(data_source: str, *, name: str = "data source") -> None:
     # A helper function to validate user specified data source/feature source
 
     global _AVAILABLE_DATA_SOURCES
@@ -564,23 +656,23 @@ def _validate_data_source(data_source: str) -> None:
             raise ValueError(
                 "NLDI data-source catalog returned an unexpected shape; "
                 "expected a list of {'source': ..., ...} objects, got: "
-                f"{available_data_sources!r}"
+                f"{available_data_sources!r}. If you set "
+                "NldiConfiguration(base_url=...), set it to the linked-data "
+                "root, e.g. base_url='https://api.water.usgs.gov/nldi/"
+                "linked-data'; otherwise the service returned an unexpected "
+                "body -- retry later."
             )
         _AVAILABLE_DATA_SOURCES = [ds["source"] for ds in available_data_sources]
 
-    if data_source not in _AVAILABLE_DATA_SOURCES:
-        err_msg = (
-            f"Invalid data source '{data_source}'."
-            f" Available data sources are: {_AVAILABLE_DATA_SOURCES}"
-        )
-        raise ValueError(err_msg)
+    require_one_of(data_source, _AVAILABLE_DATA_SOURCES, name=name)
 
 
 def _validate_navigation_mode(navigation_mode: str | None) -> str:
-    if navigation_mode is None:
-        raise ValueError(
-            f"navigation_mode is required; allowed values are {_VALID_NAVIGATION_MODES}"
-        )
+    navigation_mode = require_argument(
+        "navigation_mode",
+        navigation_mode,
+        remedy=_NAVIGATION_MODES_HINT,
+    )
     normalized = navigation_mode.upper()
     require_one_of(normalized, _VALID_NAVIGATION_MODES, name="navigation_mode")
     return normalized
@@ -589,36 +681,44 @@ def _validate_navigation_mode(navigation_mode: str | None) -> str:
 def _validate_feature_source_comid(
     feature_source: str | None, feature_id: str | None, comid: int | None
 ) -> None:
-    if feature_source is not None and feature_id is None:
-        raise ValueError("feature_id is required if feature_source is provided")
-    if feature_id is not None and feature_source is None:
-        raise ValueError("feature_source is required if feature_id is provided")
-    if comid is not None and feature_source is not None:
-        raise ValueError(
-            "Specify only one origin type - comid and feature_source"
-            " cannot be provided together"
+    if comid is not None:
+        # Half a feature pair with a comid is a conflict, not a missing argument:
+        # advising the caller to complete the pair would only raise the conflict
+        # next.
+        reject_together(
+            {
+                "comid": comid,
+                "feature_source": feature_source,
+                "feature_id": feature_id,
+            },
+            context="they name different origins",
+            remedy=_ORIGIN_REMEDY,
         )
-    if comid is None and feature_source is None:
-        raise ValueError(
-            "Specify one origin type - comid or feature_source is required"
-        )
+    require_together(
+        {"feature_source": feature_source, "feature_id": feature_id},
+        context="to name one feature between them",
+        remedy=("Pass both, e.g. feature_source='WQP', feature_id='USGS-01031500'."),
+    )
+    require_exactly_one(
+        {"comid": comid, "feature_source": feature_source},
+        context="as the origin to navigate from",
+        remedy=_ORIGIN_REMEDY_NEITHER,
+    )
 
 
 @dataclass(frozen=True)
 class NldiConfiguration(_Redirectable, _Retrying, BaseConfiguration):
     """Settings for NLDI calls alone.
 
-    No fan-out dials: an NLDI query is answered by a single request.
+    No fan-out settings: an NLDI query is served by a single request.
 
     This adapter is imported on demand for the geopandas extra, so this
-    class registers itself later than the rest -- which is exactly why
-    the adapter roster lives in :data:`~dataretrieval.configuration.ADAPTERS`
+    class registers itself later than the rest -- which is why
+    the adapter roster is :data:`~dataretrieval.configuration.ADAPTERS`
     rather than being derived from what has been imported.
 
-    Lives here rather than in :mod:`dataretrieval.configuration` because
-    *which* settings a service reads is the service's own knowledge (ADR
-    0011); what each of them means is shared, so the fields come from the
-    setting groups declared beside their grammar.
+    Declared here rather than in :mod:`dataretrieval.configuration`
+    (ADR 0011).
 
     Parameters
     ----------
@@ -634,9 +734,6 @@ class NldiConfiguration(_Redirectable, _Retrying, BaseConfiguration):
         environment refuse it.
     """
 
-    # One request per call, so this service reads the retry dials and a
-    # redirectable base and no fan-out dial. Each setting is declared once,
-    # in :mod:`dataretrieval.configuration`, beside its grammar.
     adapter: ClassVar[str] = "nldi"
 
 

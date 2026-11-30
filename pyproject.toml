@@ -47,7 +47,7 @@ include = ["dataretrieval*"]
 dataretrieval = ["py.typed"]
 
 [tool.complexipy]
-max-complexity-allowed = 25
+max-complexity-allowed = 10
 failed = true
 
 [project.optional-dependencies]
@@ -55,6 +55,9 @@ failed = true
 # not the whole test stack.
 type-check = [
   "mypy",
+]
+lint = [
+  "ruff==0.16.5",
 ]
 # Structural gates (complexity ratchets, dependency contracts) and the wily
 # trend history. Kept out of ``test`` so the test job stays lean; see
@@ -66,10 +69,11 @@ metrics = [
   "import-linter==2.13",
 ]
 # Advisory weekly deep sweep -- see .github/workflows/code-health.yml. Pyscn has
-# wheels only for macOS ARM64, Linux x86-64, and Windows x86-64, with no sdist,
-# so keep it separate from the extra used by merge gates and contributors.
+# wheels only for macOS ARM64, Linux x86-64 and ARM64 (glibc 2.34 or later), and
+# Windows x86-64, with no sdist, so keep it separate from the extra used by
+# merge gates and contributors.
 health = [
-  "pyscn==1.29.0",
+  "pyscn==1.32.4",
 ]
 test = [
   "pytest > 5.0.0",
@@ -77,7 +81,7 @@ test = [
   "pytest-rerunfailures",
   "coverage",
   "pytest-httpx",
-  "ruff==0.16.1",
+  "dataretrieval[lint]",  # ruff, pinned once in the lint extra
   "dataretrieval[type-check]",  # mypy, pinned once in the type-check extra
 ]
 doc = [
@@ -112,16 +116,17 @@ write_to = "dataretrieval/_version.py"
 
 [tool.ruff]
 target-version = "py310"
+line-length = 88
 extend-exclude = ["demos"]
 
 [tool.ruff.lint]
 preview = true
+explicit-preview-rules = true
 # Select rules: Pyflakes(F), pycodestyle(E,W), isort(I), pyupgrade(UP),
 # flake8-bugbear(B), flake8-quotes(Q), flake8-simplify(SIM), flake8-tidy-imports(TID)
 select = [
     "F", "E", "W", "I", "UP", "B", "Q", "SIM", "TID",
     "C90", # mccabe
-    "E501", # line-length
     # A first-party import used only in annotations is not a runtime
     # dependency, and the project already says so twice: ``.importlinter`` sets
     # ``exclude_type_checking_imports = True`` ("Contracts describe what runs")
@@ -132,6 +137,33 @@ select = [
     # here, so they stay unselected.
     "TC001",
     "TC006", # quoted first argument to ``typing.cast``
+    # Check broad exception handlers; retry policy distinguishes transient
+    # from deterministic failures (ADR 0004). Progress display uses ``noqa``.
+    "BLE001",
+    # Check unused function parameters. ARG002-004 cover methods rather than
+    # the function-based public interface; ARG005 also flags lambda parameters
+    # required by callers.
+    "ARG001",
+    # Text-mode ``open()`` without ``encoding=`` uses the process locale,
+    # which may not be UTF-8. Preview-only; recheck when upgrading Ruff.
+    "PLW1514",
+    # Require docstrings for public symbols. Other pydocstyle rules remain
+    # disabled because their fixes can misformat indented ``Examples:`` text
+    # as a section header.
+    "D100", "D101", "D102", "D103", "D104",
+    # A ``# noqa`` for a rule that no longer fires. Author note: ruff's fix
+    # reads the rest of the line as the directive's description, so spell a
+    # co-located suppression ``# noqa: X # pylint: disable=...``.
+    "RUF100",
+    # A blocking call inside ``async def`` stalls the whole event loop; the
+    # suite awaits mocked transports, so a stalled loop still passes.
+    "ASYNC",
+    # Check pandas usage, including ``inplace=True``, and naive ``datetime``
+    # operations that can cause time-zone ambiguity.
+    "PD", "DTZ",
+    # Zero findings today: comprehensions, lazy ``%s`` logging, no ``print`` in
+    # a library, ``from __future__ import annotations``, retired numpy aliases.
+    "C4", "LOG", "G", "T20", "FA", "NPY",
 ]
 ignore = [
     "SIM105", # Use `contextlib.suppress(...)` instead of `try-except-pass`
@@ -142,7 +174,7 @@ ignore = [
 max-complexity = 20
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["SIM108"]
+"tests/*" = ["SIM108", "ARG001", "D100", "D101", "D102", "D103", "D104"]
 "**/__init__.py" = ["F403"]
 
 [tool.ruff.format]
@@ -164,13 +196,6 @@ files = ["dataretrieval"]
 strict = true
 ignore_missing_imports = true
 
-# anyio ships ``py.typed``, so mypy follows into its source — which uses
-# ``match`` statements (3.10+). Under our ``python_version = "3.9"`` target that
-# is a hard parse error, so don't follow anyio's source; treat it as ``Any``.
-[[tool.mypy.overrides]]
-module = ["anyio", "anyio.*"]
-follow_imports = "skip"
-
 [tool.pytest.ini_options]
 # The suite is offline by default. Every HTTP call is mocked (see
 # ``tests/conftest.py``), so a push neither depends on USGS uptime nor spends
@@ -182,4 +207,36 @@ follow_imports = "skip"
 addopts = "-m 'not live'"
 markers = [
   "live: hits real USGS services; deselected by default, run on a schedule",
+]
+
+[tool.coverage.run]
+source = ["dataretrieval"]
+# Most of what this package gets wrong is a branch rather than a line.
+branch = true
+omit = [
+  # Written by setuptools_scm at build time; absent from a source checkout.
+  "dataretrieval/_version.py",
+]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+# 98.97% displays as "99%", which would pass a ``fail_under = 99`` on rounding.
+precision = 2
+# A ratchet: raise it as coverage rises. Lower it only when a genuinely
+# untestable path is added and excluding it would be dishonest.
+fail_under = 98.9
+# Anchored to the statement, so a pattern cannot match its own words in a
+# comment or a string. Literal strings, because TOML rejects ``\s``.
+exclude_also = [
+  # Type-checking-only imports never execute.
+  '^\s*if TYPE_CHECKING:',
+  '^\s*@overload',
+  # The suite installs the [test,nldi] extras, so an absent-dependency fallback
+  # is unreachable here by construction.
+  '^\s*except ImportError',
+  '^\s*except PackageNotFoundError',
+  # One arm is dead on every interpreter, which would otherwise make the total
+  # depend on which version measured it.
+  '^\s*if sys\.version_info',
 ]
