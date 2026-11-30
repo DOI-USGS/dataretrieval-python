@@ -104,9 +104,14 @@ def _geo_feature_frame(features: list[dict[str, Any]]) -> pd.DataFrame:
     )
 
 
+def _properties_of(features: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Each feature's ``properties`` object, ``{}`` where it is null or absent."""
+    return [feature.get("properties") or {} for feature in features]
+
+
 def _properties_frame(features: list[dict[str, Any]]) -> pd.DataFrame:
     """Build plain-frame properties, flattening nested dicts with underscores."""
-    properties = [feature.get("properties") or {} for feature in features]
+    properties = _properties_of(features)
     frame = pd.DataFrame(properties)
     if any(_holds_nested_value(column) for _, column in frame.items()):
         return pd.json_normalize(properties, sep="_")
@@ -189,7 +194,7 @@ def _point_feature_frame(features: list[dict[str, Any]]) -> pd.DataFrame | None:
     points = _point_geometries(features)
     if points is None:
         return None
-    frame = pd.DataFrame([feature.get("properties") or {} for feature in features])
+    frame = pd.DataFrame(_properties_of(features))
     if "geometry" in frame.columns:
         return None
     return gpd.GeoDataFrame(frame, geometry=points, crs=_CRS, copy=False)
