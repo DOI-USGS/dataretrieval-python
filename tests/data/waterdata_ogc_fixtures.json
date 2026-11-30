@@ -265,18 +265,19 @@
      ],
      "type": "Point"
     },
-    "id": "1f6dacef-9405-4e72-a755-6d3ff6121051",
+    "id": "c7ab17e0-14cb-4998-b532-95353f75e6ee",
     "properties": {
      "approval_status": "Approved",
-     "last_modified": "2025-08-28T11:10:36.529563+00:00",
+     "last_modified": "2026-01-08T21:21:09.233391+00:00",
+     "method_category": "UNKWN",
      "monitoring_location_id": "USGS-06904500",
      "parameter_code": "00065",
      "qualifier": null,
      "statistic_id": "00011",
-     "time": "2025-01-01T00:00:00+00:00",
+     "time": "2025-09-22T16:00:00+00:00",
      "time_series_id": "b36569a0067443ac9425e850a3ac7baa",
      "unit_of_measure": "ft",
-     "value": "1.76"
+     "value": "0.39"
     },
     "type": "Feature"
    },
@@ -288,18 +289,19 @@
      ],
      "type": "Point"
     },
-    "id": "0be08516-f3a0-4a60-b3bf-41fba6b0a3ea",
+    "id": "f76707d5-2a10-4de0-99c3-65b63b4a92db",
     "properties": {
      "approval_status": "Approved",
-     "last_modified": "2025-08-28T11:10:36.529563+00:00",
+     "last_modified": "2026-01-08T21:21:09.233391+00:00",
+     "method_category": "UNKWN",
      "monitoring_location_id": "USGS-06904500",
      "parameter_code": "00065",
      "qualifier": null,
      "statistic_id": "00011",
-     "time": "2025-01-01T00:15:00+00:00",
+     "time": "2025-09-22T16:15:00+00:00",
      "time_series_id": "b36569a0067443ac9425e850a3ac7baa",
      "unit_of_measure": "ft",
-     "value": "1.76"
+     "value": "0.39"
     },
     "type": "Feature"
    }
@@ -386,7 +388,8 @@
      "parameter_code": "00065",
      "qualifier": null,
      "reading_type": "ReferencePrimary",
-     "time": "2014-06-19T16:00:27+00:00",
+     "sublocation_identifier": null,
+     "time": "2014-06-19",
      "time_of_day": "16:00:27+00:00",
      "unit_of_measure": "ft",
      "value": "3.14",
@@ -420,7 +423,8 @@
      "parameter_code": "00060",
      "qualifier": null,
      "reading_type": "Discharge",
-     "time": "2023-11-01T14:49:30+00:00",
+     "sublocation_identifier": null,
+     "time": "2023-11-01",
      "time_of_day": "14:49:30+00:00",
      "unit_of_measure": "ft^3/s",
      "value": "16.6",
@@ -453,7 +457,8 @@
      "parameter_code": "00065",
      "parameter_description": "Gage height, feet",
      "parameter_name": "Gage height",
-     "reading_type": "ReferencePrimary"
+     "reading_type": "ReferencePrimary",
+     "sublocation_identifier": null
     },
     "type": "Feature"
    },
@@ -475,7 +480,8 @@
      "parameter_code": "00060",
      "parameter_description": "Discharge, cubic feet per second",
      "parameter_name": "Discharge",
-     "reading_type": "Discharge"
+     "reading_type": "Discharge",
+     "sublocation_identifier": null
     },
     "type": "Feature"
    }
@@ -493,18 +499,19 @@
      ],
      "type": "Point"
     },
-    "id": "2ccf9208-befe-4486-9ce2-0c0e4cff7127",
+    "id": "333a18ac-e09b-422a-a38c-454f70454475",
     "properties": {
      "approval_status": "Provisional",
-     "last_modified": "2026-08-07T18:55:07.672769+00:00",
+     "last_modified": "2026-10-29T13:54:19.532512+00:00",
+     "method_category": "UNKWN",
      "monitoring_location_id": "USGS-06904500",
      "parameter_code": "00065",
      "qualifier": null,
      "statistic_id": "00011",
-     "time": "2026-08-07T18:45:00+00:00",
+     "time": "2026-10-29T13:45:00+00:00",
      "time_series_id": "b36569a0067443ac9425e850a3ac7baa",
      "unit_of_measure": "ft",
-     "value": "1.59"
+     "value": "0.13"
     },
     "type": "Feature"
    },
@@ -516,18 +523,19 @@
      ],
      "type": "Point"
     },
-    "id": "862137bb-d9e8-4e99-85a7-be2d82f5daa7",
+    "id": "26e6625d-342a-4a98-8225-98d84524eefa",
     "properties": {
      "approval_status": "Provisional",
-     "last_modified": "2026-08-07T18:55:14.240081+00:00",
+     "last_modified": "2026-10-29T13:54:13.767087+00:00",
+     "method_category": null,
      "monitoring_location_id": "USGS-06904500",
      "parameter_code": "00060",
      "qualifier": null,
      "statistic_id": "00011",
-     "time": "2026-08-07T18:45:00+00:00",
+     "time": "2026-10-29T13:45:00+00:00",
      "time_series_id": "627c17455f9e4a4286e1d75dde4d8470",
      "unit_of_measure": "ft^3/s",
-     "value": "535"
+     "value": "75.4"
     },
     "type": "Feature"
    }
@@ -938,34 +946,30 @@
    {
     "geometry": {
      "coordinates": [
-      -89.35249999999999,
-      43.20888888888889
+      -74.5836111111111,
+      40.9177777777778
      ],
      "type": "Point"
     },
-    "id": "04585e9fb4ec467aafa86c7c0b3f1439",
+    "id": "000068b2a47b45708c656bcff5264f54",
     "properties": {
-     "begin": "2013-10-01T06:00:00.000001",
-     "begin_utc": "2013-10-01T11:00:00+00:00",
-     "computation_identifier": "Decumulated",
-     "computation_period_identifier": "Points",
-     "data_gap_interval": "PT1H12M",
-     "end": "2025-10-01T05:45:00.000001",
-     "end_utc": "2025-10-01T10:45:00+00:00",
-     "hydrologic_unit_code": "070900020504",
-     "id": "04585e9fb4ec467aafa86c7c0b3f1439",
-     "last_modified": "2026-06-05T17:16:13.005607",
-     "monitoring_location_id": "USGS-05427718",
-     "parameter_code": "00045",
-     "parameter_description": "Precipitation, total, inches",
-     "parameter_name": "Precipitation",
+     "begin": "1983-11-03T05:00:00+00:00",
+     "computation_identifier": "Min",
+     "computation_period_identifier": "Daily",
+     "data_gap_interval": null,
+     "end": "1985-04-16T05:00:00+00:00",
+     "id": "000068b2a47b45708c656bcff5264f54",
+     "last_modified": "2017-05-07T20:53:29.551297",
+     "monitoring_location_id": "USGS-01379790",
+     "parameter_code": "00010",
+     "parameter_description": "Temperature, water, degrees Celsius",
+     "parameter_name": "Temperature, water",
      "parent_time_series_id": null,
      "primary": "Primary",
-     "state_name": "Wisconsin",
-     "statistic_id": null,
+     "statistic_id": "00002",
      "sublocation_identifier": null,
      "thresholds": [],
-     "unit_of_measure": "in",
+     "unit_of_measure": "degC",
      "web_description": null
     },
     "type": "Feature"
@@ -973,34 +977,30 @@
    {
     "geometry": {
      "coordinates": [
-      -89.35249999999999,
-      43.20888888888889
+      -112.13859444444445,
+      40.780852777777774
      ],
      "type": "Point"
     },
-    "id": "0aa968f7d6494e2eb214d1829754532d",
+    "id": "00009b3da7e44a96a283bc413ff2de48",
     "properties": {
-     "begin": "1990-10-01T00:00:00.000001",
-     "begin_utc": "1990-10-01T05:00:00+00:00",
-     "computation_identifier": "Mean",
-     "computation_period_identifier": "Daily",
-     "data_gap_interval": null,
-     "end": "2025-09-30T00:00:00.000001",
-     "end_utc": "2025-09-30T05:00:00+00:00",
-     "hydrologic_unit_code": "070900020504",
-     "id": "0aa968f7d6494e2eb214d1829754532d",
-     "last_modified": "2025-12-19T19:35:48.365292",
-     "monitoring_location_id": "USGS-05427718",
-     "parameter_code": "91060",
-     "parameter_description": "Orthophosphate, water, filtered, pounds per day",
-     "parameter_name": "Orthophosphate, diss",
-     "parent_time_series_id": null,
+     "begin": "2006-05-18T12:00:00+00:00",
+     "computation_identifier": "Instantaneous",
+     "computation_period_identifier": "Points",
+     "data_gap_interval": "PT1H12M",
+     "end": "2026-09-22T16:00:00+00:00",
+     "id": "00009b3da7e44a96a283bc413ff2de48",
+     "last_modified": "2026-09-22T10:10:05.077878",
+     "monitoring_location_id": "USGS-10172640",
+     "parameter_code": "00060",
+     "parameter_description": "Discharge, cubic feet per second",
+     "parameter_name": "Discharge",
+     "parent_time_series_id": "769d7201a8044b4ab5218bac4cd282e8",
      "primary": "Primary",
-     "state_name": "Wisconsin",
-     "statistic_id": "00003",
+     "statistic_id": "00011",
      "sublocation_identifier": null,
      "thresholds": [],
-     "unit_of_measure": "lbs/day",
+     "unit_of_measure": "ft^3/s",
      "web_description": null
     },
     "type": "Feature"

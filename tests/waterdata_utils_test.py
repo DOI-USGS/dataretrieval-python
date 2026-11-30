@@ -3,6 +3,8 @@ import datetime
 import functools
 import json
 import logging
+import time
+import warnings
 from unittest import mock
 
 import httpx
@@ -30,12 +32,14 @@ from dataretrieval.ogc.errors import (
     _parse_retry_after,
     _raise_for_non_200,
 )
+from dataretrieval.ogc.policy import OgcDialect
 from dataretrieval.ogc.schema import _check_ogc_requests
 from dataretrieval.ogc.shaping import (
     _arrange_cols,
     _deal_with_empty,
     _get_resp_data,
     _to_snake_case,
+    _type_cols,
 )
 from dataretrieval.ogc.shaping import _finalize_ogc as _ogc_finalize
 from dataretrieval.waterdata import get_stats_date_range, get_stats_por
@@ -606,6 +610,54 @@ def test_handle_nesting_tolerates_missing_drop_columns():
     assert df["monitoring_location_id"].iloc[0] == "USGS-12345"
 
 
+def test_handle_nesting_keeps_parent_statistic():
+    """A parameter can have several daily series (max, min, mean), each with
+    its own normals. The parent statistic is what tells those rows apart, so
+    it is kept beside ``parent_time_series_id``.
+    """
+    body = {
+        "next": None,
+        "features": [
+            {
+                "properties": {
+                    "monitoring_location_id": "USGS-12345",
+                    "data": [
+                        {
+                            "parameter_code": "00060",
+                            "unit_of_measure": "ft^3/s",
+                            "parent_time_series_id": ts,
+                            "parent_statistic_id": stat_id,
+                            "parent_statistic_name": stat_name,
+                            "values": [
+                                {
+                                    "time_of_year": "07-01",
+                                    "computation": "median",
+                                    "value": value,
+                                }
+                            ],
+                        }
+                        for ts, stat_id, stat_name, value in [
+                            ("ts-max", "00001", "Max", "373.5"),
+                            ("ts-min", "00002", "Min", "267.0"),
+                            ("ts-mean", "00003", "Mean", "320.0"),
+                        ]
+                    ],
+                },
+            }
+        ],
+    }
+
+    df = _handle_nesting(body, geopd=False)
+
+    assert df[
+        ["parent_statistic_id", "parent_statistic_name", "value"]
+    ].to_numpy().tolist() == [
+        ["00001", "Max", "373.5"],
+        ["00002", "Min", "267.0"],
+        ["00003", "Mean", "320.0"],
+    ]
+
+
 def test_handle_nesting_returns_empty_on_empty_features():
     """A mid-pagination empty page ({\"features\": [], \"next\": <tok>})
     must not fail the downstream merge with
@@ -883,6 +935,61 @@ def test_arrange_cols_keeps_geometry_when_present():
     assert "geometry" in result.columns
 
 
+# --- _type_cols --------------------------------------------------------------
+
+_TYPING_DIALECT = OgcDialect(
+    time_cols=frozenset({"time"}), numerical_cols=frozenset({"value"})
+)
+
+
+@pytest.mark.parametrize(
+    "values",
+    [["1", "2"], [1, 2], [], [None, None]],
+    ids=["whole-strings", "json-integers", "empty", "all-null"],
+)
+def test_type_cols_numeric_columns_are_always_float(values):
+    """Whole, integer, empty, and all-null columns all come back ``float64``
+    (#428): ``pd.to_numeric`` alone would keep the integers as ``int64``."""
+    df = pd.DataFrame({"value": pd.Series(values, dtype=object)})
+    assert _type_cols(df, _TYPING_DIALECT)["value"].dtype == "float64"
+
+
+def test_type_cols_missing_values_do_not_warn():
+    """Null and empty-string values are missing, not parse failures."""
+    df = pd.DataFrame(
+        {
+            "time": ["2024-01-01T00:00:00Z", None, ""],
+            "value": ["1.5", None, ""],
+        }
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        _type_cols(df, _TYPING_DIALECT)
+
+
+@pytest.mark.parametrize(
+    ("col", "raw", "kind"),
+    [
+        ("value", ["1.5", None, "", "abc", "n/a"], "numbers"),
+        ("time", ["2024-01-01T00:00:00Z", None, "", "not a date", "n/a"], "datetimes"),
+    ],
+    ids=["numbers", "datetimes"],
+)
+def test_type_cols_counts_only_unparseable_values(col, raw, kind):
+    """The warning counts values the parser dropped, not values that were
+    already missing, so a parse failure cannot be mistaken for a gap (#428)."""
+    df = pd.DataFrame({col: raw})
+    with pytest.warns(UserWarning, match=rf"^2 values in column '{col}'.*{kind}"):
+        out = _type_cols(df, _TYPING_DIALECT)
+    assert out[col].isna().sum() == 4
+
+
+def test_type_cols_warning_is_singular_for_one_value():
+    df = pd.DataFrame({"value": ["1.5", "abc"]})
+    with pytest.warns(UserWarning, match=r"^1 value in column 'value'"):
+        _type_cols(df, _TYPING_DIALECT)
+
+
 # --- _format_api_dates -------------------------------------------------------
 
 
@@ -890,7 +997,7 @@ def test_arrange_cols_keeps_geometry_when_present():
     "value, date, expected",
     [
         ("2018-02-12T23:20:50Z", False, "2018-02-12T23:20:50Z"),
-        ("2018-02-12T23:20:50.123Z", False, "2018-02-12T23:20:50Z"),
+        ("2018-02-12T23:20:50.123Z", False, "2018-02-12T23:20:50.123Z"),
         ("2018-02-12T19:20:50-04:00", False, "2018-02-12T23:20:50Z"),
         (
             ["2018-02-12T23:20:50Z", "2018-03-18T12:31:12Z"],
@@ -900,34 +1007,42 @@ def test_arrange_cols_keeps_geometry_when_present():
         ("2018-02-12T00:00:00Z/..", False, "2018-02-12T00:00:00Z/.."),
         ("P7D", False, "P7D"),
         ("PT36H", False, "PT36H"),
-        ("Apr", False, None),
         ("2024-01-01", True, "2024-01-01"),
         (["2024-01-01", "2024-02-01"], True, "2024-01-01/2024-02-01"),
         ("2024-01-01 00:00:00", True, "2024-01-01"),
         (["2024-01-01", None], True, "2024-01-01/.."),
         ([None, "2024-01-01"], True, "../2024-01-01"),
+        (["2024-01-01", ".."], True, "2024-01-01/.."),
+        (["..", "2024-01-01"], True, "../2024-01-01"),
+        (
+            ["2018-02-12T23:20:50Z", ".."],
+            False,
+            "2018-02-12T23:20:50Z/..",
+        ),
     ],
     ids=[
         "iso8601_z",
         "fractional_seconds",
         "offset_to_utc",
         "iso8601_pair_to_interval",
-        "passthrough_interval",
+        "utc_interval_string",
         "passthrough_duration",
         "time_only_duration",
-        "word_with_p_not_duration",
         "date_only",
         "date_only_pair",
         "space_separated",
         "open_ended_none_end",
         "open_ended_none_start",
+        "open_ended_dotdot_end",
+        "open_ended_dotdot_start",
+        "open_ended_dotdot_datetime",
     ],
 )
 def test_format_api_dates(value, date, expected):
     """``_format_api_dates`` normalizes ISO 8601 datetimes to UTC (dropping
     fractional seconds, converting offsets), joins a pair into an interval,
-    passes durations / intervals through unchanged, renders a None endpoint as
-    ``..``, and returns None for a non-date word (e.g. ``"Apr"``)."""
+    passes durations through unchanged, and renders a None endpoint as
+    ``..``."""
     assert _format_api_dates(value, date=date) == expected
 
 
@@ -941,6 +1056,143 @@ def test_format_api_dates_treats_an_all_blank_sequence_as_no_filter():
     all -- sending ``../..`` would be a query the service has to reject."""
     assert _format_api_dates([None, None]) is None
     assert _format_api_dates(["", ""]) is None
+    assert _format_api_dates(["..", ".."]) is None
+
+
+@pytest.mark.parametrize(
+    "interval, pair, date",
+    [
+        ("2024-01-01T10:00:00/..", ["2024-01-01T10:00:00", None], False),
+        ("../2024-01-01T10:00:00", [None, "2024-01-01T10:00:00"], False),
+        ("2018-02-12T19:20:50-04:00/..", ["2018-02-12T19:20:50-04:00", ".."], False),
+        (
+            "2024-01-01 10:00:00/2024-01-02",
+            ["2024-01-01 10:00:00", "2024-01-02"],
+            False,
+        ),
+        (
+            "2024-01-01T10:00:00Z/2024-02-01T00:00:00Z",
+            ["2024-01-01T10:00:00Z", "2024-02-01T00:00:00Z"],
+            True,
+        ),
+        ("2024-01-01T10:00:00Z/", ["2024-01-01T10:00:00Z", ""], False),
+    ],
+    ids=[
+        "naive_start",
+        "naive_end",
+        "offset",
+        "space_separated",
+        "date_only_truncates",
+        "empty_end",
+    ],
+)
+def test_format_api_dates_formats_an_interval_string_like_the_pair(
+    interval, pair, date
+):
+    """A ``"start/end"`` string and the two-value list are two spellings of the
+    same range, so they send the same value. The string used to be sent
+    unchanged, so an offset was not converted to ``Z`` and a date-only
+    collection received times."""
+    assert _format_api_dates(interval, date=date) == _format_api_dates(pair, date=date)
+
+
+@pytest.mark.parametrize(
+    "interval, date, expected",
+    [
+        ("2018-02-12T19:20:50-04:00/..", False, "2018-02-12T23:20:50Z/.."),
+        ("2024-01-01T10:00:00Z/2024-02-01T00:00:00Z", True, "2024-01-01/2024-02-01"),
+    ],
+    ids=["offset_to_utc", "date_only"],
+)
+def test_format_api_dates_formats_each_side_of_an_interval_string(
+    interval, date, expected
+):
+    """Each side is formatted on its own, as a list element is."""
+    assert _format_api_dates(interval, date=date) == expected
+
+
+def test_format_api_dates_treats_an_all_open_interval_string_as_no_filter():
+    """``"../.."`` is the string spelling of ``[None, None]``."""
+    assert _format_api_dates("../..") is None
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        [None, "2024-01-01T00:00:00Z"],
+        ["..", "2024-01-01T00:00:00Z"],
+        "../2024-01-01T00:00:00Z",
+        "/2024-01-01T00:00:00Z",
+    ],
+    ids=["none", "dotdot", "dotdot_string", "empty_string"],
+)
+def test_format_api_dates_writes_an_open_start_as_open_start(value):
+    """Every spelling of an open start is written as ``..`` by default, or as
+    ``open_start`` when given: NGWMN and STAC reject ``"../"`` (HTTP 403), and
+    the Water Data API rejects an empty start (HTTP 400)."""
+    assert _format_api_dates(value) == "../2024-01-01T00:00:00Z"
+    assert _format_api_dates(value, open_start="") == "/2024-01-01T00:00:00Z"
+
+
+def test_format_api_dates_open_start_leaves_an_open_end_and_no_filter_alone():
+    """``open_start`` changes only the start: an open end is ``..`` on every API,
+    and a range with both ends open is still no filter."""
+    open_end = _format_api_dates(["2024-01-01T00:00:00Z", None], open_start="")
+    assert open_end == "2024-01-01T00:00:00Z/.."
+    assert _format_api_dates([None, None], open_start="") is None
+    assert _format_api_dates("../..", open_start="") is None
+
+
+@pytest.mark.parametrize(
+    "interval, message",
+    [
+        ("not-a-date/also-bad", "time could not be read as a date or datetime"),
+        ("2024-01-01/tomorrow", "time could not be read as a date or datetime"),
+        ("2024-01-01/2024-02-01/2024-03-01", "time is not a valid interval"),
+        # The Water Data and NGWMN services reject a duration side with HTTP 400.
+        ("2024-01-01T10:00:00Z/PT36H", "time is not a valid interval"),
+        ("P7D/2024-01-08", "time is not a valid interval"),
+        ("P7D/..", "time is not a valid interval"),
+    ],
+    ids=[
+        "both_sides",
+        "one_side",
+        "three_sides",
+        "end_duration",
+        "start_duration",
+        "start_duration_open_end",
+    ],
+)
+def test_format_api_dates_rejects_an_unreadable_interval_string(interval, message):
+    """An interval string used to be sent unchanged, so ``time="garbage/.."``
+    reached the service. It is now rejected like an unreadable list element,
+    naming the caller's argument."""
+    with pytest.raises(ValueError, match=f"^{message}"):
+        _format_api_dates(interval, name="time")
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["2024-13-45", "Jan 1 2024", "Apr", ["2024-01-01", "garbage"], ["garbage", None]],
+    ids=[
+        "single",
+        "unsupported_format",
+        # Starts with "p" but is not a duration, so it is not passed through.
+        "word_with_p_not_duration",
+        "range_end",
+        "range_start",
+    ],
+)
+def test_format_api_dates_rejects_an_unreadable_bound(value):
+    """An element that is not blank and matches no format used to return None,
+    which the callers send as no filter at all. The message names the caller's
+    argument and the bad value, and shows the forms that are accepted."""
+    with pytest.raises(ValueError) as excinfo:
+        _format_api_dates(value, name="last_modified")
+    message = str(excinfo.value)
+    assert message.startswith("last_modified could not be read as a date")
+    assert "'2024-01-01'" in message
+    assert "None for an open end" in message
 
 
 def test_format_api_dates_rejects_more_than_two_values():
@@ -974,7 +1226,7 @@ def test_format_api_dates_names_the_callers_parameter():
     ``datetime_input`` -- a local of this private helper that no public getter
     accepts, so correcting the argument the message named sent an
     unrecognized parameter."""
-    with pytest.raises(TypeError, match="^time must be a string"):
+    with pytest.raises(TypeError, match="^time must be a date, a string"):
         _format_api_dates({"2024-01-01": "ignored"}, name="time")
 
 
@@ -982,8 +1234,90 @@ def test_format_api_dates_rejects_mapping():
     """`time={"2024-01-01": "x"}` would materialize as the keys list,
     accepting input the user clearly didn't intend.
     """
-    with pytest.raises(TypeError, match="date input must be a string or sequence"):
+    with pytest.raises(
+        TypeError, match="date input must be a date, a string, or a sequence"
+    ):
         _format_api_dates({"2024-01-01": "ignored"})
+
+
+@pytest.mark.parametrize(
+    "value, date, expected",
+    [
+        (datetime.date(2024, 1, 1), True, "2024-01-01"),
+        ([datetime.date(2024, 1, 1), None], True, "2024-01-01/.."),
+        (
+            [datetime.date(2024, 1, 1), datetime.date(2024, 2, 1)],
+            True,
+            "2024-01-01/2024-02-01",
+        ),
+        (pd.Timestamp("2024-01-01T10:30:00", tz="UTC"), True, "2024-01-01"),
+        (
+            pd.Timestamp("2024-01-01T10:30:00", tz="UTC"),
+            False,
+            "2024-01-01T10:30:00Z",
+        ),
+        (
+            datetime.datetime(
+                2024, 1, 1, 6, 0, tzinfo=datetime.timezone(datetime.timedelta(hours=-4))
+            ),
+            False,
+            "2024-01-01T10:00:00Z",
+        ),
+        (
+            [pd.Timestamp("2024-01-01", tz="UTC"), pd.NaT],
+            False,
+            "2024-01-01T00:00:00Z/..",
+        ),
+        (
+            ["2024-01-01T00:00:00Z", pd.Timestamp("2024-02-01", tz="UTC")],
+            False,
+            "2024-01-01T00:00:00Z/2024-02-01T00:00:00Z",
+        ),
+    ],
+    ids=[
+        "date",
+        "date_open_end",
+        "date_pair",
+        "aware_timestamp_date_only",
+        "aware_timestamp_to_utc",
+        "aware_datetime_offset_to_utc",
+        "nat_is_an_open_bound",
+        "mixed_string_and_timestamp",
+    ],
+)
+def test_format_api_dates_accepts_date_and_datetime_objects(value, date, expected):
+    """``datetime.date``, ``datetime.datetime`` and ``pandas.Timestamp`` used to
+    raise ``AttributeError`` (no ``endswith``) or ``TypeError`` (a lone datetime
+    is not iterable) from inside the formatter. They are read like the
+    equivalent string, and ``NaT`` is an open bound like ``None``."""
+    assert _format_api_dates(value, date=date) == expected
+
+
+@pytest.mark.parametrize("date", [True, False], ids=["date_only", "datetime"])
+def test_format_api_dates_reads_naive_objects_like_naive_strings(date):
+    """A naive ``datetime``/``Timestamp`` is local time, the same rule a naive
+    string follows, so both spellings of one instant build the same filter in
+    any time zone. A ``date`` is midnight of that day, like ``"2024-01-01"``."""
+    as_string = _format_api_dates(["2024-01-01T10:00:00", None], date=date)
+    naive_datetime = [datetime.datetime(2024, 1, 1, 10), None]  # noqa: DTZ001
+    assert _format_api_dates(naive_datetime, date=date) == as_string
+    naive_timestamp = [pd.Timestamp("2024-01-01T10:00:00"), None]
+    assert _format_api_dates(naive_timestamp, date=date) == as_string
+    assert _format_api_dates(datetime.date(2024, 1, 1), date=date) == (
+        _format_api_dates("2024-01-01", date=date)
+    )
+
+
+@pytest.mark.parametrize("value", [20240101, [20240101, None], 1.5, b"2024-01-01"])
+def test_format_api_dates_rejects_other_types_naming_the_argument(value):
+    """A number is not a date. It used to fail with an ``AttributeError`` from
+    inside the formatter; the message now names the caller's argument and the
+    types it accepts."""
+    with pytest.raises(ValueError) as excinfo:
+        _format_api_dates(value, name="time")
+    message = str(excinfo.value)
+    assert message.startswith("time could not be read as a date")
+    assert "pandas.Timestamp" in message
 
 
 def _make_response(status, body, reason=None, content_type="text/html"):
@@ -1181,11 +1515,11 @@ def test_403_without_an_envelope_names_the_credential_cause():
 def test_error_messages_name_the_url():
     """Without the URL a failed chunk in a fan-out cannot be traced back to
     the request that produced it -- the message is all the interruption holds."""
-    request = httpx.Request("GET", "https://api.waterdata.usgs.gov/ogcapi/v0/x")
+    request = httpx.Request("GET", "https://api.waterdata.usgs.gov/ogcapi/v1/x")
     resp = httpx.Response(400, content=b"", request=request)
     with pytest.raises(HTTPError) as excinfo:
         _raise_for_non_200(resp)
-    assert "https://api.waterdata.usgs.gov/ogcapi/v0/x" in str(excinfo.value)
+    assert "https://api.waterdata.usgs.gov/ogcapi/v1/x" in str(excinfo.value)
 
 
 def test_error_message_survives_a_response_with_no_request():
@@ -1736,3 +2070,49 @@ class TestOgcJsonErrorDetail:
 
         assert _json_error_detail(httpx.Response(400, json="just a string")) is None
         assert _json_error_detail(httpx.Response(400, json=[1, 2, 3])) is None
+
+
+@pytest.mark.parametrize(
+    ("value", "sent"),
+    [
+        # Minute precision and spaces around "/" were sent unchanged before
+        # interval strings were parsed, and the service accepts both.
+        ("2024-01-01T10:00Z/..", "2024-01-01T10:00:00Z/.."),
+        ("2024-01-01T10:00:00Z / 2024-01-02T00:00:00Z", None),
+        # Truncating fractional seconds would change a closed bound. The Water
+        # Data, NGWMN, and STAC services accept them (checked 2026-10-12).
+        ("2024-01-01T10:00:00.999Z", "2024-01-01T10:00:00.999Z"),
+        (["2024-01-01T10:00:00.5Z", None], "2024-01-01T10:00:00.5Z/.."),
+    ],
+    ids=["minute_precision", "space_around_slash", "fraction", "fraction_range"],
+)
+def test_format_api_dates_accepts_minutes_spaces_and_fractions(value, sent):
+    expected = sent or "2024-01-01T10:00:00Z/2024-01-02T00:00:00Z"
+    assert _format_api_dates(value, name="time") == expected
+
+
+@pytest.mark.parametrize(
+    ("value", "date", "sent"),
+    [
+        ("2024-03-01/2024-03-02", False, "2024-03-01T00:00:00Z/2024-03-02T00:00:00Z"),
+        (["2024-03-01T10:00:00", None], False, "2024-03-01T10:00:00Z/.."),
+        # An aware value is converted to UTC before its date is taken.
+        ("2024-03-01T22:00:00-05:00", True, "2024-03-02"),
+    ],
+    ids=["naive_dates", "naive_time", "aware_date_only"],
+)
+def test_format_api_dates_reads_a_naive_value_as_utc(monkeypatch, value, date, sent):
+    """As in pandas, a naive value is UTC rather than the machine's local time,
+    so ``time="2024-03-01/2024-03-02"`` sends the same range on every machine."""
+    # Where the process zone can be set (not Windows), use one that is not UTC,
+    # so reading a naive value as local time would fail.
+    can_set_zone = hasattr(time, "tzset")
+    if can_set_zone:
+        monkeypatch.setenv("TZ", "America/Chicago")
+        time.tzset()
+    try:
+        assert _format_api_dates(value, date=date) == sent
+    finally:
+        monkeypatch.undo()
+        if can_set_zone:
+            time.tzset()

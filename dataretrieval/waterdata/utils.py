@@ -16,6 +16,7 @@ layer for OGC helpers (ADR 0003).
 from __future__ import annotations
 
 import functools
+import json
 from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any, TypeVar
 
@@ -72,20 +73,22 @@ _EXTRA_ID_COLS = frozenset(
     - {"monitoring_location_id", "time_series_id"}
 )
 
-# The Water Data API dialect: ``monitoring-locations`` and
-# ``combined-metadata`` don't interpret comma-separated GET params as multiple
-# values (they return empty results, so multi-value filters must POST CQL2 JSON),
-# ``daily`` renders its time arguments date-only (``YYYY-MM-DD``), and the
-# ``time_cols``/``numerical_cols``/``sort_cols`` are the Water-Data column
-# vocabulary used to coerce datetime/numeric columns and to sort results.
+# The Water Data API dialect: multi-value filters are CQL2 predicates, because
+# the API reads a comma-joined GET value as one value for all but a few
+# identifiers and codes; ``daily`` renders its time arguments date-only
+# (``YYYY-MM-DD``), and the ``time_cols``/``numerical_cols``/``sort_cols`` are
+# the Water-Data column vocabulary used to coerce datetime/numeric columns and
+# to sort results.
+# ``construction_date`` is deliberately not a time column: the service sends it
+# as a string at day, month, or year precision (``19950812``, ``199508``,
+# ``2005``), and no one datetime parse keeps all three, so it stays as sent.
 WATERDATA_DIALECT = OgcDialect(
-    cql2_services=frozenset({"combined-metadata", "monitoring-locations"}),
+    lists_as_cql2=True,
     date_only_services=frozenset({"daily"}),
     time_cols=frozenset(
         {
             "begin",
             "begin_utc",
-            "construction_date",
             "end",
             "end_utc",
             "last_modified",
@@ -126,6 +129,21 @@ _NO_NORMALIZE_PARAMS = frozenset(
 )
 
 
+#: Parameters the service parses as a JSON array and matches against the whole
+#: list, in order: ``qualifier=ICE`` responds with 400, and ``qualifier=["ICE"]``
+#: does not match ``["ESTIMATED", "ICE"]`` (v0 and v1, probed 2026-09-29).
+_JSON_ARRAY_PARAMS = frozenset({"qualifier"})
+
+
+def _as_json_array(value: Any) -> str:
+    """*value* as a compact JSON array. A string that starts with ``[`` is sent as
+    is, so a caller who worked around the 400 keeps the same request."""
+    if isinstance(value, str) and value.lstrip().startswith("["):
+        return value
+    items = list(value) if isinstance(value, (list, tuple)) else [value]
+    return json.dumps(items, separators=(",", ":"))
+
+
 def _flatten_queryables(local_vars: dict[str, Any]) -> dict[str, Any]:
     """Merge a getter's ``**queryables`` passthrough kwargs into ``local_vars``.
 
@@ -159,12 +177,17 @@ def _get_args(
     Adds the Water Data API's extra no-normalize params (numeric params such
     as ``water_year``, ``thresholds``, ``boundingBox``) so they keep their
     element types. Also flattens any ``**queryables`` passthrough (see
-    :func:`_flatten_queryables`).
+    :func:`_flatten_queryables`) and encodes :data:`_JSON_ARRAY_PARAMS`.
     """
     _flatten_queryables(local_vars)
-    return prepare_request_args(
+    args = prepare_request_args(
         local_vars, exclude, extra_no_normalize=_NO_NORMALIZE_PARAMS
     )
+    for name in _JSON_ARRAY_PARAMS & args.keys():
+        # An empty list is dropped from the request downstream, as for any filter.
+        if args[name] != []:
+            args[name] = _as_json_array(args[name])
+    return args
 
 
 def _with_state(local_vars: dict[str, Any], *, to: str, into: str) -> dict[str, Any]:
@@ -197,6 +220,7 @@ def get_ogc_data(
     cql_body: str | None = None,
     *,
     spatial: bool = True,
+    api_version: str | None = None,
 ) -> tuple[pd.DataFrame, BaseMetadata]:
     """Water-Data wrapper over :func:`~dataretrieval.ogc.get_ogc_data`.
 
@@ -226,6 +250,10 @@ def get_ogc_data(
     spatial : bool, optional
         Whether the collection includes feature geometry. Water Data's typed
         feature collections do; reference tables pass ``False``.
+    api_version : str, optional
+        API version for this one request. ``None`` (the default) resolves it
+        through the configuration chain. See
+        :func:`~dataretrieval.waterdata.endpoints.ogc_api_url`.
 
     Returns
     -------
@@ -245,7 +273,7 @@ def get_ogc_data(
         # The endpoint is resolved from the active ContextVar at request time;
         # the documented ``OGC_API_URL`` constant remains the default-value
         # compatibility path rather than a production request destination.
-        base_url=ogc_api_url(),
+        base_url=ogc_api_url(api_version=api_version),
         spatial=spatial,
         extra_id_cols=_EXTRA_ID_COLS,
         dialect=WATERDATA_DIALECT,

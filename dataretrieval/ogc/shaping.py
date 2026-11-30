@@ -13,6 +13,7 @@ from __future__ import annotations
 import logging
 import math
 import re
+import warnings
 from typing import Any
 
 import httpx
@@ -33,8 +34,7 @@ logger = logging.getLogger(__name__)
 
 # Water Data OGC coordinates are published in WGS84, so attach that CRS where the
 # GeoDataFrame is built (otherwise the result is CRS-naive and ``to_crs`` /
-# spatial joins fail). Matches the constants in ``nldi`` (EPSG:4326) and ``nwis``
-# (EPSG:4269).
+# spatial joins fail). Matches the constant in ``nldi`` (EPSG:4326).
 _CRS = "EPSG:4326"
 
 # What ``infer_dtype`` reports for an object column that cannot hide a dict.
@@ -377,15 +377,50 @@ def _type_cols(df: pd.DataFrame, dialect: OgcDialect) -> pd.DataFrame:
     -------
     pd.DataFrame
         The DataFrame with columns cast to appropriate types.
+
+    Notes
+    -----
+    Numeric columns are always ``float64``. ``pd.to_numeric`` alone infers
+    ``int64`` when every value happens to be whole, so the same column would
+    change dtype between calls (issue #428). The columns are measurements, and
+    ``float64`` also holds the ``NaN`` that marks a missing value.
+
+    A value that cannot be parsed is still set to ``NaN``/``NaT``, so one bad
+    value does not fail a whole download, but a warning names the column and
+    the count, so a parse failure is distinguishable from a missing value.
     """
     cols = set(df.columns)
-    for col in cols.intersection(dialect.time_cols):
-        df[col] = pd.to_datetime(df[col], errors="coerce")
+    for col in sorted(cols.intersection(dialect.time_cols)):
+        parsed = pd.to_datetime(df[col], errors="coerce")
+        _warn_unparsed(df[col], parsed, col, "datetimes")
+        df[col] = parsed
 
-    for col in cols.intersection(dialect.numerical_cols):
-        df[col] = pd.to_numeric(df[col], errors="coerce")
+    for col in sorted(cols.intersection(dialect.numerical_cols)):
+        parsed = pd.to_numeric(df[col], errors="coerce").astype("float64")
+        _warn_unparsed(df[col], parsed, col, "numbers")
+        df[col] = parsed
 
     return df
+
+
+def _warn_unparsed(raw: pd.Series, parsed: pd.Series, col: str, kind: str) -> None:
+    """Warn when coercion turned values that were present into ``NaN``/``NaT``.
+
+    A value counts as present when it is neither null nor an empty string, so
+    missing values reported either way do not trigger the warning.
+    """
+    if not parsed.isna().any():
+        return
+    lost = int((parsed.isna() & raw.notna() & (raw != "")).sum())
+    if lost:
+        values = "1 value" if lost == 1 else f"{lost} values"
+        warnings.warn(
+            f"{values} in column {col!r} could not be parsed as {kind} and "
+            "were set to missing. To inspect the raw values, repeat the call "
+            "with convert_type=False.",
+            UserWarning,
+            stacklevel=2,
+        )
 
 
 def _sort_rows(df: pd.DataFrame, dialect: OgcDialect) -> pd.DataFrame:

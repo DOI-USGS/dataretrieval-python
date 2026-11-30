@@ -69,10 +69,11 @@ metrics = [
   "import-linter==2.13",
 ]
 # Advisory weekly deep sweep -- see .github/workflows/code-health.yml. Pyscn has
-# wheels only for macOS ARM64, Linux x86-64, and Windows x86-64, with no sdist,
-# so keep it separate from the extra used by merge gates and contributors.
+# wheels only for macOS ARM64, Linux x86-64 and ARM64 (glibc 2.34 or later), and
+# Windows x86-64, with no sdist, so keep it separate from the extra used by
+# merge gates and contributors.
 health = [
-  "pyscn==1.29.0",
+  "pyscn==1.32.4",
 ]
 test = [
   "pytest > 5.0.0",
@@ -168,11 +169,6 @@ ignore = [
     "SIM105", # Use `contextlib.suppress(...)` instead of `try-except-pass`
     "SIM117", # Use a single `with` statement with multiple contexts
 ]
-
-[tool.ruff.lint.flake8-unused-arguments]
-# Retired ``nwis`` functions accept unused ``**kwargs`` to report replacements.
-# Exempt variadic parameters while checking named parameters with ARG001.
-ignore-variadic-names = true
 
 [tool.ruff.lint.mccabe]
 max-complexity = 20

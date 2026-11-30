@@ -112,6 +112,8 @@ def get_daily(
     qualifier : string or iterable of strings, optional
         Any qualifiers associated with an observation, for instance whether a
         sensor may have been impacted by ice or whether values were estimated.
+        Matches observations whose qualifiers are exactly these, in this order:
+        ``"ICE"`` matches ``["ICE"]`` but not ``["ESTIMATED", "ICE"]``.
     value : string or iterable of strings, optional
         The value of the observation. Values are transmitted as strings in
         the JSON response format to preserve precision.
@@ -129,6 +131,8 @@ def get_daily(
             * A bounded interval: "2018-02-12T00:00:00Z/2018-03-18T12:31:12Z"
             * Half-bounded intervals: "2018-02-12T00:00:00Z/.." or
                 "../2018-03-18T12:31:12Z"
+            * A list of two values: ["2018-02-12", "2018-03-18"], with None
+                for an open end: ["2018-02-12", None]
             * Duration objects: "P1M" for data from the past month or
                 "PT36H" for the last 36 hours
 
@@ -150,6 +154,8 @@ def get_daily(
             * A bounded interval: "2018-02-12T00:00:00Z/2018-03-18T12:31:12Z"
             * Half-bounded intervals: "2018-02-12T00:00:00Z/.." or
                 "../2018-03-18T12:31:12Z"
+            * A list of two values: ["2018-02-12", "2018-03-18"], with None
+                for an open end: ["2018-02-12", None]
             * Duration objects: "P1M" for data from the past month or
                 "PT36H" for the last 36 hours
 
@@ -275,6 +281,8 @@ def get_continuous(
     filter_lang: FILTER_LANG | None = None,
     convert_type: bool = True,
     max_rows: int | None = None,
+    *,
+    method_category: str | Iterable[str] | None = None,
     **queryables: Any,
 ) -> tuple[pd.DataFrame, BaseMetadata]:
     """Get continuous sensor observations, typically at a 15-minute interval.
@@ -316,7 +324,8 @@ def get_continuous(
         The columns to return from the query.
         Available options are: geometry, id, time_series_id,
         monitoring_location_id, parameter_code, statistic_id, time, value,
-        unit_of_measure, approval_status, qualifier, last_modified
+        unit_of_measure, approval_status, qualifier, method_category,
+        last_modified
     time_series_id : string or iterable of strings, optional
         A unique identifier representing a single time series, corresponding to
         the id field in the time-series-metadata endpoint.
@@ -345,6 +354,14 @@ def get_continuous(
     qualifier : string or iterable of strings, optional
         Any qualifiers associated with an observation, for instance whether a
         sensor may have been impacted by ice or whether values were estimated.
+        Matches observations whose qualifiers are exactly these, in this order:
+        ``"ICE"`` matches ``["ICE"]`` but not ``["ESTIMATED", "ICE"]``.
+    method_category : string or iterable of strings, optional
+        The RLMS method category code for the method in effect over the
+        observation's interval: "STNRD" (standardized, with known uncertainty
+        and full QA/QC), "LMTUS" (limited use: a modified or externally
+        sourced method), "EXPER" (experimental), or "UNKWN" (unknown).
+        Null for time series that have not been categorized.
     value : string or iterable of strings, optional
         The value of the observation. Values are transmitted as strings in
         the JSON response format to preserve precision.
@@ -362,6 +379,8 @@ def get_continuous(
             * A bounded interval: "2018-02-12T00:00:00Z/2018-03-18T12:31:12Z"
             * Half-bounded intervals: "2018-02-12T00:00:00Z/.." or
                 "../2018-03-18T12:31:12Z"
+            * A list of two values: ["2018-02-12", "2018-03-18"], with None
+                for an open end: ["2018-02-12", None]
             * Duration objects: "P1M" for data from the past month or
                 "PT36H" for the last 36 hours
 
@@ -379,6 +398,8 @@ def get_continuous(
             * A bounded interval: "2018-02-12T00:00:00Z/2018-03-18T12:31:12Z"
             * Half-bounded intervals: "2018-02-12T00:00:00Z/.." or
                 "../2018-03-18T12:31:12Z"
+            * A list of two values: ["2018-02-12", "2018-03-18"], with None
+                for an open end: ["2018-02-12", None]
             * Duration objects: "P1M" for data from the past month or
                 "PT36H" for the last 36 hours
 
@@ -475,6 +496,8 @@ def get_latest_continuous(
     filter_lang: FILTER_LANG | None = None,
     convert_type: bool = True,
     max_rows: int | None = None,
+    *,
+    method_category: str | Iterable[str] | None = None,
     **queryables: Any,
 ) -> tuple[pd.DataFrame, BaseMetadata]:
     """Get only the most recent observation of each continuous time series.
@@ -512,7 +535,7 @@ def get_latest_continuous(
         The columns to return from the query. Available
         options are: geometry, id, time_series_id, monitoring_location_id,
         parameter_code, statistic_id, time, value, unit_of_measure,
-        approval_status, qualifier, last_modified
+        approval_status, qualifier, method_category, last_modified
     time_series_id : string or iterable of strings, optional
         A unique identifier representing a single time series, corresponding to
         the id field in the time-series-metadata endpoint.
@@ -541,6 +564,14 @@ def get_latest_continuous(
     qualifier : string or iterable of strings, optional
         Any qualifiers associated with an observation, for instance whether a
         sensor may have been impacted by ice or whether values were estimated.
+        Matches observations whose qualifiers are exactly these, in this order:
+        ``"ICE"`` matches ``["ICE"]`` but not ``["ESTIMATED", "ICE"]``.
+    method_category : string or iterable of strings, optional
+        The RLMS method category code for the method in effect over the
+        observation's interval: "STNRD" (standardized, with known uncertainty
+        and full QA/QC), "LMTUS" (limited use: a modified or externally
+        sourced method), "EXPER" (experimental), or "UNKWN" (unknown).
+        Null for time series that have not been categorized.
     value : string or iterable of strings, optional
         The value of the observation. Values are transmitted as strings in
         the JSON response format to preserve precision.
@@ -558,6 +589,8 @@ def get_latest_continuous(
             * A bounded interval: "2018-02-12T00:00:00Z/2018-03-18T12:31:12Z"
             * Half-bounded intervals: "2018-02-12T00:00:00Z/.." or
                 "../2018-03-18T12:31:12Z"
+            * A list of two values: ["2018-02-12", "2018-03-18"], with None
+                for an open end: ["2018-02-12", None]
             * Duration objects: "P1M" for data from the past month or
                 "PT36H" for the last 36 hours
 
@@ -579,6 +612,8 @@ def get_latest_continuous(
             * A bounded interval: "2018-02-12T00:00:00Z/2018-03-18T12:31:12Z"
             * Half-bounded intervals: "2018-02-12T00:00:00Z/.." or
                 "../2018-03-18T12:31:12Z"
+            * A list of two values: ["2018-02-12", "2018-03-18"], with None
+                for an open end: ["2018-02-12", None]
             * Duration objects: "P1M" for data from the past month or
                 "PT36H" for the last 36 hours
 
@@ -754,6 +789,8 @@ def get_latest_daily(
     qualifier : string or iterable of strings, optional
         Any qualifiers associated with an observation, for instance whether a
         sensor may have been impacted by ice or whether values were estimated.
+        Matches observations whose qualifiers are exactly these, in this order:
+        ``"ICE"`` matches ``["ICE"]`` but not ``["ESTIMATED", "ICE"]``.
     value : string or iterable of strings, optional
         The value of the observation. Values are transmitted as strings in
         the JSON response format to preserve precision.
@@ -771,6 +808,8 @@ def get_latest_daily(
             * A bounded interval: "2018-02-12T00:00:00Z/2018-03-18T12:31:12Z"
             * Half-bounded intervals: "2018-02-12T00:00:00Z/.." or
                 "../2018-03-18T12:31:12Z"
+            * A list of two values: ["2018-02-12", "2018-03-18"], with None
+                for an open end: ["2018-02-12", None]
             * Duration objects: "P1M" for data from the past month or
                 "PT36H" for the last 36 hours
 
@@ -792,6 +831,8 @@ def get_latest_daily(
             * A bounded interval: "2018-02-12T00:00:00Z/2018-03-18T12:31:12Z"
             * Half-bounded intervals: "2018-02-12T00:00:00Z/.." or
                 "../2018-03-18T12:31:12Z"
+            * A list of two values: ["2018-02-12", "2018-03-18"], with None
+                for an open end: ["2018-02-12", None]
             * Duration objects: "P1M" for data from the past month or
                 "PT36H" for the last 36 hours
 
@@ -921,7 +962,8 @@ def get_stats_por(
     state: string or iterable of strings, optional
         State/territory filter (the recommended parameter). Accepts a full name
         ("Wisconsin"), a two-letter postal code ("WI"), or a two-digit
-        ANSI/FIPS code ("55").
+        ANSI/FIPS code ("55"). A dataretrieval argument rather than an API
+        field: it is sent as the API's ``state_code``, in its "US:XX" format.
     state_code: string, optional
         State query parameter. Takes the format "US:XX", where XX is
         the two-digit state code. API defaults to "US:42" (Pennsylvania).
@@ -947,7 +989,7 @@ def get_stats_por(
     site_type_code: string, optional
         Site type code query parameter. A list of valid site type codes is
         available at
-        https://api.waterdata.usgs.gov/ogcapi/v0/collections/site-types/items.
+        https://api.waterdata.usgs.gov/ogcapi/v1/collections/site-types/items.
         Example: "GW" (Groundwater site)
     site_type_name: string, optional
         Site type name query parameter.
@@ -1061,7 +1103,8 @@ def get_stats_date_range(
     state: string or iterable of strings, optional
         State/territory filter (the recommended parameter). Accepts a full name
         ("Wisconsin"), a two-letter postal code ("WI"), or a two-digit
-        ANSI/FIPS code ("55").
+        ANSI/FIPS code ("55"). A dataretrieval argument rather than an API
+        field: it is sent as the API's ``state_code``, in its "US:XX" format.
     state_code: string, optional
         State query parameter. Takes the format "US:XX", where XX is
         the two-digit state code. API defaults to "US:42" (Pennsylvania).
@@ -1089,12 +1132,12 @@ def get_stats_date_range(
     site_type_code: string, optional
         Site type code query parameter. A list of valid site type codes is
         available at
-        https://api.waterdata.usgs.gov/ogcapi/v0/collections/site-types/items.
+        https://api.waterdata.usgs.gov/ogcapi/v1/collections/site-types/items.
         Example: "GW" (Groundwater site)
     site_type_name: string, optional
         Site type name query parameter. A list of valid site type names is
         available at
-        https://api.waterdata.usgs.gov/ogcapi/v0/collections/site-types/items.
+        https://api.waterdata.usgs.gov/ogcapi/v1/collections/site-types/items.
         Example: "Well"
     parameter_code : string or iterable of strings, optional
         A 5-digit code identifying the constituent measured and the units of

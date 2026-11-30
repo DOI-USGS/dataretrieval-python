@@ -80,10 +80,13 @@ _STATE_QUERYABLE = {
 # (there is no service-specific id name as there is for the main collections).
 _NGWMN_OUTPUT_ID = "id"
 
-# NGWMN's request shape matches the generic OGC default (no CQL2-only or
-# date-only collections), but its result columns need their own coercion and
+# NGWMN reads comma-joined GET values as lists, and its firewall refuses a text
+# filter naming a site, so a list could not be folded into one. It has no
+# date-only collections, but its result columns need their own coercion and
 # sort vocabulary: water-level observations are timestamped by ``sample_time``
-# (not the Water Data ``time``) and report depths/levels in feet.
+# (not the Water Data ``time``) and report depths/levels in feet. Its firewall
+# rejects ``datetime=../2016-01-01`` with HTTP 403, so an open start is sent
+# empty (``/2016-01-01``), which NGWMN treats as open.
 NGWMN_DIALECT = OgcDialect(
     time_cols=frozenset({"sample_time"}),
     numerical_cols=frozenset(
@@ -94,6 +97,7 @@ NGWMN_DIALECT = OgcDialect(
         }
     ),
     sort_cols=("sample_time", "monitoring_location_id"),
+    open_start="",
 )
 
 
@@ -177,7 +181,8 @@ def get_sites(
     state : str or iterable of str, optional
         State filter. Accepts a full name (``"Wisconsin"``), a two-letter
         postal code (``"WI"``), or a two-digit ANSI/FIPS code (``"55"``).
-        The 50 states, DC, and the five US territories.
+        The 50 states, DC, and the five US territories. Sent as the API's
+        ``state_name`` field.
     county_name : str or iterable of str, optional
         County name filter.
     aquifer_name, site_type, aquifer_type_code : str or iterable, optional
@@ -264,7 +269,8 @@ def get_water_level(
         Vertical datum of the reported water level.
     datetime : str or iterable of str, optional
         Temporal filter — a single instant or a two-element ``[start, end]``
-        range (ISO-8601 dates/datetimes); ``".."`` denotes an open end.
+        range (ISO-8601 dates/datetimes); ``None`` or ``".."`` denotes an
+        open end.
     properties : str or iterable of str, optional
         Subset of columns to return. ``None`` (default) returns all columns.
     limit : int, optional
@@ -408,7 +414,8 @@ def get_providers(
     state : str or iterable of str, optional
         State filter. Accepts a full name (``"Wisconsin"``), a two-letter
         postal code (``"WI"``), or a two-digit ANSI/FIPS code (``"55"``).
-        The 50 states, DC, and the five US territories. Only one
+        The 50 states, DC, and the five US territories. Sent as the API's
+        ``state`` field, as a postal code. Only one
         state at a time — a multi-value state filter
         returns no records for this collection.
     agency_code : str or iterable of str, optional

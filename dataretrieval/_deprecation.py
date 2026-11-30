@@ -15,11 +15,14 @@ import warnings
 #: commitment already made in a released warning message; read it rather than
 #: spelling a date at the call site, so extending one is a single edit.
 REMOVALS: dict[str, str] = {
-    "nwis": "2027-05-06",
     "waterdata.get_cql(service=)": "2027-08-09",
     "wateruse": "2027-08-11",
     "ogc.interruptions": "2027-08-25",
-    "utils.format_datetime": "2027-09-15",
+    # Set by the service, not by this package: v0 of the collection serves these
+    # filters until June 2027, and the shim stops working when that endpoint is
+    # retired (https://waterdata.usgs.gov/blog/api-v1-release/).
+    "waterdata.get_time_series_metadata(v0 filters)": "2027-06-01",
+    "utils.format_datetime": "2027-11-30",
 }
 
 
@@ -36,8 +39,8 @@ def warn_deprecated(
     Parameters
     ----------
     subject
-        What is being removed, as the caller spells it (``"nwis.get_dv"``, the
-        keyword ``"stateFips"``).
+        What is being removed, as the caller spells it
+        (``"waterdata.get_cql(service=)"``, the keyword ``"stateFips"``).
     replacement
         What to use instead. Named in every message because a deprecation without a
         replacement gives the caller nothing to do.

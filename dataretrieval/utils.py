@@ -81,8 +81,8 @@ def format_datetime(
     if df["datetime"].isna().any():
         count = df["datetime"].isna().sum()
         warnings.warn(
-            f"Warning: {count} incomplete dates found, "
-            + "consider setting datetime_index to False.",
+            f"{count} incomplete dates found; those rows are NaT in 'datetime'. "
+            f"Check their {date_field!r}, {time_field!r}, and {tz_field!r} values.",
             UserWarning,
             stacklevel=2,
         )
