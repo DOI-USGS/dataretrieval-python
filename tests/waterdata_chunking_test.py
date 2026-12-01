@@ -2596,6 +2596,35 @@ def test_time_axis_leaves_the_canonical_fallback_the_callers_interval():
     assert httpx.URL(plan.canonical_url).params["time"] == args["time"]
 
 
+class _DepthRange:
+    """A range axis that is not a time interval: depths 0 to 100."""
+
+    arg_key = "depth"
+
+    def divide(self, most):
+        cuts = [100 * i // most for i in range(most + 1)]
+        return [f"{a}/{b}" for a, b in itertools.pairwise(cuts)]
+
+
+def test_plan_divides_a_range_that_is_not_a_time_interval():
+    """The planner reads only a range axis's pieces, so a new dimension needs
+    no edit to ``ChunkPlan``. A plan whose only axis is the range reports the
+    whole request as its ``canonical_url``."""
+
+    def build(**kwargs):
+        return httpx.Request("GET", "https://example.test/items", params=kwargs)
+
+    plan = ChunkPlan(
+        {"depth": "0/100"},
+        build,
+        url_limit=8000,
+        max_chunks=4,
+        read_range=lambda args: _DepthRange(),
+    )
+    assert [chunk["depth"] for chunk in plan] == ["0/25", "25/50", "50/75", "75/100"]
+    assert httpx.URL(plan.canonical_url).params["depth"] == "0/100"
+
+
 def test_time_axis_reads_the_dialects_time_param():
     """The axis divides only the argument the dialect names."""
     args = {"datetime": "2020-01-01/2023-12-31", "time": "2020-01-01/2023-12-31"}

@@ -221,8 +221,8 @@ had not cached, this ran at 29,000 to 41,000 rows per second against 6,000 to
 the interval then multiplies the chunk count by the largest whole factor of `n`
 that is left.
 
-A continuous chunk is at least 30 days long and a daily chunk at least 10
-years, so each holds about 3,000 records of a time series. Shorter chunks sent
+A continuous chunk is at least 30 days long and a daily chunk at least 3,650
+days, so each holds about 3,000 records of a time series. Shorter chunks sent
 more requests for little or no gain: 7-day continuous chunks ran slower than
 30-day ones. The `time` intervals of other collections are not divided.
 
