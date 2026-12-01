@@ -97,10 +97,10 @@ def _raise_for_status(
     ``HTTP 414`` (both still raise :class:`~dataretrieval.exceptions.URLTooLong`).
 
     ``detail_from``, when given, is called *only on an error response* to read an
-    API-specific detail string (e.g. a JSON error envelope's message) from the body; a
-    truthy result is appended to the raised message. This lets callers include their
-    API's error wording without re-implementing the status-to-type mapping and message
-    format.
+    API-specific detail string (e.g. a JSON error envelope's message, or a header)
+    from the response; a truthy result is appended to the raised message. This lets
+    callers include their API's error wording without re-implementing the
+    status-to-type mapping and message format.
     """
     status = response.status_code
     if status < 400:
@@ -175,6 +175,7 @@ def _query_with_retry(
     delimiter: str | None = ",",
     ssl_check: bool = True,
     *,
+    detail_from: Callable[[httpx.Response], str | None] | None = None,
     retry_policy: RetryPolicy | None = None,
     adapter: str | None = None,
 ) -> httpx.Response:
@@ -201,6 +202,7 @@ def _query_with_retry(
         params=payload,
         headers=user_agent,
         verify=ssl_check,
+        detail_from=detail_from,
         retry_policy=retry_policy,
         adapter=adapter,
         **HTTPX_DEFAULTS,
@@ -217,9 +219,11 @@ def query(
 ) -> httpx.Response:
     """Send a query.
 
-    Wrapper for ``httpx.get`` that handles errors, converts listed query
-    parameters to comma-separated strings, and returns the response. It sends
-    one attempt and does not retry, regardless of ``API_USGS_RETRIES``.
+    Wrapper for ``httpx.get`` that handles errors, joins list-like query
+    parameters with ``delimiter``, and returns the response. Numbers and
+    booleans are sent as ``httpx`` encodes them (``44.2``, ``true``), and a
+    ``None`` value is left out of the request. It sends one attempt and does
+    not retry, regardless of ``API_USGS_RETRIES``.
 
     Parameters
     ----------
