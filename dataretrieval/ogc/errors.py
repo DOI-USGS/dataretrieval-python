@@ -42,14 +42,16 @@ def _error_body(resp: httpx.Response) -> str:
     returns.
     """
     status = resp.status_code
+    url = _request_url(resp)
+    keys = key_variables(url)
     if status == 429:
         return (
             "429: Too many requests made. Please obtain an API token "
-            f"({key_variables(_request_url(resp))}) or try again later."
+            f"({keys}) or try again later."
         )
     detail = _json_error_detail(resp)
-    if detail is not None and status == 403 and accepts_api_key(_request_url(resp)):
-        return f"403: {detail} Check {key_variables(_request_url(resp))}."
+    if detail is not None and status == 403 and accepts_api_key(url):
+        return f"403: {detail} Check {keys}."
     if detail is not None:
         return f"{status}: {detail}"
     snippet = (resp.text or "").strip()[:200]
@@ -60,7 +62,7 @@ def _error_body(resp: httpx.Response) -> str:
         # Both causes are named because the credential one is more common.
         return (
             "403: Query request denied. The API key may be missing, expired, or "
-            f"revoked (see {key_variables(_request_url(resp))}), or the query may "
+            f"revoked (see {keys}), or the query may "
             "exceed server limits."
         )
     return f"{status}: {reason}."

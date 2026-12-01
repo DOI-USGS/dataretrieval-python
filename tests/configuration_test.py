@@ -662,15 +662,16 @@ def test_relative_config_path_follows_the_working_directory(tmp_path, monkeypatc
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX file modes")
-def test_world_readable_file_with_a_key_warns(tmp_path, monkeypatch):
+@pytest.mark.parametrize("name", ["api_key", "files_api_key"])
+def test_world_readable_file_with_a_key_warns(tmp_path, monkeypatch, name):
     path = tmp_path / "config.toml"
-    path.write_text('api_key = "secret"\n')
+    path.write_text(f'{name} = "secret"\n')
     path.chmod(0o644)
     monkeypatch.setenv(configuration.CONFIG_PATH_ENV, str(path))
-    monkeypatch.delenv("API_USGS_PAT", raising=False)
+    monkeypatch.delenv(configuration.ENV_VARS[name], raising=False)
     configuration._reset_file_cache()
     with pytest.warns(UserWarning, match="readable by other users"):
-        assert configuration.api_key() == "secret"
+        assert getattr(configuration, name)() == "secret"
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX file modes")
@@ -747,18 +748,6 @@ def test_the_files_api_key_is_not_sent_to_another_host():
     with dataretrieval.configure(Configuration(api_key="main", files_api_key="files")):
         headers = _default_headers("https://example.com/stac-files/a.parquet")
     assert "X-Api-Key" not in headers
-
-
-@pytest.mark.skipif(os.name != "posix", reason="POSIX file modes")
-def test_world_readable_file_with_a_files_key_warns(tmp_path, monkeypatch):
-    path = tmp_path / "config.toml"
-    path.write_text('files_api_key = "secret"\n')
-    path.chmod(0o644)
-    monkeypatch.setenv(configuration.CONFIG_PATH_ENV, str(path))
-    monkeypatch.delenv("API_USGS_FILES_PAT", raising=False)
-    configuration._reset_file_cache()
-    with pytest.warns(UserWarning, match="readable by other users"):
-        assert configuration.files_api_key() == "secret"
 
 
 def test_show_configuration_reports_the_files_key_without_its_value():

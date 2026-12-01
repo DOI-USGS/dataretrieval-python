@@ -30,12 +30,20 @@ import pandas as pd
 from dataretrieval.ogc.dates import _DURATION_RE, _coerce_to_list, _format_api_dates
 from dataretrieval.ogc.errors import _raise_for_non_200
 from dataretrieval.ogc.filters import _cql_in_clause, _cql_text_literal
+from dataretrieval.ogc.planning import _try_build
 from dataretrieval.transport.http import default_headers
 from dataretrieval.transport.links import resolve_next_url
 from dataretrieval.transport.pagination import run_paginated
 from dataretrieval.waterdata.endpoints import ratings_catalog_url
 
-__all__ = ["EDGE_URL_LIMIT", "format_time", "search"]
+__all__ = [
+    "EDGE_URL_LIMIT",
+    "MAX_PAGE_SIZE",
+    "data_assets",
+    "format_time",
+    "location_of",
+    "search",
+]
 
 #: The largest page ``/search`` serves.
 MAX_PAGE_SIZE = 10000
@@ -223,14 +231,9 @@ def search(
         )
         filters: list[str | None] = [filter_str]
     else:
-        ids = (
-            [monitoring_location_id]
-            if isinstance(monitoring_location_id, str)
-            else monitoring_location_id
-        )
         filters = [
             *_chunk_in_filters(
-                ids,
+                _as_list(monitoring_location_id),
                 collection,
                 limit,
                 lead=f"{before} AND " if before else "",
@@ -251,9 +254,9 @@ def search(
     return items, response
 
 
-def _url_length(params: dict[str, Any]) -> int:
-    """Characters in the ``/search`` URL that *params* would produce."""
-    return len(str(_search_request(params).url))
+def _as_list(value: str | Iterable[str]) -> list[str]:
+    """Normalize a string or iterable-of-strings to a list."""
+    return [value] if isinstance(value, str) else list(value)
 
 
 def _require_url_fits(
@@ -272,12 +275,14 @@ def _require_url_fits(
     action the caller can take.
     """
     params = _search_params(collection, filter_str, limit, time_str=time_str, bbox=bbox)
-    length = _url_length(params)
-    if length > EDGE_URL_LIMIT:
+    # httpx refuses to build a URL component over 64 KB.
+    request = _try_build(_search_request, {"params": params})
+    length = None if request is None else len(str(request.url))
+    if length is None or length > EDGE_URL_LIMIT:
+        size = "over 64 KB" if length is None else f"{length:,} characters"
         raise ValueError(
-            f"The catalog search URL would be {length:,} characters, over the "
-            f"{EDGE_URL_LIMIT:,}-character limit the Water Data catalog "
-            f"accepts. {remedy}"
+            f"The catalog search URL would be {size}, and the Water Data "
+            f"catalog accepts at most {EDGE_URL_LIMIT:,} characters. {remedy}"
         )
     return length
 

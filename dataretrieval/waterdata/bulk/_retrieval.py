@@ -1,4 +1,4 @@
-"""The files route: the nightly Parquet files for history, the API for changes.
+"""Bulk retrieval: the nightly Parquet files for history, the API for changes.
 
 A caller turns a getter's request arguments into a :class:`Query` with
 :func:`parse`, then answers it with :func:`read`. In short:
@@ -35,6 +35,7 @@ from typing import Any
 
 import anyio
 import httpx
+import numpy as np
 import pandas as pd
 
 from dataretrieval import configuration
@@ -53,6 +54,7 @@ from dataretrieval.transport.retry import RetryPolicy
 from dataretrieval.waterdata.catalog import (
     _ID_REMEDY,
     MAX_PAGE_SIZE,
+    _as_list,
     data_assets,
     format_time,
     location_of,
@@ -70,13 +72,13 @@ __all__ = ["Query", "accepts", "parse", "read"]
 #: The install command for pyarrow, which reads the files.
 INSTALL_PYARROW = 'pip install "dataretrieval[pyarrow]"'
 
-#: Row filters the files route accepts on columns fixed when a record is written.
+#: Row filters the bulk getters accept on columns fixed when a record is written.
 _STABLE_FILTERS = frozenset(
     {"parameter_code", "statistic_id", "time_series_id", "unit_of_measure"}
 )
 #: Row filters on columns a record can change later: applied after the merge.
 _CHANGEABLE_FILTERS = frozenset({"approval_status", "method_category"})
-#: The other arguments the files route accepts.
+#: The other arguments the bulk getters accept.
 _ACCEPTED = frozenset({"monitoring_location_id", "time", "skip_geometry"})
 
 #: Most monitoring locations in one ``IN`` clause of the change query. The
@@ -106,7 +108,7 @@ _BOUNDARY_GAP = timedelta(hours=12)
 class _Layout:
     """How one collection is published as files, and how its API rows differ.
 
-    Everything the files route does differently for ``daily`` and ``continuous``
+    Everything the bulk getters do differently for ``daily`` and ``continuous``
     is a field here, so the steps below do not test the collection's name.
     """
 
@@ -147,7 +149,7 @@ _LAYOUTS = {
 
 
 def accepts(collection: str) -> frozenset[str]:
-    """Every request argument the files route can answer for ``collection``."""
+    """Every request argument the bulk getters can answer for ``collection``."""
     return _ACCEPTED | _LAYOUTS[collection].row_filters
 
 
@@ -332,12 +334,8 @@ def read(query: Query) -> tuple[pd.DataFrame, BaseMetadata]:
 # --- arguments --------------------------------------------------------------
 
 
-def _as_list(value: str | Iterable[str]) -> list[str]:
-    return [value] if isinstance(value, str) else list(value)
-
-
 def parse(collection: str, args: dict[str, Any]) -> Query:
-    """``args``, request arguments the files route accepts, as a :class:`Query`.
+    """``args``, request arguments the bulk getters accept, as a :class:`Query`.
 
     Raises
     ------
@@ -526,7 +524,7 @@ def _frame(table: Any, dated: bool) -> pd.DataFrame:
     import pyarrow.compute as pc
 
     # The API returns ``qualifier`` as lists and ``value`` as floats.
-    qualifier = table["qualifier"].to_pylist()
+    qualifier = _python_lists(table["qualifier"])
     # A value no float spells fails the cast; ``to_numeric`` makes it NaN.
     with contextlib.suppress(pa.ArrowInvalid):
         value = pc.cast(table["value"], pa.float64())
@@ -537,6 +535,18 @@ def _frame(table: Any, dated: bool) -> pd.DataFrame:
     if dated:
         df["time"] = df["time"].astype("datetime64[us]")
     return df
+
+
+def _python_lists(column: Any) -> np.ndarray:
+    """A list column as Python lists, converting only its non-null values."""
+    import pyarrow.compute as pc
+
+    lists = np.full(len(column), None, dtype=object)
+    valid = pc.is_valid(column)
+    # A Series is always 1-D, so equal-length lists are not read as a 2-D array.
+    values = pd.Series(column.filter(valid).to_pylist(), dtype=object)
+    lists[np.flatnonzero(valid.to_numpy())] = values.to_numpy()
+    return lists
 
 
 def _column_range(source: Any, column: str) -> tuple[Any, Any]:
@@ -575,11 +585,12 @@ def _change_clauses(
     cutoffs: dict[str, pd.Timestamp], missing: set[str], bounds: list[str]
 ) -> list[str]:
     """One clause per cutoff day: the records changed since the snapshot."""
+    changing = {site: cutoff for site, cutoff in cutoffs.items() if site not in missing}
+    days = pd.DatetimeIndex(list(changing.values())).floor("D")
     by_day: dict[pd.Timestamp, list[str]] = {}
-    for site, cutoff in cutoffs.items():
-        if site not in missing:
-            by_day.setdefault(cutoff.floor("D"), []).append(site)
-    step = _change_step(len(cutoffs.keys() - missing))
+    for site, day in zip(changing, days, strict=True):
+        by_day.setdefault(day, []).append(site)
+    step = _change_step(len(changing))
     return [
         _clause(part, f"last_modified >= '{_cql_time(day)}'", *bounds)
         for day, sites in sorted(by_day.items())
@@ -785,15 +796,17 @@ def _with_geometry(
     """
     if "geometry" not in api.columns:
         return file_rows
-    sites = file_rows["monitoring_location_id"]
+    # One geometry per location, not per row.
+    codes, locations = pd.factorize(file_rows["monitoring_location_id"])
     if not GEOPANDAS:
-        coordinates = {site: point.get("coordinates") for site, point in points.items()}
-        return file_rows.assign(geometry=sites.map(coordinates))
+        # The last slot is ``None``, which a code of -1 selects.
+        coordinates = np.full(len(locations) + 1, None, dtype=object)
+        for i, site in enumerate(locations):
+            coordinates[i] = points.get(site, {}).get("coordinates")
+        return file_rows.assign(geometry=coordinates[codes])
     import geopandas as gpd
     from shapely.geometry import shape
 
-    # One shape per location, not per row.
-    codes, locations = pd.factorize(sites)
     shapes = gpd.array.from_shapely(
         [shape(points[site]) if site in points else None for site in locations]
     )

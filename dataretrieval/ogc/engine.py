@@ -310,7 +310,8 @@ def get_ogc_data(
     adapter : str, optional
         The settings table the call reads (ADR 0010).
     chunks : int, optional
-        The fan-out the caller asks for, as ``parallel_chunks(chunks)`` would;
+        The number of chunks the caller asks for, as ``parallel_chunks(chunks)``
+        would;
         the ``parallel_chunks`` setting wins when it is larger. Defaults to 1.
 
     Returns

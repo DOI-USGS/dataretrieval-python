@@ -149,10 +149,12 @@ def get_urls(
         ... )
 
         >>> # Read them as one table with DuckDB, which reads only the row
-        >>> # groups the WHERE clause needs. Send the API key with each read.
-        >>> import os, duckdb
+        >>> # groups the WHERE clause needs. Send the key for the files with
+        >>> # each read: files_api_key when it is set, else api_key.
+        >>> import duckdb
+        >>> from dataretrieval import configuration
         >>> con = duckdb.connect()
-        >>> key = os.environ["API_USGS_PAT"]
+        >>> key = configuration.files_api_key() or configuration.api_key()
         >>> con.execute(
         ...     "CREATE SECRET (TYPE http, "
         ...     f"EXTRA_HTTP_HEADERS MAP {{'X-Api-Key': '{key}'}})"

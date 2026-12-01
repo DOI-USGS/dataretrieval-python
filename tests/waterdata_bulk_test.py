@@ -1,4 +1,4 @@
-"""``waterdata.bulk.get_daily`` / ``get_continuous``: the files route.
+"""``waterdata.bulk.get_daily`` / ``get_continuous``: the files and the API's changes.
 
 The STAC search and the file downloads are mocked over HTTP. The OGC query
 is replaced with a recorder: its own tests live with the OGC engine, and what
@@ -22,6 +22,7 @@ from dataretrieval import waterdata
 from dataretrieval._response_metadata import BaseMetadata
 from dataretrieval.exceptions import HTTPError
 from dataretrieval.interruptions import FanOutInterrupted, ServiceInterrupted
+from dataretrieval.transport.fanout import inert_response
 from dataretrieval.waterdata import bulk
 from dataretrieval.waterdata.bulk import _retrieval
 
@@ -106,9 +107,7 @@ def _api_frame(rows, collection="daily"):
 def _response(seconds=0.0, remaining=None, url="https://api.waterdata.usgs.gov/"):
     """A sent response: its elapsed time and remaining quota."""
     headers = {} if remaining is None else {"x-ratelimit-remaining": str(remaining)}
-    response = httpx.Response(200, headers=headers, request=httpx.Request("GET", url))
-    response.elapsed = timedelta(seconds=seconds)
-    return response
+    return inert_response(200, url, httpx.Headers(headers), timedelta(seconds=seconds))
 
 
 @pytest.fixture
@@ -595,16 +594,16 @@ def test_rejects_what_the_files_cannot_answer_before_any_request(kwargs, match):
 
 
 @pytest.mark.parametrize("collection", ["daily", "continuous"])
-def test_a_bulk_getter_takes_the_arguments_the_files_route_accepts(collection):
-    """The signature is the files route's whole vocabulary, so any other
+def test_a_bulk_getter_takes_only_the_arguments_the_files_can_answer(collection):
+    """The signature lists every argument the files can answer, so any other
     argument is a TypeError at the call, not a ValueError after a request."""
     getter = getattr(bulk, f"get_{collection}")
     names = set(inspect.signature(getter).parameters)
     assert names == _retrieval.accepts(collection)
 
 
-@pytest.mark.usefixtures("no_pyarrow")
-def test_without_pyarrow_a_bulk_getter_raises_before_any_request(ogc):
+def test_without_pyarrow_a_bulk_getter_raises_before_any_request(ogc, monkeypatch):
+    monkeypatch.setattr(_retrieval, "has_pyarrow", lambda: False)
     with pytest.raises(ImportError, match=r"dataretrieval\[pyarrow\]"):
         bulk.get_daily("USGS-01")
     assert ogc.queries == []

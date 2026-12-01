@@ -869,14 +869,9 @@ def _accepts(adapter: str, name: str) -> bool:
     return name in _ALL_SETTINGS if accepted is None else name in accepted
 
 
-def _display_api_key(_adapter: str | None = None) -> str:
-    """Render the key's presence, never its value."""
-    return "<set>" if api_key() else "<not set>"
-
-
-def _display_files_api_key(_adapter: str | None = None) -> str:
-    """Render the key's presence, never its value."""
-    return "<set>" if files_api_key() else "<not set>"
+def _display_key(name: str) -> Callable[[str | None], str]:
+    """Render a key's presence, never its value."""
+    return lambda _adapter: "<set>" if _resolved_key(name) else "<not set>"
 
 
 def _display_concurrency(adapter: str | None = None) -> str:
@@ -897,11 +892,11 @@ def _display_progress(_adapter: str | None = None) -> str:
 #:
 #: Every renderer takes the adapter to resolve for, so the adapter-override
 #: rows use this same table rather than a parallel one that the guard below
-#: would not cover. ``api_key`` and ``progress`` ignore it -- neither is
+#: would not cover. The keys and ``progress`` ignore it -- none is
 #: adapter-scoped, and :func:`_show_adapter_overrides` never calls them.
 _DISPLAYS: dict[str, Callable[[str | None], str]] = {
-    "api_key": _display_api_key,
-    "files_api_key": _display_files_api_key,
+    "api_key": _display_key("api_key"),
+    "files_api_key": _display_key("files_api_key"),
     "concurrency": _display_concurrency,
     "retries": lambda adapter: str(retries(adapter=adapter)),
     "progress": _display_progress,
