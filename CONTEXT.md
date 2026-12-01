@@ -41,6 +41,11 @@ that predates the entry is listed under *Known legacy names*.
 `(DataFrame, metadata)`. The package's unit of public API. `waterdata.get_daily`
 and `wqp.get_results` are getters; the helpers they call are not.
 
+**Bulk getter**: A getter that reads every query's result from the files a
+service publishes, plus the records changed since the files were written:
+`waterdata.bulk.get_daily` and `get_continuous`. Its signature lists only the
+arguments the files can filter on.
+
 **Query**: One logical request a caller makes by calling a getter. A query may
 reach the service as several requests; it is still one query.
 
