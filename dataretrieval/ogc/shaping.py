@@ -35,7 +35,8 @@ logger = logging.getLogger(__name__)
 # spatial joins fail). Matches the constant in ``nldi`` (EPSG:4326).
 _CRS = "EPSG:4326"
 
-# pandas 2 parses datetimes to nanoseconds; pandas 3 parses them to microseconds.
+# pandas 2 parses datetimes to nanoseconds; pandas 3 parses them to microseconds,
+# and _parse_datetimes returns microseconds on both.
 _PARSES_TO_NS = int(pd.__version__.split(".")[0]) < 3
 
 # Whether geopandas is present is a static, environment-level fact, so warn
@@ -319,8 +320,11 @@ def _parse_datetimes(raw: pd.Series) -> pd.Series:
     """Parse *raw* as ISO 8601, coercing unparseable values to ``NaT``.
 
     ISO 8601 parses a column that mixes whole and fractional seconds, which an
-    inferred format does not. A column that mixes UTC offsets, or offset and
-    naive values, is parsed with the inferred format instead.
+    inferred format does not. If the ISO 8601 parse raises or returns no
+    datetime dtype, as for a column that mixes offset and naive values, the
+    column is parsed with the inferred format, as before; on pandas 3 that
+    parse raises for a column that mixes UTC offsets. On pandas 2 the result is
+    at microsecond resolution, as on pandas 3.
     """
     try:
         with warnings.catch_warnings():
@@ -334,28 +338,34 @@ def _parse_datetimes(raw: pd.Series) -> pd.Series:
         pass
     else:
         if pd.api.types.is_datetime64_any_dtype(parsed):
-            if _PARSES_TO_NS and parsed.hasnans:  # pragma: no cover - pandas 2
-                return _reparse_at_microseconds(raw, parsed)
+            if _PARSES_TO_NS:  # pragma: no cover - pandas 2
+                return _at_microseconds(raw, parsed)
             return parsed
-    return pd.to_datetime(raw, errors="coerce")
+    parsed = pd.to_datetime(raw, errors="coerce")
+    is_datetime = pd.api.types.is_datetime64_any_dtype(parsed)
+    if _PARSES_TO_NS and is_datetime:  # pragma: no cover - pandas 2
+        return parsed.dt.as_unit("us")
+    return parsed
 
 
-def _reparse_at_microseconds(raw: pd.Series, parsed: pd.Series) -> pd.Series:
-    """Parse *raw* again at microsecond resolution if *parsed* lost a value.
+def _at_microseconds(raw: pd.Series, parsed: pd.Series) -> pd.Series:
+    """Return *parsed* at microsecond resolution.
 
     pandas 2 parses to nanoseconds, which span 1677 to 2262, so it coerces the
-    ``0001-01-01`` start and ``9999-12-31`` end of an open interval to ``NaT``.
-    ``astype`` raises on a value it cannot parse, so a column that contains one
-    keeps *parsed*.
+    ``0001-01-01`` start and ``9999-12-31`` end of an open interval to ``NaT``,
+    and such a column is parsed again from *raw*. ``astype`` raises on a value
+    it cannot parse, so a column that contains one keeps the values of
+    *parsed*. Every column is converted, so a column's resolution does not
+    depend on its values: ``end - begin`` and ``pd.concat`` need one resolution.
     """
     lost = raw[_lost(raw, parsed)]
-    if lost.empty:
-        return parsed
-    try:
-        tz = pd.Timestamp(lost.iloc[0]).tz
-        return raw.astype(pd.DatetimeTZDtype("us", tz) if tz else "datetime64[us]")
-    except (ValueError, TypeError):
-        return parsed
+    if not lost.empty:
+        try:
+            tz = pd.Timestamp(lost.iloc[0]).tz
+            return raw.astype(pd.DatetimeTZDtype("us", tz) if tz else "datetime64[us]")
+        except (ValueError, TypeError):
+            pass
+    return parsed.dt.as_unit("us")
 
 
 def _lost(raw: pd.Series, parsed: pd.Series) -> pd.Series:

@@ -1209,7 +1209,7 @@ def get_time_series_revisions(
         ...     monitoring_location_id="USGS-01646500"
         ... )
 
-        >>> # Revisions to intervals that began in 2018 or 2019
+        >>> # Revisions to intervals that began from 2018-01-01 to 2019-12-31T00:00Z
         >>> df, md = dataretrieval.waterdata.get_time_series_revisions(
         ...     monitoring_location_id="USGS-01646500",
         ...     begin="2018-01-01/2019-12-31",
@@ -1331,7 +1331,8 @@ def get_time_series_methods(
         ...     time_series_id="0003587a6a544f6aa37fe13dc2050985"
         ... )
 
-        >>> # Method intervals of that series that began in 2021
+        >>> # Method intervals of that series that began from 2021-01-01 to
+        >>> # 2021-12-31T00:00Z
         >>> df, md = dataretrieval.waterdata.get_time_series_methods(
         ...     time_series_id="0003587a6a544f6aa37fe13dc2050985",
         ...     begin="2021-01-01/2021-12-31",

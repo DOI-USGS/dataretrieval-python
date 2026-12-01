@@ -36,9 +36,9 @@ from dataretrieval.ogc.policy import OgcDialect
 from dataretrieval.ogc.schema import _check_ogc_requests
 from dataretrieval.ogc.shaping import (
     _arrange_cols,
+    _at_microseconds,
     _deal_with_empty,
     _get_resp_data,
-    _reparse_at_microseconds,
     _to_snake_case,
     _type_cols,
 )
@@ -1005,13 +1005,46 @@ def test_type_cols_keeps_values_outside_the_nanosecond_range():
     ],
     ids=["out-of-range", "unparseable", "only-missing"],
 )
-def test_reparse_at_microseconds(raw, kept):
+def test_at_microseconds(raw, kept):
     """Given the all-``NaT`` nanosecond parse pandas 2 makes of these values, the
     column is parsed again at microseconds, unless a value cannot be parsed at
-    all or none was lost."""
+    all or none was lost. Each result is at microseconds."""
     raw = pd.Series(raw, dtype=object)
     parsed = pd.Series(pd.NaT, index=raw.index, dtype="datetime64[ns, UTC]")
-    assert _reparse_at_microseconds(raw, parsed).notna().tolist() == kept
+    out = _at_microseconds(raw, parsed)
+    assert out.notna().tolist() == kept
+    assert out.dtype.unit == "us"
+
+
+def test_type_cols_gives_interval_bounds_one_resolution():
+    """An open interval's 9999-12-31 ``end`` does not change the resolution of
+    ``end``, so ``end - begin`` and a concat with a closed interval both work.
+    On pandas 2 ``end`` was at microseconds and ``begin`` at nanoseconds, and
+    both raised ``OutOfBoundsDatetime``."""
+    dialect = OgcDialect(time_cols=frozenset({"begin", "end"}))
+    open_interval = _type_cols(
+        pd.DataFrame(
+            {
+                "begin": ["2021-12-02T10:15:00+00:00"],
+                "end": ["9999-12-31T23:59:59.999999+00:00"],
+            }
+        ),
+        dialect,
+    )
+    closed_interval = _type_cols(
+        pd.DataFrame(
+            {
+                "begin": ["2020-01-03T11:45:00+00:00"],
+                "end": ["2020-01-09T11:25:00+00:00"],
+            }
+        ),
+        dialect,
+    )
+
+    assert open_interval["begin"].dtype == open_interval["end"].dtype
+    assert open_interval["end"].dtype == closed_interval["end"].dtype
+    assert (open_interval["end"] - open_interval["begin"]).notna().all()
+    assert pd.concat([closed_interval, open_interval])["end"].notna().all()
 
 
 def test_type_cols_mixed_naive_and_aware_still_returns():
@@ -1024,6 +1057,7 @@ def test_type_cols_mixed_naive_and_aware_still_returns():
         out = _type_cols(df, _TYPING_DIALECT)
     assert out["time"].tolist()[0] == pd.Timestamp("2024-01-01T10:00:00")
     assert out["time"].isna().tolist() == [False, True]
+    assert out["time"].dtype == "datetime64[us]"
 
 
 # --- _format_api_dates -------------------------------------------------------
