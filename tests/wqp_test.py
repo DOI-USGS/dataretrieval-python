@@ -228,7 +228,7 @@ def test_what_sites_sends_numbers_and_booleans_as_wqp_spells_them(httpx_mock, le
 
 @pytest.mark.parametrize("legacy", [True, False])
 def test_what_sites_joins_a_sequence_bbox_with_commas(httpx_mock, legacy):
-    """WQP reads one comma-separated box on both interfaces."""
+    """Both interfaces accept a box only as one comma-separated value."""
     with open("tests/data/wqp_sites.txt", encoding="utf-8") as text:
         httpx_mock.add_response(method="GET", text=text.read())
 
@@ -450,7 +450,7 @@ def test_check_kwargs():
 
 @pytest.mark.parametrize("value", [True, "yes"])
 def test_check_kwargs_refuses_a_zip_archive(value):
-    """WQP answers zip=yes with an archive, which the CSV parser cannot read."""
+    """WQP returns a zip archive for zip=yes, and the CSV parser cannot read it."""
     with pytest.raises(NotImplementedError, match="Omit zip"):
         _check_kwargs({"zip": value})
 

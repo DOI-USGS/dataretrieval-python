@@ -96,10 +96,10 @@ def _raise_for_status(
     remediation as the client-side over-long-URL case below, rather than a bare
     ``HTTP 414`` (both still raise :class:`~dataretrieval.exceptions.URLTooLong`).
 
-    ``detail_from``, when given, is called *only on an error response* to read an
-    API-specific detail string (e.g. a JSON error envelope's message, or a header)
-    from the response; a truthy result is appended to the raised message. This lets
-    callers include their API's error wording without re-implementing the
+    ``detail_from``, when given, is called only for an error response. It returns
+    the API's reason for the error, read from the response body or a header, or
+    ``None``. A non-empty reason is added to the raised message after the status.
+    This lets callers include their API's error text without re-implementing the
     status-to-type mapping and message format.
     """
     status = response.status_code

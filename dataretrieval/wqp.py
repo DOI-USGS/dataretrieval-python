@@ -751,8 +751,9 @@ def _check_kwargs(kwargs: dict[str, Any]) -> dict[str, Any]:
     filter names the portal rather than this package defines. The returned
     payload materializes non-string iterables as lists so one-shot iterators
     remain reusable by both request serialization and response metadata, except
-    ``bBox``, which is joined into the one comma-separated value WQP reads. A
-    ``zip`` archive is refused because the response is parsed as CSV.
+    ``bBox``, which is joined into one comma-separated value, the only form WQP
+    accepts. ``zip=True`` and ``zip="yes"`` raise :class:`NotImplementedError`,
+    because WQP then returns a zip archive and the response is parsed as CSV.
     """
     refuse_credential_keywords(kwargs)
 
@@ -778,12 +779,12 @@ def _check_kwargs(kwargs: dict[str, Any]) -> dict[str, Any]:
     if kwargs.get("zip") is True or kwargs.get("zip") == "yes":
         raise NotImplementedError(
             f"zip={kwargs['zip']!r} requests a zip archive, which this package "
-            "does not read. Omit zip, or pass zip='no', to receive the CSV."
+            "cannot parse. Omit zip, or pass zip='no', to receive the CSV."
         )
 
     kwargs = _materialize_query_iterables(kwargs)
     if isinstance(kwargs.get("bBox"), list):
-        # Both interfaces read one comma-separated box.
+        # Both interfaces accept a box only as one comma-separated value.
         kwargs["bBox"] = to_str(kwargs["bBox"])
     return kwargs
 
