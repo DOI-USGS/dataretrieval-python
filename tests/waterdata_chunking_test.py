@@ -2532,6 +2532,28 @@ def test_time_axis_chunks_are_no_shorter_than_the_shortest_time_chunk():
     assert min(days) >= 30
 
 
+@pytest.mark.parametrize(
+    "value",
+    [
+        "2023-01-01T12:00:00Z/2023-03-02T12:00:00Z",  # 60 days, 59 of them whole
+        "2023-01-01T12:00:00Z/2023-03-03T12:00:00Z",  # 61 days, 60 of them whole
+        "2023-01-01T00:00:00-05:00/2023-12-31T00:00:00-05:00",
+    ],
+)
+def test_time_axis_chunk_off_midnight_is_no_shorter_than_the_shortest(value):
+    """A start or end off a UTC midnight does not shorten the first or last run
+    below the shortest time chunk: the partial days are added to those runs."""
+    plan = ChunkPlan(
+        {"time": value},
+        _fake_build,
+        url_limit=8000,
+        max_chunks=12,
+        read_range=_read_interval(30),
+    )
+    lengths = [pd.Timestamp(b) - pd.Timestamp(a) for a, b in _intervals(plan)]
+    assert all(length >= pd.Timedelta(days=30) for length in lengths)
+
+
 def test_time_axis_chunk_is_no_longer_than_the_callers_interval():
     """Every chunk boundary is a midnight, the shortest datetime the request
     builder writes, so a split request never outgrows the byte budget."""
