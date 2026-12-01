@@ -28,7 +28,7 @@ from dataretrieval.transport.http import (
     default_headers as _default_headers,
 )
 from dataretrieval.transport.retry import RetryPolicy
-from dataretrieval.waterdata.catalog import format_time, search
+from dataretrieval.waterdata.catalog import _as_list, format_time, search
 from dataretrieval.waterdata.endpoints import ratings_catalog_url
 
 __all__ = ["get_ratings"]
@@ -200,11 +200,6 @@ def get_ratings(
         os.makedirs(file_path, exist_ok=True)
 
     return _download_all(matching, file_path, ssl_check)
-
-
-def _as_list(x: str | Iterable[str]) -> list[str]:
-    """Normalize a string or iterable-of-strings to a list."""
-    return [x] if isinstance(x, str) else list(x)
 
 
 def _validate_file_types(file_types: list[str]) -> None:

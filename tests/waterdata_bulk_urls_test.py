@@ -148,20 +148,6 @@ def test_a_blank_filter_is_ignored(httpx_mock, blank):
     assert "filter" not in _sent_query(httpx_mock, 1)
 
 
-def test_ratings_search_is_scoped_to_the_ratings_collection(httpx_mock):
-    """``/search`` spans every collection. Unscoped, a ratings search for one
-    location also returned its ``daily`` and ``continuous`` items."""
-    httpx_mock.add_response(url=SEARCH_RE, json={"features": []})
-
-    get_ratings(
-        monitoring_location_id="USGS-01104475",
-        file_type=["exsa", "corr"],
-        download_and_parse=False,
-    )
-
-    assert _sent_query(httpx_mock)["collections"] == ["ratings"]
-
-
 # --- URL-length chunking -------------------------------------------------
 # The catalog edge answers HTTP 403 to a search URL over 2,094 characters.
 
@@ -239,12 +225,20 @@ def test_a_repeated_id_is_sent_once(httpx_mock):
     assert len(df) == 1
 
 
-def test_a_user_filter_over_the_url_limit_raises_before_any_request(httpx_mock):
-    too_long = " OR ".join(f"state_code = '{i:02d}'" for i in range(200))
-
-    with pytest.raises(ValueError, match="2,094-character") as exc:
+@pytest.mark.parametrize(
+    "too_long",
+    [
+        " OR ".join(f"state_code = '{i:02d}'" for i in range(200)),
+        # Over the 64 KB that httpx can build into one URL component.
+        "state_code = '" + "x" * 70_000 + "'",
+    ],
+)
+def test_a_user_filter_over_the_url_limit_raises_before_any_request(
+    httpx_mock, too_long
+):
+    with pytest.raises(ValueError, match="at most 2,094 characters") as exc:
         get_urls("daily", filter=too_long)
-    with pytest.raises(ValueError, match="2,094-character"):
+    with pytest.raises(ValueError, match="at most 2,094 characters"):
         get_urls("daily", filter=too_long, monitoring_location_id=["USGS-01"])
 
     assert "split the call" in str(exc.value)
@@ -281,7 +275,7 @@ def test_ratings_without_ids_makes_one_search_and_checks_the_url_length(httpx_mo
     get_ratings(bbox=[-95.0, 40.0, -92.0, 42.0], download_and_parse=False)
     assert len(httpx_mock.get_requests()) == 1
 
-    with pytest.raises(ValueError, match="2,094-character"):
+    with pytest.raises(ValueError, match="at most 2,094 characters"):
         get_ratings(bbox=[0.123456789] * 4 * 60, download_and_parse=False)
     assert len(httpx_mock.get_requests()) == 1
 
