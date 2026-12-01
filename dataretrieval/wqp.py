@@ -752,8 +752,9 @@ def _check_kwargs(kwargs: dict[str, Any]) -> dict[str, Any]:
     payload materializes non-string iterables as lists so one-shot iterators
     remain reusable by both request serialization and response metadata, except
     ``bBox``, which is joined into one comma-separated value, the only form WQP
-    accepts. ``zip=True`` and ``zip="yes"`` raise :class:`NotImplementedError`,
-    because WQP then returns a zip archive and the response is parsed as CSV.
+    accepts. ``zip=True``, and ``zip="yes"`` in any case, raise
+    :class:`NotImplementedError`, because WQP then returns a zip archive and the
+    response is parsed as CSV.
     """
     refuse_credential_keywords(kwargs)
 
@@ -776,7 +777,9 @@ def _check_kwargs(kwargs: dict[str, Any]) -> dict[str, Any]:
         kwargs["mimeType"] = "csv"
 
     # ``is True``, because zip=1 equals True and does not request an archive.
-    if kwargs.get("zip") is True or kwargs.get("zip") == "yes":
+    # WQX3 returns an archive for "yes" in any case.
+    zip_flag = kwargs.get("zip")
+    if zip_flag is True or str(zip_flag).lower() == "yes":
         raise NotImplementedError(
             f"zip={kwargs['zip']!r} requests a zip archive, which this package "
             "cannot parse. Omit zip, or pass zip='no', to receive the CSV."
@@ -789,10 +792,10 @@ def _check_kwargs(kwargs: dict[str, Any]) -> dict[str, Any]:
     return kwargs
 
 
-# A warning is ``code agent "text" ["date"]``; httpx joins repeated headers
-# with ", ". Capture only the text, which may contain backslash-escaped quotes.
-_WARNING_TEXT = re.compile(r'\d{3}\s+\S+\s+"((?:[^"\\]|\\.)*)"')
-_QUOTED_PAIR = re.compile(r"\\(.)")
+# WQP sends ``299 WQP "text"``, with a ``"`` in the text replaced by ``'`` and
+# no backslash escapes; httpx joins repeated headers with ", ". Warnings from
+# other agents, such as a proxy, are not WQP's reason.
+_WARNING_TEXT = re.compile(r'299\s+WQP\s+"([^"]*)"')
 
 
 def _wqp_error_detail(response: httpx.Response) -> str | None:
@@ -804,10 +807,7 @@ def _wqp_error_detail(response: httpx.Response) -> str | None:
     Passed to :func:`~dataretrieval._querying._raise_for_status` as
     ``detail_from``, so the raised message includes it.
     """
-    reasons = [
-        _QUOTED_PAIR.sub(r"\1", text)
-        for text in _WARNING_TEXT.findall(response.headers.get("warning", ""))
-    ]
+    reasons = _WARNING_TEXT.findall(response.headers.get("warning", ""))
     if reasons:
         return "; ".join(reasons)
     if response.headers.get("content-type", "").lower().startswith("text/plain"):

@@ -273,10 +273,23 @@ def test_wqp_rejection_reason_is_in_the_raised_message(httpx_mock):
             id="wqx3-text-body",
         ),
         pytest.param(
-            {"Warning": r'299 WQP "Bad \"x\" value." "Wed, 21 Oct 2026 07:28:00 GMT"'},
+            # As WQP sent it for sorted='a"b\"c'.
+            {"Warning": r'''299 WQP "The value of sorted=a'b\'c is bad"'''},
             "",
-            'Bad "x" value.',
-            id="escaped-quote-and-date",
+            r"The value of sorted=a'b\'c is bad",
+            id="backslash-kept",
+        ),
+        pytest.param(
+            {"Warning": '299 WQP "Bad value." "Wed, 21 Oct 2026 07:28:00 GMT"'},
+            "",
+            "Bad value.",
+            id="warn-date",
+        ),
+        pytest.param(
+            {"Warning": '214 proxy "Changed"', "Content-Type": "text/plain"},
+            "Invalid request (id 'a1'): The value of lat=nan is bad.\n",
+            "Invalid request (id 'a1'): The value of lat=nan is bad.",
+            id="proxy-warning-and-wqx3-body",
         ),
         pytest.param(
             {"Content-Type": "Text/Plain; charset=UTF-8"},
@@ -448,7 +461,7 @@ def test_check_kwargs():
         kwargs = _check_kwargs(kwargs)
 
 
-@pytest.mark.parametrize("value", [True, "yes"])
+@pytest.mark.parametrize("value", [True, "yes", "YES", "Yes"])
 def test_check_kwargs_refuses_a_zip_archive(value):
     """WQP returns a zip archive for zip=yes, and the CSV parser cannot read it."""
     with pytest.raises(NotImplementedError, match="Omit zip"):
