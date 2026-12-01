@@ -24,9 +24,9 @@ if TYPE_CHECKING:
     from dataretrieval._response_metadata import BaseMetadata
 
 
-# The ID column of each reference table. Most are the collection name singularized;
-# the method and citation tables name it after the column that refers to it, so
-# they join on it.
+# The ID column of each reference table. Most are the collection name, singularized.
+# For a method or citation table it is the name of the column in another table that
+# refers to it, so the tables join on it.
 _OUTPUT_ID_BY_REFERENCE_COLLECTION: dict[str, str] = {
     "agency-codes": "agency_code",
     "altitude-datums": "altitude_datum",
@@ -100,8 +100,9 @@ def get_reference_table(
         the singular form of the collection name, separated by underscores
         (e.g. the "medium-codes" reference table has a column called
         "medium_code", which contains all possible medium code values).
-        The method and citation tables name it after the column that
-        refers to it elsewhere, so they join on it: "methods" has
+        For the method and citation tables it is the name of the column in
+        another table that refers to the table, so the tables join on it:
+        "methods" has
         ``method_id``, "method-categories" has ``method_category``,
         "method-citations" has ``citation_method_id``, "citations" has
         ``citation_name``, and "combined-method-citations" has
