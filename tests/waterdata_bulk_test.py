@@ -18,8 +18,10 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
+import dataretrieval
 from dataretrieval import waterdata
 from dataretrieval._response_metadata import BaseMetadata
+from dataretrieval.configuration import Configuration
 from dataretrieval.exceptions import HTTPError
 from dataretrieval.interruptions import FanOutInterrupted, ServiceInterrupted
 from dataretrieval.transport.fanout import inert_response
@@ -661,16 +663,23 @@ def test_file_rows_alone_have_the_api_column_types(httpx_mock, ogc):
     ],
 )
 def test_live_bulk_matches_the_api(collection, kwargs):
-    """The two paths return the same rows, values, columns, and types."""
+    """The bulk and API getters return the same rows, values, columns, and
+    types. A column null in every row is the exception: the API getter types
+    it ``object``, with no value to infer a type from, and the bulk getter
+    keeps the type in the files' schema."""
     kwargs = {"monitoring_location_id": "USGS-01435000", **kwargs}
     api, _ = getattr(waterdata, f"get_{collection}")(**kwargs)
     files, _ = getattr(bulk, f"get_{collection}")(**kwargs)
 
     api = api.drop(columns=f"{collection}_id")
     assert list(files.columns) == list(api.columns)
-    assert list(files.dtypes.astype(str)) == list(api.dtypes.astype(str))
+    typed = [c for c in api.columns if api[c].notna().any()]
+    assert files[typed].dtypes.astype(str).tolist() == (
+        api[typed].dtypes.astype(str).tolist()
+    )
+    assert files.drop(columns=typed).isna().all().all()
     key = ["time_series_id", "time"]
-    columns = [c for c in api.columns if c != "geometry"]
+    columns = [c for c in typed if c != "geometry"]
     pd.testing.assert_frame_equal(
         pd.DataFrame(api[columns]).sort_values(key, ignore_index=True),
         pd.DataFrame(files[columns]).sort_values(key, ignore_index=True),
@@ -991,3 +1000,23 @@ def test_md_query_time_sums_the_search_the_files_and_the_changes():
 
     assert md.query_time == timedelta(seconds=6)
     assert md.header["x-ratelimit-remaining"] == "800"
+
+
+def test_md_reports_the_quota_of_the_change_querys_key():
+    """With ``files_api_key``, the files and the catalog count against another
+    key, so their remaining quota is not the API's."""
+    query = _retrieval.parse("daily", {"monitoring_location_id": "USGS-01"})
+    root = "https://api.waterdata.usgs.gov"
+    changes = BaseMetadata(_response(3, 950, url=f"{root}/ogcapi/v1/collections"))
+    search = _response(1, 900, url=f"{root}/stac/v0/search")
+    files = _response(2, 5, url=f"{root}/stac-files/daily/USGS-01/USGS-01.parquet")
+
+    with dataretrieval.configure(Configuration(api_key="api", files_api_key="files")):
+        md = _retrieval._metadata(query, changes, search, files)
+    assert md.header["x-ratelimit-remaining"] == "950"
+
+    # With one key, every request counts against it.
+    with dataretrieval.configure(Configuration(api_key="api")):
+        md = _retrieval._metadata(query, changes, search, files)
+    assert md.header["x-ratelimit-remaining"] == "5"
+    assert md.query_time == timedelta(seconds=6)

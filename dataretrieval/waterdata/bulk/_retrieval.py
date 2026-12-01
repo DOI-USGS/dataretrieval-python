@@ -38,10 +38,14 @@ import httpx
 import numpy as np
 import pandas as pd
 
-from dataretrieval import configuration
+from dataretrieval import configuration, credentials
 from dataretrieval._response_metadata import BaseMetadata
 from dataretrieval._validation import require_argument
-from dataretrieval.combining import _combine_chunk_responses
+from dataretrieval.combining import (
+    _combine_chunk_responses,
+    _lowest_remaining,
+    _merge_response,
+)
 from dataretrieval.exceptions import HTTPError, TransientError
 from dataretrieval.interruptions import FanOutInterrupted
 from dataretrieval.ogc.dates import _format_one, _is_blank
@@ -699,14 +703,21 @@ def _metadata(
 ) -> BaseMetadata:
     """``md`` for the whole call, as the API reports a query it splits.
 
-    The URL is the one the API getter sends for the same arguments, the time
-    is every request's summed, and the headers are those with the lowest
-    remaining quota.
+    The URL is the one the API getter sends for the same arguments, and the
+    time is every request's summed. The headers are those with the lowest
+    remaining quota among the requests sent the change query's key: with
+    ``files_api_key``, the files and their catalog have a count of their own.
     """
     changes = inert_response(200, md.url, md.header, md.query_time)
     sent = [response for response in (*responses, changes) if response is not None]
-    url = request_url(query.args, query.collection)
-    return BaseMetadata(_combine_chunk_responses(sent, url))
+    whole = _combine_chunk_responses(sent, request_url(query.args, query.collection))
+    key = credentials.api_key(changes.url)
+    same_key = [r for r in sent if credentials.api_key(r.url) == key]
+    return BaseMetadata(
+        _merge_response(
+            whole, headers_from=_lowest_remaining(same_key), elapsed=whole.elapsed
+        )
+    )
 
 
 # --- shaping and merging ----------------------------------------------------------
