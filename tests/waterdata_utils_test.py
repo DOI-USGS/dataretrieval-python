@@ -36,6 +36,7 @@ from dataretrieval.ogc.policy import OgcDialect
 from dataretrieval.ogc.schema import _check_ogc_requests
 from dataretrieval.ogc.shaping import (
     _arrange_cols,
+    _at_microseconds,
     _deal_with_empty,
     _get_resp_data,
     _to_snake_case,
@@ -960,6 +961,103 @@ def test_type_cols_warning_is_singular_for_one_value():
     df = pd.DataFrame({"value": ["1.5", "abc"]})
     with pytest.warns(UserWarning, match=r"^1 value in column 'value'"):
         _type_cols(df, _TYPING_DIALECT)
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        ["2019-12-19T22:00:00.000001+00:00", "2020-01-09T11:25:00+00:00"],
+        ["2020-01-09T11:25:00+00:00", "9999-12-31T23:59:59.999999+00:00"],
+    ],
+    ids=["fractional-first", "whole-first"],
+)
+def test_type_cols_parses_mixed_second_precision(raw):
+    """A column mixing whole and fractional seconds, as ``time-series-methods``
+    ``end`` does, parses every value. Inferring one format from the first value
+    turned every value of the other precision into ``NaT``."""
+    df = pd.DataFrame({"time": raw})
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        out = _type_cols(df, _TYPING_DIALECT)
+    assert out["time"].tolist() == [pd.Timestamp(v) for v in raw]
+
+
+def test_type_cols_keeps_values_outside_the_nanosecond_range():
+    """``time-series-methods`` begins an interval with no known start at
+    0001-01-01 and ends an open one at 9999-12-31. pandas 2 parses to
+    nanoseconds, which span 1677 to 2262, and every value in a column can be
+    one of these, so the column keeps them and its UTC time zone."""
+    df = pd.DataFrame({"time": ["0001-01-01T00:00:00+00:00", None]})
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        out = _type_cols(df, _TYPING_DIALECT)
+    assert str(out["time"].dtype.tz) == "UTC"
+    assert out["time"][0].year == 1
+    assert out["time"].isna().tolist() == [False, True]
+
+
+@pytest.mark.parametrize(
+    ("raw", "kept"),
+    [
+        (["9999-12-31T23:59:59.999999+00:00", None], [True, False]),
+        (["9999-12-31T23:59:59.999999+00:00", "not a date"], [False, False]),
+        ([None, ""], [False, False]),
+    ],
+    ids=["out-of-range", "unparseable", "only-missing"],
+)
+def test_at_microseconds(raw, kept):
+    """Given the all-``NaT`` nanosecond parse pandas 2 makes of these values, the
+    column is parsed again at microseconds, unless a value cannot be parsed at
+    all or none was lost. Each result is at microseconds."""
+    raw = pd.Series(raw, dtype=object)
+    parsed = pd.Series(pd.NaT, index=raw.index, dtype="datetime64[ns, UTC]")
+    out = _at_microseconds(raw, parsed)
+    assert out.notna().tolist() == kept
+    assert out.dtype.unit == "us"
+
+
+def test_type_cols_gives_interval_bounds_one_resolution():
+    """An open interval's 9999-12-31 ``end`` does not change the resolution of
+    ``end``, so ``end - begin`` and a concat with a closed interval both work.
+    On pandas 2 ``end`` was at microseconds and ``begin`` at nanoseconds, and
+    both raised ``OutOfBoundsDatetime``."""
+    dialect = OgcDialect(time_cols=frozenset({"begin", "end"}))
+    open_interval = _type_cols(
+        pd.DataFrame(
+            {
+                "begin": ["2021-12-02T10:15:00+00:00"],
+                "end": ["9999-12-31T23:59:59.999999+00:00"],
+            }
+        ),
+        dialect,
+    )
+    closed_interval = _type_cols(
+        pd.DataFrame(
+            {
+                "begin": ["2020-01-03T11:45:00+00:00"],
+                "end": ["2020-01-09T11:25:00+00:00"],
+            }
+        ),
+        dialect,
+    )
+
+    assert open_interval["begin"].dtype == open_interval["end"].dtype
+    assert open_interval["end"].dtype == closed_interval["end"].dtype
+    assert (open_interval["end"] - open_interval["begin"]).notna().all()
+    assert pd.concat([closed_interval, open_interval])["end"].notna().all()
+
+
+def test_type_cols_mixed_naive_and_aware_still_returns():
+    """A column mixing naive and offset values makes the ISO 8601 parse raise
+    ``ValueError``. The column is then parsed with the inferred format, as it
+    was before the ISO 8601 parse was added: the call returns, with ``NaT`` for
+    the offset value and a warning."""
+    df = pd.DataFrame({"time": ["2024-01-01T10:00:00", "2024-01-01T10:00:00+00:00"]})
+    with pytest.warns(UserWarning, match=r"^1 value in column 'time'"):
+        out = _type_cols(df, _TYPING_DIALECT)
+    assert out["time"].tolist()[0] == pd.Timestamp("2024-01-01T10:00:00")
+    assert out["time"].isna().tolist() == [False, True]
+    assert out["time"].dtype == "datetime64[us]"
 
 
 # --- _format_api_dates -------------------------------------------------------
