@@ -19,15 +19,18 @@ Parallel chunks: the planner is conservative by default — it splits only as
 far as the byte limit forces. A caller who knows their result is large can opt
 into a finer split via the ``parallel_chunks(n)`` context manager, which fans
 the query out into ``n`` parallel chunks. ``n`` is the input to
-:meth:`ChunkPlan._refine`; see ``parallel_chunks`` for when to use it.
+:meth:`ChunkPlan._refine`; see ``parallel_chunks`` for when to use it. Under it
+the plan also divides a closed range, such as a time interval, when the
+adapter's dialect makes one divisible (:meth:`ChunkPlan._divide_range`).
 
 Concurrency, retries, and interruption semantics are documented on
 :mod:`dataretrieval.transport.fanout`; the ``concurrency`` and ``retries``
 settings are resolved there, through the chain in
 :mod:`dataretrieval.configuration`.
 
-Dedup: list-axis chunks don't overlap; filter-axis chunks can, so
-``_combine_chunk_frames`` dedupes by feature ``id``. ``properties``,
+Dedup: list-axis chunks don't overlap; filter-axis chunks can, and range
+chunks share their boundaries, so ``_combine_chunk_frames`` dedupes by
+feature ``id``. ``properties``,
 ``bbox``, date intervals, ``limit``, ``skip_geometry``, and
 ``filter``/``filter_lang`` themselves are never sliced as list axes
 (the filter is partitioned along its top-level OR axis instead).
@@ -54,7 +57,7 @@ from dataretrieval.transport.fanout import (
 )
 from dataretrieval.transport.retry import RetryPolicy
 
-from .planning import ChunkPlan
+from .planning import ChunkPlan, RangeAxis
 
 # Compatibility aliases for the chunking/progress test modules. The client names bind
 # the same objects transport sets, not copies -- a test reading a copy here would never
@@ -74,7 +77,7 @@ _OGC_URL_BYTE_LIMIT = 8000
 @contextmanager
 def parallel_chunks(n: int) -> Iterator[None]:
     """
-    Fan the OGC getters' multi-value requests out into ``n`` parallel chunks.
+    Fan the OGC getters' requests out into ``n`` parallel chunks.
 
     By default the Water Data / NGWMN getters chunk a request only as much as the
     server's ~8 KB URL-byte limit forces — the fewest chunks that fit. That default can
@@ -88,6 +91,14 @@ def parallel_chunks(n: int) -> Iterator[None]:
     smaller chunks, which gives smoother progress, more even concurrency, and a smaller
     unit of retry/resume.
 
+    A chunk divides a multi-value argument, such as a list of monitoring locations,
+    or a closed time interval, in the collections whose adapter sets a shortest
+    time chunk: for Water Data, continuous and daily values. The multi-value
+    arguments split first, as far as ``n`` allows; the interval then multiplies
+    their chunk count by the largest whole factor that stays within ``n``. A
+    duration such as ``"P7D"``, an open interval, and an interval shorter than
+    two chunks are not divided.
+
     A per-call setting rather than an environment variable, and scoped to a
     ``with`` block: ADR 0009. Outside any block the getters use the
     conservative default. Only the OGC getters (Water Data, NGWMN) read this;
@@ -98,13 +109,14 @@ def parallel_chunks(n: int) -> Iterator[None]:
     n : int
         The number of chunks to fan the whole call out into — a positive integer such as
         ``2``, ``8``, or ``32``. It caps the plan's *total* chunk count (the cartesian
-        product across every multi-value argument combined, not per argument), so
-        several multi-value arguments cannot multiply past it. The cap is a ceiling,
-        never exceeded: the actual count is bounded below by what the ~8 KB URL limit
-        already forces and above by ``n``. So an ``n`` larger than the input allows
-        yields one chunk per value, and with several multi-value arguments the total may
-        be somewhat below ``n`` because splits are whole (the plan can't always divide
-        evenly onto ``n``). ``n=1`` requests no extra fan-out.
+        product across every multi-value argument and the time interval combined, not
+        per argument), so several arguments cannot multiply past it. The cap is a
+        ceiling, never exceeded: the actual count is bounded below by what the ~8 KB
+        URL limit already forces and above by ``n``. So an ``n`` larger than the input
+        allows yields one chunk per value, or with a time interval one per value and
+        shortest time chunk, and the total may be somewhat below ``n`` because
+        splits are whole (the plan can't always divide evenly onto ``n``). ``n=1``
+        requests no extra fan-out.
 
         Each chunk fetches at least one page, so it costs at least one
         request against your hourly rate limit — a larger ``n`` spends more
@@ -145,7 +157,10 @@ def parallel_chunks(n: int) -> Iterator[None]:
       call with ``exc.call.resume()``.
     - Cross-chunk de-duplication keys on the feature ``id``; features
       with no ``id`` can't be deduped, so overlapping filter clauses split
-      across chunks may yield duplicate rows.
+      across chunks may yield duplicate rows. Time chunks overlap too: each
+      ends at the midnight the next one starts at, so the result is complete
+      whether or not the service includes an interval's start, and a feature
+      at that instant is returned once.
 
     Examples
     --------
@@ -155,9 +170,19 @@ def parallel_chunks(n: int) -> Iterator[None]:
     ...         monitoring_location_id=many_sites, parameter_code="00060"
     ...     )  # doctest: +SKIP
 
+    One location's year of 15-minute values, in 12 chunks of about a month:
+
+    >>> with waterdata.parallel_chunks(12):
+    ...     df, md = waterdata.get_continuous(
+    ...         monitoring_location_id="USGS-01646500",
+    ...         parameter_code="00060",
+    ...         time="2023-01-01/2023-12-31",
+    ...     )  # doctest: +SKIP
+
     See Also
     --------
     ChunkPlan._refine : the planning-side effect of ``n``.
+    ChunkPlan._divide_range : how ``n`` divides a range, such as a time interval.
     """
     # Validate at ``with`` entry, before any request, through the setting's
     # own parser -- one grammar, ADR 0009. The source label makes the message
@@ -175,6 +200,7 @@ def multi_value_chunked(
     build_request: Callable[..., httpx.Request],
     url_limit: int | None = None,
     adapter: str | None = None,
+    read_range: Callable[[dict[str, Any]], RangeAxis | None] | None = None,
 ) -> Callable[[_Fetch[dict[str, Any]]], Callable[..., tuple[pd.DataFrame, Any]]]:
     """
     Decorate an async fetcher to chunk over-budget requests automatically.
@@ -199,6 +225,10 @@ def multi_value_chunked(
         (default), the module-level ``_OGC_URL_BYTE_LIMIT`` is
         resolved at call time so test patches via
         ``monkeypatch.setattr`` take effect.
+    read_range : callable, optional
+        Reads the request's range axis from ``args``, such as the time interval
+        of a collection whose dialect divides one. ``None`` (default) divides
+        no range. See :class:`ChunkPlan`.
 
     Returns
     -------
@@ -243,6 +273,7 @@ def multi_value_chunked(
                 build_request,
                 limit,
                 max_chunks=_configuration.parallel_chunks(adapter=adapter),
+                read_range=read_range,
             )
             retry_policy = RetryPolicy.from_configuration(adapter=adapter)
             # The concurrency cap is resolved inside ``resume()`` through the

@@ -2,15 +2,20 @@
 
 Pure helpers that render the OGC getters' time-shaped arguments — single
 instants, two-element ``[start, end]`` ranges, ISO-8601 durations, and open
-``..`` bounds — into the wire form the API expects. No I/O, no engine state.
+``..`` bounds — into the wire form the API expects, and that divide a closed
+interval into runs for the chunk planner (:func:`_interval_axis`). No I/O, no
+engine state.
 """
 
 from __future__ import annotations
 
+import itertools
 import re
 from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import date as _date
-from datetime import datetime
+from datetime import datetime, timedelta
+from typing import Any
 from zoneinfo import ZoneInfo
 
 import pandas as pd
@@ -196,8 +201,8 @@ def _format_api_dates(
     datetime_input : Union[str, date, List[Optional[Union[str, date]]], None]
         A single date/datetime or a list of one or two of them. Each may be a
         ``datetime.date``, ``datetime.datetime`` or ``pandas.Timestamp`` (a
-        naive one is read in the local time zone, as a naive string is), or a
-        string. Strings accept formats like "%Y-%m-%d %H:%M:%S", ISO 8601 (with or
+        naive one is UTC, as a naive string is), or a string. Strings accept
+        formats like "%Y-%m-%d %H:%M:%S", ISO 8601 (with or
         without ``Z``/numeric offset), or relative periods (e.g., "P7D" /
         "PT36H"). Range endpoints may be ``None``/``NaN``/empty or ``".."``
         to denote a half-bounded range.
@@ -278,3 +283,80 @@ def _format_api_dates(
     if len(formatted) == 2 and formatted[0] == _OPEN_BOUND:
         formatted[0] = open_start
     return "/".join(formatted)
+
+
+@dataclass(frozen=True)
+class _IntervalAxis:
+    """A closed time interval that divides into runs of whole UTC days.
+
+    The engine supplies it to the chunk planner as a
+    :class:`~dataretrieval.ogc.planning.RangeAxis` for a collection whose
+    dialect lists a shortest time chunk (``OgcDialect.time_chunk_days``).
+
+    Attributes
+    ----------
+    arg_key : str
+        The argument it came from, the dialect's ``time_param``.
+    low, high : datetime
+        Its bounds, in UTC.
+    most_runs : int
+        The most runs it divides into: how many of the collection's shortest
+        time chunks its whole UTC days hold.
+    """
+
+    arg_key: str
+    low: datetime
+    high: datetime
+    most_runs: int
+
+    def divide(self, most: int) -> list[str]:
+        """Divide the interval at UTC midnights into runs, as ``start/end``.
+
+        Returns ``min(most, most_runs)`` runs. The whole UTC days of each run
+        differ in number by at most one, and the first and last runs also take
+        the partial days at the interval's ends, so no run is shorter than the
+        shortest time chunk. Each run ends at the midnight the next one starts
+        at, which covers the interval whether a service includes the start, the
+        end, or both; a feature two runs return is dropped as a repeated ``id``
+        when the chunks are combined. A midnight is the shortest datetime the
+        request builder writes, so no run is sent longer than the interval.
+        """
+        count = min(self.most_runs, most)
+        first, days = _whole_days(self.low, self.high)
+        cuts = (first + timedelta(days=i * days // count) for i in range(1, count))
+        bounds = [
+            _format_one(bound, date=False, name=self.arg_key)
+            for bound in (self.low, *cuts, self.high)
+        ]
+        return [f"{a}/{b}" for a, b in itertools.pairwise(bounds)]
+
+
+def _whole_days(low: datetime, high: datetime) -> tuple[datetime, int]:
+    """The first UTC midnight at or after ``low``, and the whole days from it to
+    the last UTC midnight at or before ``high`` (``0`` when there are none)."""
+    first = low.replace(hour=0, minute=0, second=0, microsecond=0)
+    if first < low:
+        first += timedelta(days=1)
+    last = high.replace(hour=0, minute=0, second=0, microsecond=0)
+    return first, max((last - first).days, 0)
+
+
+def _interval_axis(
+    args: dict[str, Any], *, param: str, chunk_days: int
+) -> _IntervalAxis | None:
+    """Read the closed interval in ``args[param]`` as a range a plan can divide.
+
+    Returns ``None`` when ``param`` is not set, or when its value is an
+    instant, a duration, an open interval, or holds fewer whole UTC days than
+    two time chunks of ``chunk_days``. An unreadable value raises the
+    ``ValueError`` the request builder would.
+    """
+    interval = _format_api_dates(args.get(param), name=param) or ""
+    start, sep, end = interval.partition("/")
+    if not sep or _is_blank(start) or _is_blank(end):
+        return None
+    low, high = _to_datetime(start, name=param), _to_datetime(end, name=param)
+    most_runs = _whole_days(low, high)[1] // chunk_days
+    if most_runs < 2:
+        return None
+    return _IntervalAxis(param, low, high, most_runs)
