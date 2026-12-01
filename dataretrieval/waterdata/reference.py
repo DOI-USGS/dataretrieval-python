@@ -25,8 +25,8 @@ if TYPE_CHECKING:
 
 
 # The ID column of each reference table. Most are the collection name, singularized.
-# For a method or citation table it is the name of the column in another table that
-# refers to it, so the tables join on it.
+# For a method or citation table that another table refers to, it is the name of the
+# referring column, so the tables join on it.
 _OUTPUT_ID_BY_REFERENCE_COLLECTION: dict[str, str] = {
     "agency-codes": "agency_code",
     "altitude-datums": "altitude_datum",
@@ -100,13 +100,13 @@ def get_reference_table(
         the singular form of the collection name, separated by underscores
         (e.g. the "medium-codes" reference table has a column called
         "medium_code", which contains all possible medium code values).
-        For the method and citation tables it is the name of the column in
-        another table that refers to the table, so the tables join on it:
-        "methods" has
-        ``method_id``, "method-categories" has ``method_category``,
-        "method-citations" has ``citation_method_id``, "citations" has
-        ``citation_name``, and "combined-method-citations" has
-        ``combined_method_citation_id`` (``<method_id>.<citation_method_id>``).
+        For the method and citation tables that another table refers to, it
+        is the name of the referring column, so the tables join on it:
+        "methods" has ``method_id``, "method-categories" has
+        ``method_category``, "method-citations" has ``citation_method_id``,
+        and "citations" has ``citation_name``. "combined-method-citations"
+        has ``combined_method_citation_id``, a
+        ``<method_id>.<citation_method_id>`` key that no other table refers to.
     md: :obj:`dataretrieval.utils.BaseMetadata`
         A custom metadata object including the URL request and query time.
 
