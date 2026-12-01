@@ -342,10 +342,7 @@ def _interval_axis(
     ``chunk_days``. An unreadable value raises the ``ValueError`` the request
     builder would.
     """
-    value = args.get(param)
-    if value is None:
-        return None
-    interval = _format_api_dates(value, name=param) or ""
+    interval = _format_api_dates(args.get(param), name=param) or ""
     start, sep, end = interval.partition("/")
     if not sep or _is_blank(start) or _is_blank(end):
         return None

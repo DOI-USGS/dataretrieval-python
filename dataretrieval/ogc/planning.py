@@ -445,26 +445,25 @@ class ChunkPlan:
         self.chunks: dict[str, list[list[str]]] = {}
         self.canonical_url: str | None = None
 
-        self._plan_axes(args, build_request, url_limit, max_chunks)
+        self._plan_axes(build_request, url_limit, max_chunks)
         if read_range is not None:
             self._divide_range(read_range, build_request, max_chunks)
 
     def _plan_axes(
         self,
-        args: dict[str, Any],
         build_request: Callable[..., httpx.Request],
         url_limit: int,
         max_chunks: int,
     ) -> None:
         """Split the multi-value axes for ``url_limit``, then up to ``max_chunks``."""
-        axes = _extract_axes(args)
+        axes = _extract_axes(self.args)
         if not axes:
-            _check_unchunkable_request(args, build_request, url_limit)
+            _check_unchunkable_request(self.args, build_request, url_limit)
             return
 
         # When the un-chunked URL builds, preserve it as ``canonical_url`` so
         # ``BaseMetadata.url`` reports the user's original query verbatim.
-        initial_request = _try_build(build_request, args)
+        initial_request = _try_build(build_request, self.args)
         fits = False
         if initial_request is not None:
             self.canonical_url = str(initial_request.url)
@@ -584,9 +583,8 @@ class ChunkPlan:
         Runs after :meth:`_plan_axes`, so the multi-value axes keep the plan
         they had without it, and the range multiplies their chunk count by the
         largest whole factor within ``max_chunks`` that the range allows. Its
-        pieces need not be halves, which is safe only here: the other axes
-        halve so that a split never breaks the byte budget, and a range has
-        none to keep.
+        pieces need not be halves: a :class:`RangeAxis` sends no piece longer
+        than the whole range.
         """
         most = max_chunks // self.total
         range_axis = read_range(self.args) if most > 1 else None
@@ -595,8 +593,8 @@ class ChunkPlan:
         pieces = range_axis.divide(most)
         if self.canonical_url is None:
             # The caller's whole range, as an undivided plan reports it.
-            request = _try_build(build_request, self.args)
-            self.canonical_url = None if request is None else str(request.url)
+            with suppress(httpx.InvalidURL):
+                self.canonical_url = str(build_request(**self.args).url)
         self.axes.append(_Axis(range_axis.arg_key, tuple(pieces), _NO_JOINER))
         self.chunks[range_axis.arg_key] = [[piece] for piece in pieces]
 

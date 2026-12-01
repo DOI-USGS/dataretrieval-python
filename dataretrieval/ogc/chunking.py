@@ -19,15 +19,18 @@ Parallel chunks: the planner is conservative by default and splits only as
 far as the byte limit forces. A caller who knows their result is large can opt
 into a finer split via the ``parallel_chunks(n)`` context manager, which fans
 the query out into ``n`` parallel chunks. ``n`` is the input to
-:meth:`ChunkPlan._refine`; see ``parallel_chunks`` for when to use it.
+:meth:`ChunkPlan._refine`; see ``parallel_chunks`` for when to use it. Under it
+the plan also divides a closed range, such as a time interval, when the
+adapter's dialect makes one divisible (:meth:`ChunkPlan._divide_range`).
 
 Concurrency, retries, and interruption semantics are documented on
 :mod:`dataretrieval.transport.fanout`; the ``concurrency`` and ``retries``
 settings are resolved there, through the chain in
 :mod:`dataretrieval.configuration`.
 
-Dedup: list-axis chunks don't overlap; filter-axis chunks can, so
-``_combine_chunk_frames`` dedupes by feature ``id``. ``properties``,
+Dedup: list-axis chunks don't overlap; filter-axis chunks can, and range
+chunks share their boundaries, so ``_combine_chunk_frames`` dedupes by
+feature ``id``. ``properties``,
 ``bbox``, date intervals, ``limit``, ``skip_geometry``, and
 ``filter``/``filter_lang`` themselves are never sliced as list axes
 (the filter is partitioned along its top-level OR axis instead).
@@ -89,22 +92,15 @@ def parallel_chunks(n: int) -> Iterator[None]:
     even concurrency, and a smaller unit of retry/resume.
 
     A chunk divides a multi-value argument, such as a list of monitoring locations,
-    or the closed ``time`` interval of Water Data continuous or daily values,
-    which is divided at UTC midnights into chunks no shorter than the
-    collection's shortest time chunk (``OgcDialect.time_chunk_days``): 30 days
-    for continuous values and 10 years for daily values. The multi-value
-    arguments split first, as far as ``n`` allows;
-    the interval then multiplies their chunk count by the largest whole factor
-    that stays within ``n``. The intervals of other collections and of NGWMN, a
+    or a closed time interval, in the collections whose adapter sets a shortest
+    time chunk: for Water Data, continuous and daily values. The multi-value
+    arguments split first, as far as ``n`` allows; the interval then multiplies
+    their chunk count by the largest whole factor that stays within ``n``. A
     duration such as ``"P7D"``, an open interval, and an interval shorter than
     two chunks are not divided.
 
-    The time interval is divided whenever the effective ``parallel_chunks`` setting
-    is above 1, so a baseline from ``configure()`` or a configuration file divides
-    it too.
-
-    A per-call setting scoped to a ``with`` block, with no environment
-    variable (ADR 0009). Outside any block the getters use the
+    A per-call setting rather than an environment variable, and scoped to a
+    ``with`` block: ADR 0009. Outside any block the getters use the
     conservative default. Only the OGC getters (Water Data, NGWMN) read this;
     wrapping a call to any other adapter in the block is a no-op.
 
