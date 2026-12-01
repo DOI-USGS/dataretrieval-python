@@ -11,6 +11,8 @@ Test scaffolding for the dataretrieval test suite.
 
 from __future__ import annotations
 
+import importlib.util
+
 import pytest
 
 from dataretrieval import configuration
@@ -64,3 +66,14 @@ def _pin_chunker_env(monkeypatch, tmp_path):
     # pointing the variable at a file they wrote.
     monkeypatch.setenv("DATARETRIEVAL_CONFIG", str(tmp_path / "no-such-config.toml"))
     configuration._reset_file_cache()
+
+
+@pytest.fixture
+def no_pyarrow(monkeypatch):
+    """Run the test as if pyarrow, which reads the Water Data files, were absent."""
+    find_spec = importlib.util.find_spec
+    monkeypatch.setattr(
+        importlib.util,
+        "find_spec",
+        lambda name, *a: None if name == "pyarrow" else find_spec(name, *a),
+    )
