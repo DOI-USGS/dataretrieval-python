@@ -320,12 +320,12 @@ def _parse_datetimes(raw: pd.Series) -> pd.Series:
 
     ISO 8601 parses a column that mixes whole and fractional seconds, which an
     inferred format does not. A column that mixes UTC offsets, or offset and
-    naive values, takes the inferred parse.
+    naive values, is parsed with the inferred format instead.
     """
     try:
         with warnings.catch_warnings():
-            # pandas 2 only: the mixed-time-zone warning. The inferred parse
-            # below repeats it where it applies.
+            # Only pandas 2 raises this mixed-time-zone warning, and the
+            # inferred parse below raises it again where it applies.
             warnings.filterwarnings(
                 "ignore", "In a future version of pandas", FutureWarning
             )
@@ -345,7 +345,7 @@ def _reparse_at_microseconds(raw: pd.Series, parsed: pd.Series) -> pd.Series:
 
     pandas 2 parses to nanoseconds, which span 1677 to 2262, so it coerces the
     ``0001-01-01`` start and ``9999-12-31`` end of an open interval to ``NaT``.
-    ``astype`` raises on a value it cannot parse, so a column that holds one
+    ``astype`` raises on a value it cannot parse, so a column that contains one
     keeps *parsed*.
     """
     lost = raw[_lost(raw, parsed)]
@@ -359,7 +359,7 @@ def _reparse_at_microseconds(raw: pd.Series, parsed: pd.Series) -> pd.Series:
 
 
 def _lost(raw: pd.Series, parsed: pd.Series) -> pd.Series:
-    """Mark the values present in *raw* that are missing from *parsed*.
+    """Return ``True`` for each value present in *raw* and missing from *parsed*.
 
     A value counts as present when it is neither null nor an empty string.
     """

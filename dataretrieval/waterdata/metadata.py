@@ -1124,7 +1124,7 @@ def get_time_series_revisions(
     not necessarily available online. Reference docs:
     https://api.waterdata.usgs.gov/ogcapi/v1/openapi?f=html#/time-series-revisions
 
-    The collection is non-spatial: records carry no geometry, so this getter
+    The collection is non-spatial: records have no geometry, so this getter
     has no ``bbox`` or ``skip_geometry`` argument and returns a plain
     ``pandas.DataFrame``.
 
@@ -1243,7 +1243,7 @@ def get_time_series_methods(
     with no recorded start begins at ``0001-01-01``. Reference docs:
     https://api.waterdata.usgs.gov/ogcapi/v1/openapi?f=html#/time-series-methods
 
-    The collection is non-spatial: records carry no geometry, so this getter
+    The collection is non-spatial: records have no geometry, so this getter
     has no ``bbox`` or ``skip_geometry`` argument and returns a plain
     ``pandas.DataFrame``. It also cannot be filtered by monitoring location;
     look up the location's ``time_series_id`` values with

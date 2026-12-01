@@ -103,8 +103,8 @@ _CROSS_CUTTING_PARAMETERS = (
     "skip_geometry",
 )
 
-#: These collections return no geometries, so their getters expose neither the
-#: spatial filter nor the switch for dropping a geometry they never send.
+#: These getters' collections return no geometry, so the getters have neither
+#: the ``bbox`` filter nor the ``skip_geometry`` parameter.
 _NO_GEOMETRY_PARAMETERS = {
     name: {"bbox", "skip_geometry"}
     for name in (

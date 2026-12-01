@@ -65,7 +65,7 @@ _OUTPUT_ID_BY_COLLECTION: dict[str, str] = {
     "time-series-revisions": "time_series_revision_id",
 }
 
-# The collections of ``_OUTPUT_ID_BY_COLLECTION`` whose records carry no geometry.
+# The collections of ``_OUTPUT_ID_BY_COLLECTION`` whose records have no geometry.
 _NONSPATIAL_COLLECTIONS = frozenset({"time-series-methods", "time-series-revisions"})
 
 # Every collection's output id except the two that are user-facing
@@ -254,8 +254,9 @@ def get_ogc_data(
         ``args`` (see the facade's ``cql_body``). Used by :func:`get_cql`.
     spatial : bool, optional
         Whether the collection includes feature geometry. ``None`` (the
-        default) reads it from ``_NONSPATIAL_COLLECTIONS``; pass it only for
-        collections outside the map, such as reference tables.
+        default) means ``False`` for a collection in ``_NONSPATIAL_COLLECTIONS``
+        and ``True`` for any other. Pass it for a collection that is not in
+        ``_OUTPUT_ID_BY_COLLECTION``, such as a reference table.
     api_version : str, optional
         API version for this one request. ``None`` (the default) resolves it
         through the configuration chain. See

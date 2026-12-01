@@ -1016,9 +1016,9 @@ def test_reparse_at_microseconds(raw, kept):
 
 def test_type_cols_mixed_naive_and_aware_still_returns():
     """A column mixing naive and offset values makes the ISO 8601 parse raise
-    rather than coerce. The inferred parse it falls back to keeps the call
-    returning, with the odd value ``NaT`` and a warning, as before the ISO 8601
-    parse was introduced."""
+    ``ValueError``. The column is then parsed with the inferred format, as it
+    was before the ISO 8601 parse was added: the call returns, with ``NaT`` for
+    the offset value and a warning."""
     df = pd.DataFrame({"time": ["2024-01-01T10:00:00", "2024-01-01T10:00:00+00:00"]})
     with pytest.warns(UserWarning, match=r"^1 value in column 'time'"):
         out = _type_cols(df, _TYPING_DIALECT)
