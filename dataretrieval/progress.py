@@ -32,7 +32,13 @@ from typing import TYPE_CHECKING, TextIO
 
 from dataretrieval import configuration as _configuration
 from dataretrieval._ambient import Ambient
-from dataretrieval.credentials import SIGNUP_URL, accepts_api_key, api_key
+from dataretrieval.credentials import (
+    SIGNUP_URL,
+    STAC_API_KEY_ENV,
+    accepts_api_key,
+    api_key,
+    stac_key_would_help,
+)
 
 if TYPE_CHECKING:
     import httpx
@@ -54,8 +60,9 @@ def _group_int(value: str) -> str:
 # lines — they would still interleave.)
 _active: Ambient[ProgressReporter | None] = Ambient("dataretrieval_progress", None)
 
-# Process-level latch so the "no API key" pointer is shown at most once.
+# Process-level latches so each pointer is shown at most once.
 _api_key_hint_shown = False
+_stac_key_hint_shown = False
 
 
 def _in_jupyter_kernel() -> bool:
@@ -250,6 +257,7 @@ class ProgressReporter:
         try:
             self._stream.write("\n")
             self._maybe_hint_api_key()
+            self._maybe_hint_stac_key()
             self._stream.flush()
         except Exception:  # noqa: BLE001
             self.enabled = False
@@ -265,6 +273,19 @@ class ProgressReporter:
             f"No API key detected — register for higher rate limits at {SIGNUP_URL}\n"
         )
         _api_key_hint_shown = True
+
+    def _maybe_hint_stac_key(self) -> None:
+        global _stac_key_hint_shown
+        if _stac_key_hint_shown or not stac_key_would_help(self._target_url):
+            return
+        # Latched after the write, as in _maybe_hint_api_key. With no api_key
+        # ``stac_key_would_help`` is False, so only one pointer ever prints.
+        self._stream.write(
+            "Catalog searches and file downloads count against your API key's "
+            f"hourly quota. A second key from {SIGNUP_URL}, set as "
+            f"{STAC_API_KEY_ENV}, keeps them separate.\n"
+        )
+        _stac_key_hint_shown = True
 
 
 @contextmanager

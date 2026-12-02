@@ -50,7 +50,7 @@ BLOCK_ONLY_SETTINGS: tuple[str, ...] = ("base_url",)
 #: sources for it.
 ENV_VARS: dict[str, str] = {
     "api_key": "API_USGS_PAT",
-    "files_api_key": "API_USGS_FILES_PAT",
+    "stac_api_key": "STAC_USGS_PAT",
     "concurrency": "API_USGS_CONCURRENT",
     "retries": "API_USGS_RETRIES",
     "progress": "API_USGS_PROGRESS",
@@ -453,12 +453,13 @@ class Configuration(BaseConfiguration):
         ``api.waterdata.usgs.gov``. Prefer reading it from a secret store, the
         environment, or the configuration file over writing a literal into a
         script. Pass ``None`` to make a call without an ambient key.
-    files_api_key : str, optional
-        A second Water Data API key, sent in place of ``api_key`` on requests
-        for the published files and their catalog (``/stac-files/`` and
-        ``/stac/``). The service counts requests per key, so file downloads
-        and catalog searches under their own key leave the ``api_key`` count
-        for the OGC API. Unset, both use ``api_key``.
+    stac_api_key : str, optional
+        The STAC key, a second Water Data API key, sent in place of
+        ``api_key`` on requests for the published files and their catalog
+        (``/stac-files/`` and ``/stac/``). The service counts requests per
+        key, so file downloads and catalog searches under their own key leave
+        the ``api_key`` count for the OGC API. R ``dataRetrieval`` reads the
+        same ``STAC_USGS_PAT`` variable. Unset, both use ``api_key``.
     concurrency : int or str, optional
         Cap on simultaneous sub-requests: a positive integer, or
         ``"unbounded"`` to disable the cap.
@@ -493,7 +494,7 @@ class Configuration(BaseConfiguration):
     # sequence to MRO linearization. The two adapter-only fields the groups declare are
     # absent by construction here: there is no package-wide base URL.
     api_key: str | None = _UNSET
-    files_api_key: str | None = _UNSET
+    stac_api_key: str | None = _UNSET
     concurrency: int | str | None = _UNSET
     retries: int | None = _UNSET
     progress: bool | str | None = _UNSET
@@ -787,7 +788,7 @@ def _coerce_count(value: object, label: str, optional: str) -> str:
 #: so the wider check cannot change a TOML outcome.)
 _TYPES: dict[str, Callable[[object, str, str], str]] = {
     "api_key": _coerce_string,
-    "files_api_key": _coerce_string,
+    "stac_api_key": _coerce_string,
     "api_version": _coerce_string,
     "base_url": _coerce_string,
     "progress": _coerce_progress,
@@ -1376,7 +1377,7 @@ def _holds_api_key(parsed: _ParsedFile) -> bool:
     what this run resolves: a key in a profile nobody selected is just
     as readable to another user on the machine.
     """
-    keys = {"api_key", "files_api_key"}
+    keys = {"api_key", "stac_api_key"}
     if keys & parsed.base.keys():
         return True
     return any(

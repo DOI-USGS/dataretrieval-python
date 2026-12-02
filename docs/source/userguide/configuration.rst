@@ -99,11 +99,12 @@ Settings
      - ``API_USGS_PAT``
      - Water Data API key. Raises your hourly request quota substantially;
        `register for one <https://api.waterdata.usgs.gov/signup/>`_.
-   * - ``files_api_key``
+   * - ``stac_api_key``
      - none
-     - ``API_USGS_FILES_PAT``
-     - A second Water Data API key, sent only with requests for the
-       published files and their catalog. See :ref:`configuration-bulk`.
+     - ``STAC_USGS_PAT``
+     - The STAC key: a second Water Data API key, sent only with requests for
+       the published files and their catalog. R ``dataRetrieval`` reads the
+       same ``STAC_USGS_PAT`` variable. See :ref:`configuration-bulk`.
    * - ``concurrency``
      - ``32``
      - ``API_USGS_CONCURRENT``
@@ -431,7 +432,7 @@ the ``bulk`` profile selected for the block:
    ...     dataretrieval.show_configuration()
    config file  /home/u/.dataretrieval/config.toml (found)
    api_key          <set>      /home/u/.dataretrieval/config.toml
-   files_api_key    <not set>  built-in default
+   stac_api_key     <not set>  built-in default
    concurrency      16         /home/u/.dataretrieval/config.toml
    retries          8          $API_USGS_RETRIES
    progress         auto       built-in default
@@ -620,6 +621,10 @@ one frame with the columns and types of ``waterdata.get_daily`` and
 
    from dataretrieval.waterdata import bulk
 
+   # The whole period of record: omit ``time``.
+   df, md = bulk.get_continuous("USGS-0208458892")
+
+   # Or a time-bounded pull.
    df, md = bulk.get_daily(sites, parameter_code="00060", time="1990-01-01/..")
 
 The files contain no ``daily_id`` / ``continuous_id``, and
@@ -636,19 +641,20 @@ each endpoint: 1,000 for the API and 10,000 for the files in November 2026.
 A pull of more than about 1,000 files under one key therefore leaves the API
 no requests for the rest of the hour, and the call fails on its last step,
 the query for changed records. For a pull that large, USGS recommends a
-second key for the files. Register for one and set it as ``files_api_key``;
+second key, the STAC key. Register for one and set it as ``stac_api_key``;
 it is sent with every file download and catalog search (``/stac-files/``
 and ``/stac/``), and ``api_key`` with everything else:
 
 .. code-block:: bash
 
-   export API_USGS_FILES_PAT="your_second_key_here"
+   export STAC_USGS_PAT="your_second_key_here"
 
 .. code-block:: toml
 
-   files_api_key = "your_second_key_here"
+   stac_api_key = "your_second_key_here"
 
-Without it, both use ``api_key``.
+Without it, both use ``api_key``. R ``dataRetrieval`` reads the same
+``STAC_USGS_PAT`` variable, so one export serves both.
 
 
 .. _configuration-secret-store:

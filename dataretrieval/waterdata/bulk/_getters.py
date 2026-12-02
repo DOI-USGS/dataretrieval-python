@@ -32,10 +32,11 @@ def get_daily(
     Reads each monitoring location's history from the Parquet file USGS
     writes every night, and asks the API only for the records changed since
     that file was written, and for the whole query at a location without a
-    file. Returns the columns and types of
-    :func:`dataretrieval.waterdata.get_daily`, less ``daily_id``, which the
-    files do not hold; ``(time_series_id, time)`` identifies a record. A
-    large pull finishes sooner this way than by paging the API.
+    file. Without ``time``, the whole period of record is returned. Returns
+    the columns and types of :func:`dataretrieval.waterdata.get_daily`, less
+    ``daily_id``, which the files do not hold; ``(time_series_id, time)``
+    identifies a record. A large pull finishes sooner this way than by paging
+    the API.
     For a few locations over a short ``time``,
     :func:`dataretrieval.waterdata.get_daily` is faster.
 
@@ -65,11 +66,11 @@ def get_daily(
     unit_of_measure : string or iterable of strings, optional
         Units of measurement, as the API spells them (e.g. ``"ft^3/s"``).
     time : string or list of two, optional
-        The dates to return: a single date, an interval (``"start/end"``,
-        optionally half-bounded with ``..``), or a list of two values with
-        ``None`` for an open end, such as ``["2000-01-01", None]``. A naive
-        value is UTC. ISO 8601 durations (``"P7D"``) are not supported.
-        Omitted, every record is returned.
+        Omitted, the full period of record is returned. Otherwise the dates to
+        return: a single date, an interval (``"start/end"``, optionally
+        half-bounded with ``..``), or a list of two values with ``None`` for
+        an open end, such as ``["2000-01-01", None]``. A naive value is UTC.
+        ISO 8601 durations (``"P7D"``) are not supported.
     skip_geometry : boolean, optional
         If True, return a ``pandas.DataFrame`` without the point of each
         record.
@@ -104,10 +105,16 @@ def get_daily(
     --------
     .. code::
 
-        >>> # Daily discharge since 1990 for every stream gage in Ohio
+        >>> # The whole discharge record (no ``time``) of every stream gage in Ohio
         >>> sites, _ = dataretrieval.waterdata.get_monitoring_locations(
         ...     state="Ohio", site_type="Stream"
         ... )
+        >>> df, md = dataretrieval.waterdata.bulk.get_daily(
+        ...     sites["monitoring_location_id"].tolist(),
+        ...     parameter_code="00060",
+        ... )
+
+        >>> # The same, since 1990
         >>> df, md = dataretrieval.waterdata.bulk.get_daily(
         ...     sites["monitoring_location_id"].tolist(),
         ...     parameter_code="00060",
@@ -138,7 +145,9 @@ def get_continuous(
     file. Returns the columns and types of
     :func:`dataretrieval.waterdata.get_continuous`, less ``continuous_id``,
     which the files do not hold; ``(time_series_id, time)`` identifies a
-    record. ``historical`` is not downloaded when ``time`` starts within the
+    record. Without ``time``, the whole period of record is returned, which
+    the API's 1,100-day limit on ``time`` does not allow in one call.
+    ``historical`` is not downloaded when ``time`` starts within the
     last 120 days, and ``time`` may span more than the 1,100 days the API
     accepts, or have an open start.
 
@@ -177,11 +186,11 @@ def get_continuous(
         ``"UNKWN"``. Applied after the changes are merged, like
         ``approval_status``.
     time : string or list of two, optional
-        The times to return: a single instant, an interval (``"start/end"``,
-        optionally half-bounded with ``..``), or a list of two values with
-        ``None`` for an open end, such as ``["2025-07-01", None]``. A naive
-        value is UTC. ISO 8601 durations (``"P7D"``) are not supported.
-        Omitted, every record is returned.
+        Omitted, the full period of record is returned. Otherwise the times to
+        return: a single instant, an interval (``"start/end"``, optionally
+        half-bounded with ``..``), or a list of two values with ``None`` for
+        an open end, such as ``["2025-07-01", None]``. A naive value is UTC.
+        ISO 8601 durations (``"P7D"``) are not supported.
     skip_geometry : boolean, optional
         If True, return a ``pandas.DataFrame`` without the point of each
         record.
@@ -215,6 +224,9 @@ def get_continuous(
     Examples
     --------
     .. code::
+
+        >>> # The whole continuous record (no ``time``) of one gage
+        >>> df, md = dataretrieval.waterdata.bulk.get_continuous("USGS-0208458892")
 
         >>> # Every discharge value since July 2025 at two gages
         >>> df, md = dataretrieval.waterdata.bulk.get_continuous(

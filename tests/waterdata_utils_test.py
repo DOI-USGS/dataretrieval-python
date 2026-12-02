@@ -1352,12 +1352,12 @@ def test_error_body_handles_non_json_html_response():
         ("/ogcapi/v0/collections/daily/items", "(see API_USGS_PAT)"),
         (
             "/stac-files/daily/USGS-01/USGS-01.parquet",
-            "(see API_USGS_FILES_PAT, or API_USGS_PAT when it is unset)",
+            "(see STAC_USGS_PAT, or API_USGS_PAT when it is unset)",
         ),
     ],
 )
 def test_a_403_names_the_key_the_request_was_sent(path, named):
-    """A file request gets ``files_api_key`` first, so that is the key to check."""
+    """A file request gets ``stac_api_key`` first, so that is the key to check."""
     request = httpx.Request("GET", f"https://api.waterdata.usgs.gov{path}")
     msg = _error_body(httpx.Response(403, request=request))
     assert named in msg

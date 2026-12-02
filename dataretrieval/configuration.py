@@ -296,7 +296,7 @@ def show_configuration(*, stream: TextIO | None = None) -> None:
         ...     dataretrieval.show_configuration()
         config file  /home/u/.dataretrieval/config.toml (found)
         api_key          <set>      /home/u/.dataretrieval/config.toml
-        files_api_key    <not set>  built-in default
+        stac_api_key     <not set>  built-in default
         concurrency      16         /home/u/.dataretrieval/config.toml
         retries          8          $API_USGS_RETRIES
         progress         auto       built-in default
@@ -548,7 +548,7 @@ def api_key() -> str | None:
     return _resolved_key("api_key")
 
 
-def files_api_key() -> str | None:
+def stac_api_key() -> str | None:
     """The key for the published files and their catalog, or ``None``.
 
     The credentials leaf sends it in place of :func:`api_key` on
@@ -556,7 +556,7 @@ def files_api_key() -> str | None:
     :func:`api_key` when this is ``None``. Whitespace and a blank value are
     treated as in :func:`api_key`.
     """
-    return _resolved_key("files_api_key")
+    return _resolved_key("stac_api_key")
 
 
 def _resolved_key(name: str) -> str | None:
@@ -896,7 +896,7 @@ def _display_progress(_adapter: str | None = None) -> str:
 #: adapter-scoped, and :func:`_show_adapter_overrides` never calls them.
 _DISPLAYS: dict[str, Callable[[str | None], str]] = {
     "api_key": _display_key("api_key"),
-    "files_api_key": _display_key("files_api_key"),
+    "stac_api_key": _display_key("stac_api_key"),
     "concurrency": _display_concurrency,
     "retries": lambda adapter: str(retries(adapter=adapter)),
     "progress": _display_progress,
