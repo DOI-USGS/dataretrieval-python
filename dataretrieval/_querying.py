@@ -182,7 +182,10 @@ def _query_with_retry(
     """Send a query with bounded transient retry by default.
 
     When ``delimiter`` is ``None``, iterable values are materialized for
-    ``httpx`` to encode as repeated query parameters. Strings remain scalar.
+    ``httpx`` to encode as repeated query parameters. Otherwise they are joined
+    with ``delimiter``. Strings and other scalars pass through for ``httpx`` to
+    encode, and a ``None`` value is dropped. A ``None`` inside an iterable is
+    sent.
     """
 
     if delimiter is None:
