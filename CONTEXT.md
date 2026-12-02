@@ -32,6 +32,11 @@ not a use.
 `(DataFrame, metadata)`. The package's unit of public API. `waterdata.get_daily`
 and `wqp.get_results` are getters; the helpers they call are not.
 
+**Bulk getter** — A getter that answers every query from the files a service
+publishes, plus the records changed since they were written:
+`waterdata.bulk.get_daily` and `get_continuous`. Its signature lists only the
+arguments the files can answer.
+
 **Query** — One logical request a caller makes by calling a getter. A query may
 reach the service as several requests; it is still one query.
 
@@ -142,6 +147,14 @@ spelling in its parameters: WQP `Station` and `siteid`, Water Data
 a service names a thing `site-types` or `site_type_code`, that is its vocabulary
 and is reproduced rather than translated. Prose that is not about one particular
 adapter says *monitoring location*.
+
+**Catalog item** — One entry of the Water Data STAC catalog, as the catalog
+serves it: a GeoJSON Feature with `id`, `collection`, `geometry`, `properties`
+and `assets`. `waterdata.catalog.search_items` returns them unchanged;
+`waterdata.bulk.get_urls` flattens them to one row per file.
+
+*Domain term.* STAC says *item*; the catalog's collections are `daily`,
+`continuous` and `ratings`.
 
 **Metadata** — The second half of every getter's return: the request URL, the
 elapsed time, and the response headers. Describes the *retrieval*, not the data.
