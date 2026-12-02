@@ -116,6 +116,22 @@ def _merge_response(
     return merged
 
 
+def _concat_frames(frames: list[pd.DataFrame]) -> pd.DataFrame:
+    """Concatenate *frames* so a column's type depends on its values, not the split.
+
+    pandas 3 no longer ignores an all-null frame when typing a concatenated column
+    (pandas 2.1 deprecated that, GH 40893), so a page or chunk with only nulls in a
+    column widens it to ``object``. ``infer_objects`` re-types each ``object``
+    column from its values, so the type does not depend on how the rows were split.
+
+    It re-types every ``object`` column, not only widened ones. A ``bool``
+    column concatenated with an all-``None`` frame stays ``object``. With an
+    all-NaN ``float64`` frame it is ``float64`` or ``object`` depending on frame
+    order (measured on pandas 3.1.2).
+    """
+    return pd.concat(frames, ignore_index=True).infer_objects()
+
+
 def _combine_chunk_frames(frames: list[pd.DataFrame]) -> pd.DataFrame:
     """Concatenate per-chunk frames and deduplicate IDs across chunks.
 
@@ -137,7 +153,7 @@ def _combine_chunk_frames(frames: list[pd.DataFrame]) -> pd.DataFrame:
     if len(non_empty) == 1:
         return non_empty[0].copy()
 
-    combined = pd.concat(non_empty, ignore_index=True)
+    combined = _concat_frames(non_empty)
     if "id" not in combined.columns:
         return combined
 

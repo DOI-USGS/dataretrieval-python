@@ -38,6 +38,7 @@ from dataretrieval.combining import (
     _QUOTA_HEADER,
     _combine_chunk_frames,
     _combine_chunk_responses,
+    _concat_frames,
 )
 from dataretrieval.configuration import Configuration
 from dataretrieval.exceptions import (
@@ -1171,6 +1172,68 @@ def test_combine_chunk_frames_does_not_collapse_none_ids():
     # 4 rows preserved: 2 id-bearing + 2 id-less (NaN rows NOT merged).
     assert len(combined) == 4
     assert sorted(combined["val"].tolist()) == [1, 2, 3, 4]
+
+
+@pytest.mark.parametrize("null", [None, np.nan])
+@pytest.mark.parametrize(
+    "typed",
+    [
+        pd.Series(["a", "b"]),
+        pd.Series([1.5, 2.5]),
+        pd.Series(pd.to_datetime(["2020-01-01", "2020-01-02"], utc=True)),
+    ],
+    ids=["text", "float", "datetime"],
+)
+def test_combine_chunk_frames_types_a_column_the_same_however_it_was_split(typed, null):
+    """A chunk with only nulls in a column has it as ``object`` (or, for NaN,
+    ``float64``), and a plain concat widens the other chunks' column to
+    ``object``: on pandas 3, a text column became ``object`` instead of
+    ``str``."""
+    nulls = pd.DataFrame({"value": [null], "id": ["z"]})
+    rows = pd.DataFrame({"id": ["x", "y"], "value": typed})
+
+    combined = _combine_chunk_frames([nulls, rows])
+
+    assert list(combined.columns) == ["value", "id"]
+    assert combined["value"].dtype == typed.dtype
+    assert combined["value"].isna().tolist() == [True, False, False]
+
+
+@pytest.mark.parametrize("null", [None, np.nan], ids=["None", "NaN"])
+@pytest.mark.parametrize(
+    ("values", "expected"),
+    [
+        (["a", "b"], pd.Series(["a"]).dtype),
+        ([1.5, 2.5], np.dtype("float64")),
+        ([1, 2], np.dtype("float64")),
+        (
+            pd.to_datetime(["2020-01-01", "2020-01-02"], utc=True),
+            pd.to_datetime(["2020-01-01"], utc=True).dtype,
+        ),
+        ([["a"], ["b"]], np.dtype("object")),
+    ],
+    ids=["text", "float", "int", "datetime-utc", "list"],
+)
+def test_concat_frames_types_a_column_from_its_values(values, expected, null):
+    """A frame with only nulls in a column does not change its type. A list
+    column stays ``object``."""
+    typed = pd.DataFrame({"value": pd.Series(values)})
+    nulls = pd.DataFrame({"value": [null]})
+
+    for frames in ([nulls, typed], [typed, nulls]):
+        combined = _concat_frames(frames)
+        assert combined["value"].dtype == expected
+        assert len(combined) == 3
+
+
+def test_concat_frames_keeps_a_bool_column_object_beside_none():
+    """``bool`` plus an all-``None`` frame stays ``object``. Beside an all-NaN
+    frame the type depends on frame order, so it is not pinned."""
+    typed = pd.DataFrame({"value": [True, False]})
+    nulls = pd.DataFrame({"value": [None]})
+
+    for frames in ([nulls, typed], [typed, nulls]):
+        assert _concat_frames(frames)["value"].dtype == np.dtype("object")
 
 
 def test_combine_chunk_frames_still_dedupes_overlapping_ids():

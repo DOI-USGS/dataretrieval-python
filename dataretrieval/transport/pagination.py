@@ -18,6 +18,7 @@ from dataretrieval import configuration as _configuration
 from dataretrieval import progress as _progress
 from dataretrieval.combining import (
     _QUOTA_HEADER,
+    _concat_frames,
     _merge_response,
     _safe_elapsed,
 )
@@ -153,7 +154,7 @@ async def paginate(
             headers_from=response,
             elapsed=total_elapsed,
         )
-        result = pd.concat(frames, ignore_index=True)
+        result = _concat_frames(frames)
         if row_cap is not None:
             result = result.head(row_cap)
         return result, final_response

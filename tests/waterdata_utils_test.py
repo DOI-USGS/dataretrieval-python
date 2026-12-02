@@ -157,6 +157,40 @@ def test_walk_pages_multiple_mocked():
     assert mock_client.request.call_args[0][1] == "https://example.com/page2"
 
 
+def test_walk_pages_types_a_column_the_same_however_it_was_paged():
+    """A page with only nulls in a text column has it as ``object``, which a
+    plain concat of the pages spreads to the others: on pandas 3, ``str``
+    became ``object``."""
+    resp1 = mock.MagicMock()
+    resp1.url = httpx.URL("https://example.com/page1")
+    resp1.json.return_value = {
+        "features": [{"id": "1", "properties": {"val": "a", "unit": "ft"}}],
+        "links": [{"rel": "next", "href": "https://example.com/page2"}],
+    }
+    resp1.headers = {}
+    resp1.status_code = 200
+    resp2 = mock.MagicMock()
+    resp2.json.return_value = {
+        "features": [{"id": "2", "properties": {"val": None, "unit": None}}],
+        "links": [],
+    }
+    resp2.headers = {}
+    resp2.status_code = 200
+    client = mock.AsyncMock(spec=httpx.AsyncClient)
+    client.send.return_value = resp1
+    client.request.return_value = resp2
+    req = mock.MagicMock(spec=httpx.Request)
+    req.method = "GET"
+    req.headers = {}
+    req.url = "https://example.com/page1"
+
+    df, _ = _run_walk_pages(geopd=False, req=req, client=client)
+
+    text = pd.Series(["a"]).dtype
+    assert (df["val"].dtype, df["unit"].dtype) == (text, text)
+    assert df["val"].isna().tolist() == [False, True]
+
+
 def test_row_cap_truncates_and_stops_within_first_page():
     # Regression for BUG 2: ``row_cap`` bounds the TOTAL rows. A first page
     # already over the cap is truncated to exactly ``max_rows`` and the
