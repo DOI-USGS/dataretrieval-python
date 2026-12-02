@@ -62,8 +62,8 @@ from dataretrieval.waterdata.catalog import (
     data_assets,
     format_time,
     location_of,
-    search,
 )
+from dataretrieval.waterdata.catalog import _search as _catalog_search
 from dataretrieval.waterdata.utils import (
     _OUTPUT_ID_BY_COLLECTION,
     WATERDATA_DIALECT,
@@ -382,7 +382,7 @@ def _time_bounds(
 def _search(query: Query) -> tuple[list[dict[str, Any]], httpx.Response]:
     """The catalog items for the query's locations, one per location."""
     try:
-        return search(
+        return _catalog_search(
             query.collection,
             query.sites,
             limit=MAX_PAGE_SIZE,

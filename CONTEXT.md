@@ -148,6 +148,14 @@ a service names a thing `site-types` or `site_type_code`, that is its vocabulary
 and is reproduced rather than translated. Prose that is not about one particular
 adapter says *monitoring location*.
 
+**Catalog item** — One entry of the Water Data STAC catalog, as the catalog
+serves it: a GeoJSON Feature with `id`, `collection`, `geometry`, `properties`
+and `assets`. `waterdata.catalog.search_items` returns them unchanged;
+`waterdata.bulk.get_urls` flattens them to one row per file.
+
+*Domain term.* STAC says *item*; the catalog's collections are `daily`,
+`continuous` and `ratings`.
+
 **Metadata** — The second half of every getter's return: the request URL, the
 elapsed time, and the response headers. Describes the *retrieval*, not the data.
 

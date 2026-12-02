@@ -12,6 +12,7 @@ from dataretrieval.ogc.chunking import parallel_chunks
 from dataretrieval.ogc.filters import FILTER_LANG
 
 from . import bulk as bulk
+from . import catalog as catalog
 
 # Public API exports
 from .api import (

@@ -16,23 +16,20 @@ DuckDB, Dask, pandas, or pyarrow.
 from __future__ import annotations
 
 from collections.abc import Iterable
-from typing import Any, Literal, get_args
+from typing import TYPE_CHECKING, Any, Literal, get_args
 
 import pandas as pd
 
-from dataretrieval._response_metadata import BaseMetadata
 from dataretrieval._validation import require_one_of
-from dataretrieval.ogc.filters import _cql_in_clause, _cql_text_literal
-from dataretrieval.ogc.requests import _check_monitoring_location_id
 from dataretrieval.waterdata.catalog import (
     MAX_PAGE_SIZE,
-    _as_list,
     data_assets,
-    format_time,
     location_of,
-    search,
+    search_items,
 )
-from dataretrieval.waterdata.utils import _with_state
+
+if TYPE_CHECKING:
+    from dataretrieval._response_metadata import BaseMetadata
 
 __all__ = ["get_urls"]
 
@@ -249,68 +246,25 @@ def get_urls(
 
     """
     require_one_of(collection, _PARQUET_COLLECTIONS, name="collection")
-    monitoring_location_id = _check_monitoring_location_id(monitoring_location_id)
-    time_str = format_time(time, service=f"{collection} Parquet file")
-    before = _location_expression(
-        filter,
-        _with_state(
-            {
-                "state": state,
-                "state_code": state_code,
-                "state_name": state_name,
-                "agency_code": agency_code,
-                "county_code": county_code,
-                "county_name": county_name,
-                "site_type_code": site_type_code,
-                "site_type": site_type,
-                "hydrologic_unit_code": hydrologic_unit_code,
-            },
-            to="fips",
-            into="state_code",
-        ),
-    )
-    items, response = search(
+    items, md = search_items(
         collection,
-        monitoring_location_id,
-        before=before,
-        time_str=time_str,
+        monitoring_location_id=monitoring_location_id,
+        agency_code=agency_code,
+        state=state,
+        state_code=state_code,
+        state_name=state_name,
+        county_code=county_code,
+        county_name=county_name,
+        site_type_code=site_type_code,
+        site_type=site_type,
+        hydrologic_unit_code=hydrologic_unit_code,
+        time=time,
         bbox=bbox,
+        filter=filter,
         limit=limit,
         ssl_check=ssl_check,
-        service=collection,
-        remedy=(
-            "Shorten `filter`, `time` or `bbox`, or split the call into several "
-            "calls, each with a shorter `filter` or fewer `monitoring_location_id` "
-            "values."
-        ),
     )
-    return _files_frame(items), BaseMetadata(response)
-
-
-def _clause(name: str, values: list[str], remedy: str) -> str:
-    """``name = 'v'`` for one value, ``name IN ('a', 'b')`` for several."""
-    if len(values) == 1:
-        return f"{name} = {_cql_text_literal(str(values[0]), remedy=remedy)}"
-    return _cql_in_clause(name, values, remedy=remedy)
-
-
-def _location_expression(filter: str | None, named: dict[str, Any]) -> str | None:
-    """The location arguments and ``filter`` as one CQL2-text expression.
-
-    Each given argument is ``name = 'v'`` or ``name IN ('a', 'b')``, matched
-    exactly. The clauses and the caller's ``filter`` are joined by ``AND``; the
-    filter is parenthesized so an ``OR`` in it stays inside it. ``None`` when
-    nothing was given. A ``None`` or empty value is not given.
-    """
-    parts = []
-    for name, value in named.items():
-        values = [] if value is None else _as_list(value)
-        if values:
-            remedy = f"Remove that value from `{name}`."
-            parts.append(_clause(name, values, remedy))
-    if filter is not None and filter.strip():
-        parts.append(f"({filter})")
-    return " AND ".join(parts) or None
+    return _files_frame(items), md
 
 
 def _files_frame(items: list[dict[str, Any]]) -> pd.DataFrame:

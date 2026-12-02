@@ -67,14 +67,14 @@ def test_catalog_search_quotes_an_id_holding_a_quote(httpx_mock):
     httpx_mock.add_response(url=STAC_SEARCH_RE, json={"features": []})
     options = {"limit": 10, "ssl_check": True, "service": "ratings", "remedy": "-"}
 
-    catalog.search("ratings", "USGS-x'-y", **options)
+    catalog._search("ratings", "USGS-x'-y", **options)
 
     (sent,) = httpx_mock.get_requests()
     assert parse_qs(urlsplit(str(sent.url)).query)["filter"] == [
         """monitoring_location_id IN ("USGS-x'-y")"""
     ]
     with pytest.raises(ValueError, match="contains both .* 'AGENCY-ID'"):
-        catalog.search("ratings", "USGS-x'\"-y", **options)
+        catalog._search("ratings", "USGS-x'\"-y", **options)
 
 
 _SAMPLE_RDB = """\
