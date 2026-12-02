@@ -71,6 +71,14 @@ def get_urls(
     or for a multi-year period. The files are rewritten every night, so they
     lack the newest observations and every revision since.
 
+    For ``continuous``, a location's ``current`` and ``historical`` files can
+    both hold the same ``(time_series_id, time)``. Keep the row with the
+    newest ``last_modified``; :func:`get_continuous` drops such duplicates
+    itself. In pandas:
+    ``df.sort_values("last_modified").drop_duplicates(["time_series_id",
+    "time"], keep="last")``. In DuckDB, add ``QUALIFY row_number() OVER
+    (PARTITION BY time_series_id, time ORDER BY last_modified DESC) = 1``.
+
     ``daily`` has one file per monitoring location, with asset ``"data"``.
     ``continuous`` splits each location in two: ``"current"`` holds about the
     last 150 days and ``"historical"`` everything older. A location may have
@@ -149,14 +157,16 @@ def get_urls(
         ... )
 
         >>> # Read them as one table with DuckDB, which reads only the row
-        >>> # groups the WHERE clause needs. Send the key for the files with
-        >>> # each read: files_api_key when it is set, else api_key.
+        >>> # groups the WHERE clause needs. Send the key with each read:
+        >>> # stac_api_key when it is set, else api_key. SCOPE limits the
+        >>> # secret to the Water Data host, so DuckDB sends the key nowhere else.
         >>> import duckdb
         >>> from dataretrieval import configuration
         >>> con = duckdb.connect()
-        >>> key = configuration.files_api_key() or configuration.api_key()
+        >>> key = configuration.stac_api_key() or configuration.api_key()
         >>> con.execute(
         ...     "CREATE SECRET (TYPE http, "
+        ...     "SCOPE 'https://api.waterdata.usgs.gov/', "
         ...     f"EXTRA_HTTP_HEADERS MAP {{'X-Api-Key': '{key}'}})"
         ... )
         >>> df = con.execute(
@@ -166,7 +176,8 @@ def get_urls(
         ... ).df()
 
         >>> # Or one Dask partition per file. pandas sends ``storage_options``
-        >>> # as request headers for an HTTP(S) URL.
+        >>> # as request headers for an HTTP(S) URL, and every URL here is on
+        >>> # the Water Data host, so the key goes only there.
         >>> import dask.dataframe as dd
         >>> import pandas as pd
         >>> ddf = dd.from_map(

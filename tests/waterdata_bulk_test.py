@@ -784,7 +784,7 @@ def test_a_location_whose_file_is_empty_gets_the_whole_query(httpx_mock, ogc):
 
 
 def test_a_refused_catalog_search_names_the_call_that_avoids_it(httpx_mock, ogc):
-    """A bad ``files_api_key`` is refused at the search, before any download."""
+    """A bad ``stac_api_key`` is refused at the search, before any download."""
     httpx_mock.add_response(url=SEARCH_RE, status_code=403)
 
     with pytest.raises(HTTPError, match=r"waterdata\.get_daily\(\)") as excinfo:
@@ -1003,7 +1003,7 @@ def test_md_query_time_sums_the_search_the_files_and_the_changes():
 
 
 def test_md_reports_the_quota_of_the_change_querys_key():
-    """With ``files_api_key``, the files and the catalog count against another
+    """With ``stac_api_key``, the files and the catalog count against another
     key, so their remaining quota is not the API's."""
     query = _retrieval.parse("daily", {"monitoring_location_id": "USGS-01"})
     root = "https://api.waterdata.usgs.gov"
@@ -1011,7 +1011,7 @@ def test_md_reports_the_quota_of_the_change_querys_key():
     search = _response(1, 900, url=f"{root}/stac/v0/search")
     files = _response(2, 5, url=f"{root}/stac-files/daily/USGS-01/USGS-01.parquet")
 
-    with dataretrieval.configure(Configuration(api_key="api", files_api_key="files")):
+    with dataretrieval.configure(Configuration(api_key="api", stac_api_key="files")):
         md = _retrieval._metadata(query, changes, search, files)
     assert md.header["x-ratelimit-remaining"] == "950"
 
@@ -1020,3 +1020,21 @@ def test_md_reports_the_quota_of_the_change_querys_key():
         md = _retrieval._metadata(query, changes, search, files)
     assert md.header["x-ratelimit-remaining"] == "5"
     assert md.query_time == timedelta(seconds=6)
+
+
+@pytest.mark.parametrize("newest_in", ["current", "historical"])
+def test_overlapping_files_keep_the_newest_last_modified(httpx_mock, ogc, newest_in):
+    """A record in both files is returned once, from the newer write."""
+    old = {
+        "time": datetime(2026, 6, 1, tzinfo=UTC),
+        "modified": datetime(2026, 6, 2, tzinfo=UTC),
+    }
+    new = {**old, "modified": datetime(2026, 6, 3, tzinfo=UTC), "value": "9"}
+    stale = {**old, "value": "1"}
+    files = {"current": [stale], "historical": [stale]}
+    files[newest_in] = [new]
+    _continuous_pair(httpx_mock, "USGS-01", **files)
+
+    df, _ = bulk.get_continuous(monitoring_location_id="USGS-01")
+
+    assert df["value"].tolist() == [9.0]

@@ -706,7 +706,7 @@ def _metadata(
     The URL is the one the API getter sends for the same arguments, and the
     time is every request's summed. The headers are those with the lowest
     remaining quota among the requests sent the change query's key: with
-    ``files_api_key``, the files and their catalog have a count of their own.
+    ``stac_api_key``, the files and their catalog have a count of their own.
     """
     changes = inert_response(200, md.url, md.header, md.query_time)
     sent = [response for response in (*responses, changes) if response is not None]
@@ -740,13 +740,20 @@ def _merge(
     query: Query,
     points: dict[str, Any],
 ) -> pd.DataFrame:
-    """Concatenate, keep the API's version of shared records, filter, sort."""
+    """Concatenate, keep the newest version of shared records, filter, sort.
+
+    The API's version beats a file's, and a newer file's beats an older one's.
+    """
     if not (file_rows.empty or api.empty):
         api = _typed_like(api, file_rows)
     combined = api.reset_index(drop=True)
     keep = pd.Series(True, index=combined.index)
     if not file_rows.empty:
-        file_rows = _with_geometry(file_rows, api, points)
+        # ``current`` and ``historical`` can both hold a record; the newer
+        # write wins the duplicate check below, whatever order the files came in.
+        file_rows = _with_geometry(file_rows, api, points).sort_values(
+            "last_modified", ascending=False, kind="stable", ignore_index=True
+        )
         # An empty API frame has placeholder types, and concatenating it would
         # widen every file column to ``object``.
         parts = [file_rows] if api.empty else [combined, file_rows]
