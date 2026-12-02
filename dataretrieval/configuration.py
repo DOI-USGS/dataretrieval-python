@@ -295,12 +295,13 @@ def show_configuration(*, stream: TextIO | None = None) -> None:
         >>> with dataretrieval.configure(WaterdataConfiguration.load("bulk")):
         ...     dataretrieval.show_configuration()
         config file  /home/u/.dataretrieval/config.toml (found)
-        api_key          <set>  /home/u/.dataretrieval/config.toml
-        concurrency      16     /home/u/.dataretrieval/config.toml
-        retries          8      $API_USGS_RETRIES
-        progress         auto   built-in default
-        parallel_chunks  1      built-in default
-        stall_timeout    60s    built-in default
+        api_key          <set>      /home/u/.dataretrieval/config.toml
+        stac_api_key     <not set>  built-in default
+        concurrency      16         /home/u/.dataretrieval/config.toml
+        retries          8          $API_USGS_RETRIES
+        progress         auto       built-in default
+        parallel_chunks  1          built-in default
+        stall_timeout    60s        built-in default
 
         A built-in default is package-wide. An adapter may use its own default for
         its own calls; a value from any source above overrides both.
@@ -544,7 +545,22 @@ def api_key() -> str | None:
     Surrounding whitespace is stripped, so a key read from a file with a
     trailing newline works; a blank value resolves to ``None``.
     """
-    raw, _label, _source = _resolve("api_key")
+    return _resolved_key("api_key")
+
+
+def stac_api_key() -> str | None:
+    """The key for the published files and their catalog, or ``None``.
+
+    The credentials leaf sends it in place of :func:`api_key` on
+    ``/stac-files/`` and ``/stac/`` requests, and falls back to
+    :func:`api_key` when this is ``None``. Whitespace and a blank value are
+    treated as in :func:`api_key`.
+    """
+    return _resolved_key("stac_api_key")
+
+
+def _resolved_key(name: str) -> str | None:
+    raw, _label, _source = _resolve(name)
     return raw.strip() or None if raw is not None else None
 
 
@@ -853,9 +869,9 @@ def _accepts(adapter: str, name: str) -> bool:
     return name in _ALL_SETTINGS if accepted is None else name in accepted
 
 
-def _display_api_key(_adapter: str | None = None) -> str:
-    """Render the key's presence, never its value."""
-    return "<set>" if api_key() else "<not set>"
+def _display_key(name: str) -> Callable[[str | None], str]:
+    """Render a key's presence, never its value."""
+    return lambda _adapter: "<set>" if _resolved_key(name) else "<not set>"
 
 
 def _display_concurrency(adapter: str | None = None) -> str:
@@ -876,10 +892,11 @@ def _display_progress(_adapter: str | None = None) -> str:
 #:
 #: Every renderer takes the adapter to resolve for, so the adapter-override
 #: rows use this same table rather than a parallel one that the guard below
-#: would not cover. ``api_key`` and ``progress`` ignore it -- neither is
+#: would not cover. The keys and ``progress`` ignore it -- none is
 #: adapter-scoped, and :func:`_show_adapter_overrides` never calls them.
 _DISPLAYS: dict[str, Callable[[str | None], str]] = {
-    "api_key": _display_api_key,
+    "api_key": _display_key("api_key"),
+    "stac_api_key": _display_key("stac_api_key"),
     "concurrency": _display_concurrency,
     "retries": lambda adapter: str(retries(adapter=adapter)),
     "progress": _display_progress,

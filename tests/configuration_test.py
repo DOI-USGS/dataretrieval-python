@@ -25,6 +25,7 @@ from dataretrieval.nwdc import DEFAULT_CONCURRENT_REQUESTS, NwdcConfiguration
 from dataretrieval.streamstats import StreamstatsConfiguration
 from dataretrieval.utils import _default_headers
 from dataretrieval.waterdata import WaterdataConfiguration
+from dataretrieval.waterdata.endpoints import ratings_catalog_url
 from dataretrieval.wqp import WqpConfiguration
 
 _WATERDATA_HOST = "https://api.waterdata.usgs.gov"
@@ -661,15 +662,16 @@ def test_relative_config_path_follows_the_working_directory(tmp_path, monkeypatc
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX file modes")
-def test_world_readable_file_with_a_key_warns(tmp_path, monkeypatch):
+@pytest.mark.parametrize("name", ["api_key", "stac_api_key"])
+def test_world_readable_file_with_a_key_warns(tmp_path, monkeypatch, name):
     path = tmp_path / "config.toml"
-    path.write_text('api_key = "secret"\n')
+    path.write_text(f'{name} = "secret"\n')
     path.chmod(0o644)
     monkeypatch.setenv(configuration.CONFIG_PATH_ENV, str(path))
-    monkeypatch.delenv("API_USGS_PAT", raising=False)
+    monkeypatch.delenv(configuration.ENV_VARS[name], raising=False)
     configuration._reset_file_cache()
     with pytest.warns(UserWarning, match="readable by other users"):
-        assert configuration.api_key() == "secret"
+        assert getattr(configuration, name)() == "secret"
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX file modes")
@@ -701,6 +703,59 @@ def test_api_key_is_stripped_and_blank_means_none(monkeypatch):
     assert configuration.api_key() == "key-with-newline"
     monkeypatch.setenv("API_USGS_PAT", "   ")
     assert configuration.api_key() is None
+
+
+def test_stac_api_key_comes_from_the_environment_the_file_or_a_block(
+    config_file, monkeypatch
+):
+    monkeypatch.delenv("STAC_USGS_PAT", raising=False)
+    assert configuration.stac_api_key() is None
+    config_file('stac_api_key = "file-key"\n')
+    assert configuration.stac_api_key() == "file-key"
+    monkeypatch.setenv("STAC_USGS_PAT", "  env-key\n")
+    assert configuration.stac_api_key() == "env-key"
+    with dataretrieval.configure(Configuration(stac_api_key="block-key")):
+        assert configuration.stac_api_key() == "block-key"
+
+
+@pytest.mark.parametrize(
+    ("path", "expected"),
+    [
+        ("/stac-files/daily/USGS-01/USGS-01.parquet", "files"),
+        ("/stac-files/ratings/USGS.01104475.exsa.rdb", "files"),
+        ("/stacks/v0/search", "main"),
+        ("/ogcapi/v0/collections/daily/items", "main"),
+    ],
+)
+def test_only_file_and_catalog_requests_are_sent_the_stac_api_key(path, expected):
+    """The service counts requests per key, so the files path gets its own count."""
+    url = f"https://api.waterdata.usgs.gov{path}"
+    with dataretrieval.configure(Configuration(api_key="main", stac_api_key="files")):
+        assert _default_headers(url)["X-Api-Key"] == expected
+    # Without a second key, the files use the first.
+    with dataretrieval.configure(Configuration(api_key="main")):
+        assert _default_headers(url)["X-Api-Key"] == "main"
+
+
+def test_catalog_searches_are_sent_the_stac_api_key():
+    """The key follows the catalog endpoint, wherever it is defined."""
+    url = f"{ratings_catalog_url()}/search"
+    with dataretrieval.configure(Configuration(api_key="main", stac_api_key="files")):
+        assert _default_headers(url)["X-Api-Key"] == "files"
+
+
+def test_the_stac_api_key_is_not_sent_to_another_host():
+    with dataretrieval.configure(Configuration(api_key="main", stac_api_key="files")):
+        headers = _default_headers("https://example.com/stac-files/a.parquet")
+    assert "X-Api-Key" not in headers
+
+
+def test_show_configuration_reports_the_stac_key_without_its_value():
+    out = io.StringIO()
+    with dataretrieval.configure(Configuration(stac_api_key="do-not-print")):
+        dataretrieval.show_configuration(stream=out)
+    assert "do-not-print" not in out.getvalue()
+    assert re.search(r"stac_api_key\s+<set>", out.getvalue())
 
 
 def test_blank_numeric_env_falls_back_to_the_default(monkeypatch):
