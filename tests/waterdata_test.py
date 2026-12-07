@@ -1776,8 +1776,8 @@ def test_metadata_collections_literal_matches_reference_id_map():
     only one of them is either rejected or fails with a ``KeyError``."""
     from typing import get_args
 
-    from dataretrieval.waterdata.reference import _OUTPUT_ID_BY_REFERENCE_COLLECTION
     from dataretrieval.waterdata.types import METADATA_COLLECTIONS
+    from dataretrieval.waterdata.utils import _OUTPUT_ID_BY_REFERENCE_COLLECTION
 
     assert set(get_args(METADATA_COLLECTIONS)) == set(
         _OUTPUT_ID_BY_REFERENCE_COLLECTION
@@ -2163,3 +2163,19 @@ def test_a_list_value_with_an_apostrophe_folds_into_a_text_filter():
         monitoring_location_name=names, filter="agency_code = 'USGS'"
     )
     assert sorted(df["monitoring_location_name"]) == names
+
+
+def test_reference_ids_stay_out_of_the_data_collection_map():
+    """One lookup serves both maps, but ``get_cql`` validates against the data
+    collections only and reference-table IDs are not moved to the end of a frame."""
+    from dataretrieval.waterdata.utils import (
+        _EXTRA_ID_COLS,
+        _OUTPUT_ID_BY_COLLECTION,
+        _OUTPUT_ID_BY_REFERENCE_COLLECTION,
+        _output_id_for,
+    )
+
+    assert not set(_OUTPUT_ID_BY_COLLECTION) & set(_OUTPUT_ID_BY_REFERENCE_COLLECTION)
+    assert not set(_OUTPUT_ID_BY_REFERENCE_COLLECTION.values()) & _EXTRA_ID_COLS
+    assert _output_id_for("daily") == "daily_id"
+    assert _output_id_for("parameter-codes") == "parameter_code"

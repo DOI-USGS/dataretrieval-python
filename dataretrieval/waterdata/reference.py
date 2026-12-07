@@ -24,37 +24,6 @@ if TYPE_CHECKING:
     from dataretrieval._response_metadata import BaseMetadata
 
 
-# The ID column of each reference table. Most are the collection name, singularized.
-# For a method or citation table that another table refers to, it is the name of the
-# referring column, so the tables join on it.
-_OUTPUT_ID_BY_REFERENCE_COLLECTION: dict[str, str] = {
-    "agency-codes": "agency_code",
-    "altitude-datums": "altitude_datum",
-    "aquifer-codes": "aquifer_code",
-    "aquifer-types": "aquifer_type",
-    "citations": "citation_name",
-    "combined-method-citations": "combined_method_citation_id",
-    "coordinate-accuracy-codes": "coordinate_accuracy_code",
-    "coordinate-datum-codes": "coordinate_datum_code",
-    "coordinate-method-codes": "coordinate_method_code",
-    "counties": "county",
-    "countries": "country",
-    "hydrologic-unit-codes": "hydrologic_unit_code",
-    "medium-codes": "medium_code",
-    "method-categories": "method_category",
-    "method-citations": "citation_method_id",
-    "methods": "method_id",
-    "national-aquifer-codes": "national_aquifer_code",
-    "parameter-codes": "parameter_code",
-    "reliability-codes": "reliability_code",
-    "site-types": "site_type",
-    "states": "state",
-    "statistic-codes": "statistic_code",
-    "topographic-codes": "topographic_code",
-    "time-zone-codes": "time_zone_code",
-}
-
-
 def get_reference_table(
     collection: METADATA_COLLECTIONS,
     limit: int | None = None,
@@ -139,7 +108,6 @@ def get_reference_table(
         query_args["limit"] = limit
     return get_ogc_data(
         args=query_args,
-        output_id=_OUTPUT_ID_BY_REFERENCE_COLLECTION[collection],
         collection=collection,
         max_rows=max_rows,
         spatial=False,

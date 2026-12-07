@@ -63,6 +63,49 @@ _OUTPUT_ID_BY_COLLECTION: dict[str, str] = {
     "time-series-metadata": "time_series_id",
 }
 
+# The ID column of each reference table. Most are the collection name, singularized.
+# For a method or citation table that another table refers to, it is the name of the
+# referring column, so the tables join on it.
+_OUTPUT_ID_BY_REFERENCE_COLLECTION: dict[str, str] = {
+    "agency-codes": "agency_code",
+    "altitude-datums": "altitude_datum",
+    "aquifer-codes": "aquifer_code",
+    "aquifer-types": "aquifer_type",
+    "citations": "citation_name",
+    "combined-method-citations": "combined_method_citation_id",
+    "coordinate-accuracy-codes": "coordinate_accuracy_code",
+    "coordinate-datum-codes": "coordinate_datum_code",
+    "coordinate-method-codes": "coordinate_method_code",
+    "counties": "county",
+    "countries": "country",
+    "hydrologic-unit-codes": "hydrologic_unit_code",
+    "medium-codes": "medium_code",
+    "method-categories": "method_category",
+    "method-citations": "citation_method_id",
+    "methods": "method_id",
+    "national-aquifer-codes": "national_aquifer_code",
+    "parameter-codes": "parameter_code",
+    "reliability-codes": "reliability_code",
+    "site-types": "site_type",
+    "states": "state",
+    "statistic-codes": "statistic_code",
+    "topographic-codes": "topographic_code",
+    "time-zone-codes": "time_zone_code",
+}
+
+
+def _output_id_for(collection: str) -> str:
+    """Return the ID column name of any Water Data collection.
+
+    The one lookup for both maps above. ``get_cql`` and ``_EXTRA_ID_COLS`` use
+    ``_OUTPUT_ID_BY_COLLECTION`` alone, so a reference table is not accepted by
+    ``get_cql`` and its ID column is not moved to the end of a data frame.
+    """
+    if collection in _OUTPUT_ID_BY_REFERENCE_COLLECTION:
+        return _OUTPUT_ID_BY_REFERENCE_COLLECTION[collection]
+    return _OUTPUT_ID_BY_COLLECTION[collection]
+
+
 # Every collection's output id except the two that are user-facing
 # (``monitoring_location_id`` and ``time_series_id``). The rest are synthetic
 # per-record ids that ``_arrange_cols`` moves to the end of a result frame.
@@ -224,7 +267,8 @@ def get_ogc_data(
 ) -> tuple[pd.DataFrame, BaseMetadata]:
     """Water-Data wrapper over :func:`~dataretrieval.ogc.get_ogc_data`.
 
-    Defaults ``output_id`` from the Water Data collection map when not given,
+    Defaults ``output_id`` from the collection's entry in the Water Data ID
+    maps (data or reference table) when not given,
     and supplies the Water Data extra-id columns and dialect, so the typed
     getters in ``api.py`` call this unchanged. (Sibling OGC APIs such as
     NGWMN call ``dataretrieval.ogc.get_ogc_data`` directly with their own
@@ -238,8 +282,8 @@ def get_ogc_data(
         The OGC API collection name (e.g., ``"daily"``).
     output_id : str, optional
         The user-facing id column the API's ``id`` is renamed to. Defaults
-        to ``_OUTPUT_ID_BY_COLLECTION[collection]``; pass it explicitly only for
-        collections outside that map (e.g. reference-table collections).
+        to the collection's entry in ``_OUTPUT_ID_BY_COLLECTION`` or
+        ``_OUTPUT_ID_BY_REFERENCE_COLLECTION``.
     max_rows : int, optional
         Stop paginating once this many rows have been collected and
         truncate the result to exactly ``max_rows``. ``None`` (default)
@@ -264,7 +308,7 @@ def get_ogc_data(
         query time.
     """
     if output_id is None:
-        output_id = _OUTPUT_ID_BY_COLLECTION[collection]
+        output_id = _output_id_for(collection)
     return _facade_get_ogc_data(
         args,
         collection,
@@ -359,6 +403,8 @@ __all__ = [
     "_EXTRA_ID_COLS",
     "_NO_NORMALIZE_PARAMS",
     "_OUTPUT_ID_BY_COLLECTION",
+    "_OUTPUT_ID_BY_REFERENCE_COLLECTION",
+    "_output_id_for",
     "_accept_legacy_kwargs",
     "_get_args",
     "_with_state",
