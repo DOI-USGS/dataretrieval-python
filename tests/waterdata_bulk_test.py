@@ -165,7 +165,7 @@ def test_file_rows_merge_with_api_changes_and_the_api_wins(httpx_mock, ogc):
 
     assert df["value"].tolist() == [1.0, 20.0, 3.0]
     assert df["time"].dtype == "datetime64[us]"
-    # The files carry no record id, so the result has none.
+    # The files contain no record id, so the result has none.
     assert "daily_id" not in df.columns
     (query,) = ogc.queries
     assert query["parameter_code"] == "00060"
@@ -372,7 +372,7 @@ def test_continuous_cutoff_is_the_current_files(httpx_mock, ogc):
     df, _ = bulk.get_continuous(monitoring_location_id="USGS-01")
 
     assert len(df) == 2
-    # ``historical`` holds only old records, so its newest change is months
+    # ``historical`` contains only old records, so its newest change is months
     # older than the night both files were written.
     assert "'2026-11-21T00:00:00Z'" in ogc.queries[0]["filter"]
 
@@ -473,9 +473,9 @@ def test_adjoining_files_add_no_gap_clause(httpx_mock, ogc):
 def test_a_time_the_api_refuses_is_sent_in_every_clause_instead(
     httpx_mock, ogc, time, bound
 ):
-    """The continuous collection refuses a ``time`` over 1,100 days or with an
+    """The continuous collection rejects a ``time`` over 1,100 days or with an
     open start (HTTP 400), after every file was downloaded. A filter can
-    compare ``time`` itself, so every clause carries the bounds instead."""
+    compare ``time`` itself, so every clause includes the bounds instead."""
     _continuous_pair(
         httpx_mock,
         "USGS-01",
@@ -527,7 +527,7 @@ def test_a_continuous_time_the_api_accepts_is_sent_as_before(ogc, httpx_mock, ti
 )
 def test_a_daily_change_query_sends_no_time(httpx_mock, ogc, time, bounds):
     """Without a time window, a daily change query is faster. Only
-    the clause for a location without a file carries the bounds."""
+    the clause for a location without a file includes the bounds."""
     httpx_mock.add_response(url=SEARCH_RE, json={"features": [_item("USGS-01")]})
     httpx_mock.add_response(
         url=f"{FILES}/daily/USGS-01/USGS-01.parquet",
@@ -689,7 +689,7 @@ def test_live_bulk_matches_the_api(collection, kwargs):
 def test_catalog_searches_for_many_locations_are_chunked(httpx_mock, ogc):
     """Each search URL stays well under the edge limit; all chunks are sent
     as one fan-out rather than one after another."""
-    # The STAC edge refuses a URL over 2,094 characters, so long ids (21
+    # The STAC edge rejects a URL over 2,094 characters, so long ids (21
     # characters here) need more, smaller searches than short ones.
     sites = [f"OH015-{i:015d}" for i in range(250)]
     httpx_mock.add_response(url=SEARCH_RE, json={"features": []}, is_reusable=True)
@@ -707,7 +707,7 @@ def test_catalog_searches_for_many_locations_are_chunked(httpx_mock, ogc):
 
 
 def _change_query(mp, n_changing, n_missing=0):
-    """The request ``_query_api`` sends, and the chunk count it asks for."""
+    """The request ``_query_api`` sends, and the chunk count it requests."""
     day = pd.Timestamp("2026-11-21 04:00", tz="UTC")
     cutoffs = {f"USGS-{i:08d}": day for i in range(n_changing)}
     missing = {f"USGS-9{i:07d}" for i in range(n_missing)}
@@ -733,7 +733,7 @@ def _change_query(mp, n_changing, n_missing=0):
         (30, 32, [4] * 7 + [2]),
         # Then 10 locations a request.
         (250, 32, [10] * 25),
-        # But no more requests than run at once: the rest would add only quota.
+        # But no more requests than run concurrently: the rest would add only quota.
         (400, 32, [13] * 30 + [10]),
         (40, 2, [20, 20]),
     ],
@@ -784,7 +784,7 @@ def test_a_location_whose_file_is_empty_gets_the_whole_query(httpx_mock, ogc):
 
 
 def test_a_refused_catalog_search_names_the_call_that_avoids_it(httpx_mock, ogc):
-    """A bad ``stac_api_key`` is refused at the search, before any download."""
+    """A bad ``stac_api_key`` is rejected at the search, before any download."""
     httpx_mock.add_response(url=SEARCH_RE, status_code=403)
 
     with pytest.raises(HTTPError, match=r"waterdata\.get_daily\(\)") as excinfo:
@@ -901,7 +901,7 @@ def test_live_file_layout_is_unchanged(path):
     # anonymous quota.
     key = os.environ.get("API_USGS_PAT")
     headers = {"X-Api-Key": key} if key else {}
-    # One suffix range holds the footer (a few KB) and its 8-byte trailer.
+    # One suffix range contains the footer (a few KB) and its 8-byte trailer.
     tail = httpx.get(url, headers={**headers, "Range": "bytes=-65536"}, timeout=30)
     tail.raise_for_status()  # a 429 or 5xx is not a layout change
     assert tail.status_code == 206, "the file host no longer serves byte ranges"
@@ -920,7 +920,7 @@ def test_live_file_layout_is_unchanged(path):
     assert schema.field("last_modified").type == pa.timestamp("us", "UTC")
     time_index = schema.get_field_index("time")
     groups = [meta.row_group(i) for i in range(meta.num_row_groups)]
-    # Every group but the ends holds 50,000 rows. The last holds the rest;
+    # Every group but the ends contains 50,000 rows. The last contains the rest;
     # in ``current`` the first is short too, as the file's start rolls
     # forward each night (46,540 rows on 2026-11-22).
     assert all(g.num_rows == 50_000 for g in groups[1:-1])

@@ -148,7 +148,7 @@ def inert_response(
     headers: httpx.Headers | None = None,
     elapsed: timedelta | None = None,
 ) -> httpx.Response:
-    """A body-less stand-in for a fetch to hand the executor.
+    """A body-less stand-in for a fetch to pass to the executor.
 
     The executor keeps every completed item's response until the run ends,
     but its aggregation reads only status, headers, elapsed time, and URL --

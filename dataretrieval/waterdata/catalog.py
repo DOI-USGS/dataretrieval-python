@@ -3,12 +3,12 @@
 The catalog at ``https://api.waterdata.usgs.gov/stac/v0`` indexes several
 collections: ``ratings`` (RDB rating-curve files), and ``daily`` and
 ``continuous`` (one Parquet file set per monitoring location). Every getter
-that reads the catalog searches it the same way -- a CQL2-text ``filter``, a
+that reads the catalog searches it the same way (a CQL2-text ``filter``, a
 STAC ``datetime`` interval, a ``bbox``, and the ``next`` link followed until it
-runs out -- so that walk is defined once here, behind :func:`search`.
+runs out), so that pagination is defined once here, behind :func:`search`.
 
-The catalog's edge refuses a search URL over :data:`EDGE_URL_LIMIT`
-characters. :func:`search` owns that limit: it splits a long
+The catalog's edge rejects a search URL over :data:`EDGE_URL_LIMIT`
+characters. :func:`search` enforces that limit: it splits a long
 ``monitoring_location_id`` list across concurrent searches that each fit, and
 raises before any request when the rest of the query cannot fit. A caller
 passes its identifiers and expressions and never sizes a URL itself.
@@ -144,8 +144,8 @@ def _run_search(
     Every request goes to a single
     :func:`~dataretrieval.transport.pagination.run_paginated` call, so the
     searches run concurrently, and each follows its own ``next`` links until
-    they run out. That walk retries, reports progress, and raises a resumable
-    interruption like every other multi-request path. Pages hold items rather
+    they run out. That pagination retries, reports progress, and raises a resumable
+    interruption like every other multi-request path. Pages contain items rather
     than rows, so each page frame wraps the raw item dicts in a single
     ``feature`` column.
 
@@ -156,10 +156,10 @@ def _run_search(
     def parse_response(resp: httpx.Response) -> tuple[pd.DataFrame, str | None]:
         body = resp.json()
         page = pd.DataFrame({"feature": body.get("features", [])})
-        # The STAC ``next`` link is a complete GET href that carries the
+        # The STAC ``next`` link is a complete GET href that includes the
         # limit/filter/bbox and a continuation token, so it becomes the
-        # cursor verbatim -- after the shared safety policy: the href is
-        # response data, so it is checked before it becomes a request. A link
+        # cursor verbatim. The href is response data, so the shared safety
+        # policy checks it before it becomes a request. A link
         # to another host would send this request's API key to a host
         # other than the authorized one, and one with ``user:pass@`` would
         # produce an ``Authorization: Basic`` header the caller never configured.
@@ -270,12 +270,12 @@ def _require_url_fits(
 ) -> int:
     """The length of one search with *filter_str*; ``ValueError`` if over the limit.
 
-    Called before any request, because the edge answers an over-long URL with
+    Called before any request, because the edge responds to an over-long URL with
     an HTTP 403 that names no cause. ``remedy`` ends the message with the
     action the caller can take.
     """
     params = _search_params(collection, filter_str, limit, time_str=time_str, bbox=bbox)
-    # httpx refuses to build a URL component over 64 KB.
+    # httpx does not build a URL component over 64 KB.
     request = _try_build(_search_request, {"params": params})
     length = None if request is None else len(str(request.url))
     if length is None or length > EDGE_URL_LIMIT:
@@ -305,10 +305,10 @@ def _chunk_in_filters(
     """Split a ``monitoring_location_id IN (...)`` search into filters that fit.
 
     One filter is returned per chunk of the search, each of the form
-    ``{lead}monitoring_location_id IN ('a', 'b'){tail}``. A chunk holds as many
+    ``{lead}monitoring_location_id IN ('a', 'b'){tail}``. A chunk contains as many
     ids as keep the URL within :data:`EDGE_URL_LIMIT` less a small headroom,
     sized by each id's URL-encoded length (ids run 13 to 21 characters), and
-    at most one page (``limit``) of them, so one page holds a chunk. A repeated
+    at most one page (``limit``) of them, so one page contains a chunk. A repeated
     id is sent once. An empty *ids* gives one filter with an empty list, as
     before.
 

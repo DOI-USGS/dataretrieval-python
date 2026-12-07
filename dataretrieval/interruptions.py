@@ -136,7 +136,7 @@ class FanOutInterrupted(DataRetrievalError):
     def _bind(self, call: FanOut[Any] | None) -> None:
         """Make ``call`` the one to resume, and snapshot its partial state.
 
-        A finalize hook that makes requests of its own calls this to hand its
+        A finalize hook that makes requests of its own calls this to pass its
         interruption to the call whose resume re-runs the hook.
         """
         self.call = call

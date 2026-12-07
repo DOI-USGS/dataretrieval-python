@@ -12,13 +12,13 @@ A caller turns a getter's request arguments into a :class:`Query` with
 4. Send one OGC query: a CQL ``OR`` clause per cutoff day selecting the
    changes, one per gap between a location's two files, and one for the
    whole query at locations without a file. The OGC chunker splits it at
-   ``OR`` and fans the pieces out. A ``time`` the API would refuse is sent
+   ``OR`` and fans the pieces out. A ``time`` the API would reject is sent
    as comparisons in every clause instead.
 5. Combine, keeping the API's version of any record in both, then apply the
    filters on columns a record can change after it is written.
 
 Limits: the result has no ``daily_id`` / ``continuous_id`` column, which the
-files do not carry, and a record removed from the API since the files were
+files do not contain, and a record removed from the API since the files were
 written is still returned.
 """
 
@@ -98,7 +98,7 @@ _SITES_PER_CLAUSE = 100
 _CHANGE_REQUESTS = 8
 _SITES_PER_CHANGE_REQUEST = 10
 
-#: ``current`` holds about the last 150 days. Skip ``historical`` only when the
+#: ``current`` contains about the last 150 days. Skip ``historical`` only when the
 #: query starts well inside that window.
 _CURRENT_WINDOW = timedelta(days=120)
 
@@ -123,10 +123,10 @@ class _Layout:
     #: Each location has a second, large file for records older than
     #: ``_CURRENT_WINDOW``.
     has_historical: bool
-    #: The widest ``time`` argument the API accepts, in days. It refuses a
+    #: The widest ``time`` argument the API accepts, in days. It rejects a
     #: wider or open-started one with HTTP 400 (measured 2026-11-23).
     max_days: int | None
-    #: Whether the change clauses carry the query's ``time``. Without it, a
+    #: Whether the change clauses include the query's ``time``. Without it, a
     #: daily change query is faster and a continuous one far slower
     #: (measured 2026-11-24).
     bounds_changes: bool
@@ -397,7 +397,7 @@ def _search(query: Query) -> tuple[list[dict[str, Any]], httpx.Response]:
 
 
 def _refused(error: HTTPError, collection: str) -> HTTPError:
-    """A refused catalog or file request, with the call that pages the API."""
+    """A rejected catalog or file request, with the call that pages the API."""
     remedy = (
         f"To page the API instead, call waterdata.get_{collection}() with the "
         "same arguments."
@@ -447,7 +447,7 @@ def _fetcher(
             snapshot.failed.add(site)
             return pd.DataFrame(), inert
         content = response.content
-        del response  # only ``inert`` is kept; the body goes with ``content``
+        del response  # only ``inert`` is kept; the body is released with ``content``
         rows, facts = await anyio.to_thread.run_sync(
             _read_file, content, filters, dated
         )
@@ -462,8 +462,8 @@ def _file_exists(response: httpx.Response, collection: str) -> bool:
     """Whether a download found its file; ``False`` for a 404.
 
     A catalog entry whose file is gone sends the location to the API. Any
-    other failure (a refused key, a firewall) is the caller's to see, and a
-    transient one is the fan-out's to retry.
+    other failure (a rejected key, a firewall) is raised to the caller, and the
+    fan-out retries a transient one.
     """
     try:
         _raise_for_non_200(response)
@@ -529,7 +529,7 @@ def _frame(table: Any, dated: bool) -> pd.DataFrame:
 
     # The API returns ``qualifier`` as lists and ``value`` as floats.
     qualifier = _python_lists(table["qualifier"])
-    # A value no float spells fails the cast; ``to_numeric`` makes it NaN.
+    # A value that is not a float fails the cast; ``to_numeric`` makes it NaN.
     with contextlib.suppress(pa.ArrowInvalid):
         value = pc.cast(table["value"], pa.float64())
         table = table.set_column(table.schema.get_field_index("value"), "value", value)
@@ -645,15 +645,15 @@ def _query_api(
     window for every other location.
 
     Changeable filters are sent only in the clause for locations without a
-    file. A change query must also see a record that has just left the filter,
+    file. A change query must also return a record that has just left the filter,
     so the merge can drop the file's stale copy; the merge applies them.
 
     How ``time`` is sent depends on the collection
     (:attr:`_Layout.bounds_changes`). A ``daily`` request sends none and its
-    change clauses carry no bounds, so the rows are kept to the interval
-    here; the missing-location clause carries the bounds. A ``continuous``
-    request sends ``time``, or, when the API refuses it, every clause
-    carries the bounds instead.
+    change clauses include no bounds, so the rows are kept to the interval
+    here; the missing-location clause includes the bounds. A ``continuous``
+    request sends ``time``, or, when the API rejects it, every clause
+    includes the bounds instead.
     """
     sends_time = query.layout.bounds_changes and query.time_fits_api
     bounds = [] if sends_time else query.time_clauses
@@ -749,8 +749,8 @@ def _merge(
     combined = api.reset_index(drop=True)
     keep = pd.Series(True, index=combined.index)
     if not file_rows.empty:
-        # ``current`` and ``historical`` can both hold a record; the newer
-        # write wins the duplicate check below, whatever order the files came in.
+        # ``current`` and ``historical`` can both contain a record; the duplicate
+        # check below keeps the newer write, whatever order the files came in.
         file_rows = _with_geometry(file_rows, api, points).sort_values(
             "last_modified", ascending=False, kind="stable", ignore_index=True
         )

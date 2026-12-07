@@ -6,7 +6,7 @@ The public facade exposes only the minimal collection-adapter seam:
 - :func:`prepare_request_args`: normalize caller kwargs for the engine.
 - :func:`get_ogc_data`: full orchestrated OGC fetch (chunking + pagination),
   including verbatim-CQL2 queries via its ``cql_body`` parameter.
-- :func:`request_url` — the URL ``get_ogc_data`` reports, without a request.
+- :func:`request_url`: the URL ``get_ogc_data`` reports, without a request.
 
 Collection adapters (NGWMN, Water Data's generic wrapper) import only from
 this facade; every name here is usable through it. Generic execution policy is in

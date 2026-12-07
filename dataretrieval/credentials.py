@@ -160,7 +160,7 @@ def api_key(target_url: str | httpx.URL | None) -> str | None:
 def key_variables(target_url: str | httpx.URL | None) -> str:
     """The environment variables whose key :func:`api_key` sends to ``target_url``.
 
-    For a message that tells the caller which key to set or check.
+    For a message that names the key the caller should set or check.
     """
     if _for_stac(target_url):
         return f"{STAC_API_KEY_ENV}, or {API_KEY_ENV} when it is unset"

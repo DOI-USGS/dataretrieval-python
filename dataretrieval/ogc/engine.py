@@ -239,8 +239,8 @@ def request_url(
 ) -> str:
     """The URL :func:`get_ogc_data` reports as ``md.url``, without a request.
 
-    For a caller that answers a query another way and reports the URL the
-    API would have been sent.
+    For a caller that gets a query's result another way and reports the URL
+    that would have been sent to the API.
     """
     wire = _wire_args(args, collection, output_id)
     return str(
@@ -309,9 +309,9 @@ def get_ogc_data(
     adapter : str, optional
         The settings table the call reads (ADR 0010).
     chunks : int, optional
-        The number of chunks the caller asks for, as ``parallel_chunks(chunks)``
-        would;
-        the ``parallel_chunks`` setting wins when it is larger. Defaults to 1.
+        The number of chunks the caller requests, as ``parallel_chunks(chunks)`` would;
+        the ``parallel_chunks`` setting is used instead when it is larger. Defaults to
+        1.
 
     Returns
     -------

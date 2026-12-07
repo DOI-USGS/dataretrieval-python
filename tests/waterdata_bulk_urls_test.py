@@ -149,7 +149,7 @@ def test_a_blank_filter_is_ignored(httpx_mock, blank):
 
 
 # --- URL-length chunking -------------------------------------------------
-# The catalog edge answers HTTP 403 to a search URL over 2,094 characters.
+# The catalog edge responds with HTTP 403 to a search URL over 2,094 characters.
 
 EDGE_LIMIT = 2094
 

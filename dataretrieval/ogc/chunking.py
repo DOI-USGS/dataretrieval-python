@@ -205,8 +205,8 @@ def multi_value_chunked(
         A *synchronous* wrapper ``wrapper(args, *, finalize=..., chunks=1) ->
         (df, response)`` that executes the underlying plan
         over the decorated async fetcher. ``chunks`` is the caller's own
-        fan-out, as ``parallel_chunks(chunks)`` would ask for; the setting
-        wins when it is larger.
+        fan-out, as ``parallel_chunks(chunks)`` would request; the setting
+        is used instead when it is larger.
 
     Raises
     ------
