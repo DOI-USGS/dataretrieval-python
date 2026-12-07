@@ -5,14 +5,14 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dataretrieval.interruptions &mdash; dataretrieval 0.1.dev1+g664b7344b documentation</title>
+  <title>dataretrieval.interruptions &mdash; dataretrieval 0.1.dev1+g14afa95b8 documentation</title>
       <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../_static/documentation_options.js?v=380f497f"></script>
+      <script src="../../_static/documentation_options.js?v=b6ab456f"></script>
       <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -75,7 +75,7 @@
            <div itemprop="articleBody">
              
   <h1>Source code for dataretrieval.interruptions</h1><div class="highlight"><pre>
-<span></span><span class="sd">"""Resumable fan-out interruption exceptions — the public resume contract.</span>
+<span></span><span class="sd">"""Resumable fan-out interruption exceptions: the public resume contract.</span>
 
 <span class="sd">When a fanned-out request fails partway (a 429, a 5xx, or a bare transport</span>
 <span class="sd">error), the work already completed is preserved and the call is resumable: the</span>
@@ -85,25 +85,25 @@
 <span class="sd">The executor that raises and resumes them is</span>
 <span class="sd">:class:`dataretrieval.transport.fanout.FanOut`.</span>
 
-<span class="sd">Terms, as ``CONTEXT.md`` defines them: a **chunk** is one of the</span>
-<span class="sd">requests a query was split into, named for being a piece rather than for why it</span>
-<span class="sd">became one; **chunking** is how a query is split; and a **fan-out** is the</span>
-<span class="sd">concurrent execution of a query's chunks. Water Use chunks one request per</span>
-<span class="sd">location, Water Data chunks to fit a URL byte budget -- different reasons, the</span>
-<span class="sd">same word. The base class is named :class:`FanOutInterrupted` because the</span>
-<span class="sd">failure interrupts the *execution*, not the split.</span>
+<span class="sd">Terms, as ``CONTEXT.md`` defines them: a **chunk** is one of the requests a</span>
+<span class="sd">query was split into, whatever the reason for the split; **chunking** is how a</span>
+<span class="sd">query is split; and a **fan-out** is the concurrent execution of a query's</span>
+<span class="sd">chunks. Water Use chunks one request per location and Water Data chunks to fit</span>
+<span class="sd">a URL byte budget; the reasons differ, and both are chunking. The base class is</span>
+<span class="sd">named :class:`FanOutInterrupted` because the failure interrupts the *execution*,</span>
+<span class="sd">not the split.</span>
 
-<span class="sd">``ChunkInterrupted`` is retained as an alias of that same class, not a</span>
-<span class="sd">deprecated shim to delete later: it is the name published in the user guide and</span>
-<span class="sd">caught in user code, and the alias has no maintenance cost. ``except</span>
-<span class="sd">ChunkInterrupted`` and ``except FanOutInterrupted`` are the same handler.</span>
+<span class="sd">``ChunkInterrupted`` is retained as a permanent alias of that same class, because</span>
+<span class="sd">it is the name published in the user guide and caught in user code, and the</span>
+<span class="sd">alias needs no maintenance. ``except ChunkInterrupted`` and</span>
+<span class="sd">``except FanOutInterrupted`` are the same handler.</span>
 
-<span class="sd">This is a top-level leaf rather than a member of ``ogc`` or ``transport``,</span>
-<span class="sd">for the reason ADR 0006 gives for ``combining``, ``progress``, and</span>
-<span class="sd">``credentials``: adapters need it whether or not they go through transport, and</span>
-<span class="sd">an exception taxonomy is not HTTP execution policy. It stays out of</span>
-<span class="sd">:mod:`dataretrieval.exceptions` because it holds pandas/httpx state, which</span>
-<span class="sd">would make that leaf depend on pandas and httpx.</span>
+<span class="sd">This is a top-level leaf, outside ``ogc`` and ``transport``, for the reason ADR</span>
+<span class="sd">0006 gives for ``combining``, ``progress``, and ``credentials``: adapters need</span>
+<span class="sd">it whether or not they go through transport, and an exception taxonomy is not</span>
+<span class="sd">HTTP execution policy. It stays out of :mod:`dataretrieval.exceptions` because</span>
+<span class="sd">its classes store pandas and httpx objects, which would make that leaf depend on</span>
+<span class="sd">pandas and httpx.</span>
 <span class="sd">"""</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
@@ -128,17 +128,16 @@
 <span class="sd">    Base class for partway chunk failures whose completed work</span>
 <span class="sd">    is preserved and resumable.</span>
 
-<span class="sd">    A ``FanOutInterrupted`` subclass means: a chunk failed, but</span>
-<span class="sd">    ``FanOut`` still holds whatever completed successfully before</span>
-<span class="sd">    the failure. Call ``self.call.resume()`` to continue from where the</span>
-<span class="sd">    failure stopped — only still-pending chunks are</span>
-<span class="sd">    re-issued.</span>
+<span class="sd">    A ``FanOutInterrupted`` subclass is raised when a chunk fails. ``FanOut`` keeps</span>
+<span class="sd">    the results of every chunk that completed before the failure. Call</span>
+<span class="sd">    ``self.call.resume()`` to continue from where the failure stopped; only</span>
+<span class="sd">    still-pending chunks are re-issued.</span>
 
 <span class="sd">    Subclasses describe *why* ``FanOut`` stopped so callers can choose a retry policy:</span>
 <span class="sd">    :class:`QuotaExhausted` for 429 (wait for the rate-limit window),</span>
 <span class="sd">    :class:`ServiceInterrupted` for 5xx (wait for the upstream to recover). The</span>
 <span class="sd">    ``.call`` handle is the same object across every interruption of a single fanned-out</span>
-<span class="sd">    call — frames accumulate across retries.</span>
+<span class="sd">    call, so frames accumulate across retries.</span>
 
 <span class="sd">    Attributes</span>
 <span class="sd">    ----------</span>
@@ -154,28 +153,27 @@
 <span class="sd">    total_chunks : int</span>
 <span class="sd">        Total chunks in the plan.</span>
 <span class="sd">    partial_frame : pandas.DataFrame</span>
-<span class="sd">        Combined frame of work completed by the moment this exception</span>
-<span class="sd">        was raised. Snapshot at raise time — does not advance on a</span>
-<span class="sd">        later ``call.resume()`` (use ``exc.call.partial_frame`` for</span>
-<span class="sd">        the live view).</span>
+<span class="sd">        Combined frame of work completed by the moment this exception was</span>
+<span class="sd">        raised. A snapshot taken at raise time, which does not change on a later</span>
+<span class="sd">        ``call.resume()`` (use ``exc.call.partial_frame`` for the live view).</span>
 <span class="sd">    partial_response : httpx.Response or None</span>
-<span class="sd">        Raw aggregate response covering the completed chunks at</span>
-<span class="sd">        raise time; ``None`` if nothing had completed yet. Same snapshot</span>
-<span class="sd">        semantics as ``partial_frame``. (Raw, not finalized — use</span>
-<span class="sd">        ``exc.call.resume()`` for the finalized ``(df, metadata)`` result.)</span>
+<span class="sd">        Raw aggregate response covering the completed chunks at raise time;</span>
+<span class="sd">        ``None`` if nothing had completed yet. Same snapshot semantics as</span>
+<span class="sd">        ``partial_frame``. (Raw, not finalized. Use ``exc.call.resume()`` for</span>
+<span class="sd">        the finalized ``(df, metadata)`` result.)</span>
 
 <span class="sd">    Examples</span>
 <span class="sd">    --------</span>
 <span class="sd">    Retry on any transient interruption, applying the server's ``Retry-After`` value</span>
 <span class="sd">    when present and falling back to a fixed wait otherwise. Each new interruption keeps</span>
-<span class="sd">    the already-completed work intact — only the still-pending chunks are re-issued.</span>
+<span class="sd">    the already-completed work intact; only the still-pending chunks are re-issued.</span>
 
 <span class="sd">    .. code-block:: python</span>
 
 <span class="sd">        import time</span>
 <span class="sd">        from dataretrieval import ChunkInterrupted</span>
 
-<span class="sd">        # ``getter`` is any chunked OGC getter — e.g.</span>
+<span class="sd">        # ``getter`` is any chunked OGC getter, e.g.</span>
 <span class="sd">        # ``waterdata.get_daily`` or ``ngwmn.get_water_level``.</span>
 <span class="sd">        try:</span>
 <span class="sd">            df, md = getter(monitoring_location_id=long_list_of_sites)</span>
@@ -190,7 +188,7 @@
 <span class="sd">    """</span>
 
     <span class="c1"># Subclasses override with a ``str.format`` template; the format</span>
-    <span class="c1"># call sees ``completed_chunks`` and ``total_chunks`` as kwargs.</span>
+    <span class="c1"># call receives ``completed_chunks`` and ``total_chunks`` as kwargs.</span>
     <span class="n">_MESSAGE_TEMPLATE</span><span class="p">:</span> <span class="n">ClassVar</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span>
         <span class="s2">"Fan-out interrupted after </span><span class="si">{completed_chunks}</span><span class="s2">/"</span>
         <span class="s2">"</span><span class="si">{total_chunks}</span><span class="s2"> chunks; call .call.resume() to continue."</span>
@@ -254,7 +252,7 @@
         <span class="k">if</span> <span class="n">status</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">cause</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">status</span>
         <span class="c1"># The status is usually further down the chain: a typed error raised</span>
-        <span class="c1"># ``from`` the httpx failure that held it.</span>
+        <span class="c1"># ``from`` the httpx failure that has the status.</span>
         <span class="k">for</span> <span class="n">current</span> <span class="ow">in</span> <span class="n">_walk_causes</span><span class="p">(</span><span class="n">cause</span><span class="p">):</span>
             <span class="n">found</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">current</span><span class="p">,</span> <span class="s2">"status_code"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">found</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
@@ -263,12 +261,12 @@
 
 
     <span class="k">def</span><span class="w"> </span><span class="nf">__getstate__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
-        <span class="c1"># Drop the FanOut before pickling: its ``.fetch`` is an</span>
-        <span class="c1"># undecorated module function pickle can't reference by name, so the</span>
-        <span class="c1"># interruption can't cross a process boundary with ``.call`` attached.</span>
-        <span class="c1"># The ``call=None`` form keeps the counts, retry-after value, and the</span>
-        <span class="c1"># snapshotted partial frame / response — plain instance attributes the</span>
-        <span class="c1"># base ``__getstate__`` already pickles; only ``.resume()`` is lost</span>
+        <span class="c1"># Drop the FanOut before pickling: its ``.fetch`` is an undecorated</span>
+        <span class="c1"># module function pickle can't reference by name, so the interruption</span>
+        <span class="c1"># can't cross a process boundary with ``.call`` attached. The</span>
+        <span class="c1"># ``call=None`` form keeps the counts, retry-after value, and the</span>
+        <span class="c1"># snapshotted partial frame / response (plain instance attributes the</span>
+        <span class="c1"># base ``__getstate__`` already pickles); only ``.resume()`` is lost</span>
         <span class="c1"># (cross-process resume was never possible).</span>
         <span class="k">return</span> <span class="p">{</span><span class="o">**</span><span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">__getstate__</span><span class="p">(),</span> <span class="s2">"call"</span><span class="p">:</span> <span class="kc">None</span><span class="p">}</span></div>
 
@@ -278,12 +276,12 @@
 <a class="viewcode-back" href="../../reference/exceptions.html#dataretrieval.QuotaExhausted">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">QuotaExhausted</span><span class="p">(</span><span class="n">FanOutInterrupted</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""</span>
-<span class="sd">    A chunk returned HTTP 429 — the per-key rate-limit window</span>
+<span class="sd">    A chunk returned HTTP 429, which means the per-key rate-limit window</span>
 <span class="sd">    is exhausted. Subclass of :class:`FanOutInterrupted`.</span>
 
 <span class="sd">    The completed chunks are preserved on ``.call``; once the</span>
 <span class="sd">    rate-limit window resets, ``.call.resume()`` re-issues only the</span>
-<span class="sd">    still-pending work. ``partial_frame`` holds what completed</span>
+<span class="sd">    still-pending work. ``partial_frame`` contains what completed</span>
 <span class="sd">    before the 429.</span>
 <span class="sd">    """</span>
 
@@ -301,7 +299,7 @@
 <a class="viewcode-back" href="../../reference/exceptions.html#dataretrieval.ServiceInterrupted">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">ServiceInterrupted</span><span class="p">(</span><span class="n">FanOutInterrupted</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""</span>
-<span class="sd">    A chunk returned HTTP 5xx — the upstream service failed</span>
+<span class="sd">    A chunk returned HTTP 5xx, which means the upstream service failed</span>
 <span class="sd">    transiently. Subclass of :class:`FanOutInterrupted`.</span>
 
 <span class="sd">    The completed chunks are preserved on ``.call``; once the</span>
@@ -318,11 +316,11 @@
 
 
 <span class="c1"># Resolver failures that will not resolve differently on a later attempt. The temporary</span>
-<span class="c1"># ones (notably EAI_AGAIN -- "try again", raised while a resolver is still starting, on</span>
-<span class="c1"># VPN reconnect, or after a laptop resumes from sleep) are deliberately absent: those</span>
+<span class="c1"># ones (notably EAI_AGAIN, "try again", raised while a resolver is still starting, on</span>
+<span class="c1"># VPN reconnect, or after a laptop resumes from sleep) are absent, because those</span>
 <span class="c1"># are retried. Looked up with ``getattr`` defaults because the EAI_* constants are</span>
-<span class="c1"># platform-dependent; an unrecognized code stays retryable, since a few seconds on a</span>
-<span class="c1"># retry cost less than a dropped recoverable call.</span>
+<span class="c1"># platform-dependent; an unrecognized code stays retryable, since losing a few seconds</span>
+<span class="c1"># to a retry is better than dropping a recoverable call.</span>
 <span class="n">_PERMANENT_DNS_ERRORS</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">(</span>
     <span class="n">code</span>
     <span class="k">for</span> <span class="n">code</span> <span class="ow">in</span> <span class="p">(</span>
@@ -337,16 +335,15 @@
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Iterator</span><span class="p">[</span><span class="ne">BaseException</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Yield ``exc`` and the exceptions it chains to, each at most once.</span>
 
-<span class="sd">    Every question this module asks about a failure -- is it transient, is it</span>
-<span class="sd">    deterministic, what status did it carry -- is "find the first exception in</span>
-<span class="sd">    this chain that satisfies P". One traversal answers all of them, so the</span>
-<span class="sd">    cycle guard and the choice of links cannot drift between callers.</span>
+<span class="sd">    Every check this module makes on a failure (is it transient, is it</span>
+<span class="sd">    permanent, what status did it have) is "find the first exception in this</span>
+<span class="sd">    chain that satisfies P". One traversal handles all of them, so the cycle</span>
+<span class="sd">    guard and the choice of links cannot drift between callers.</span>
 
 <span class="sd">    ``__cause__`` (explicit ``raise ... from``) is always followed.</span>
-<span class="sd">    ``__context__`` (implicit chaining, from raising inside an ``except``</span>
-<span class="sd">    block) is followed only when ``follow_context`` is set, because it can</span>
-<span class="sd">    reach an unrelated error that happened to be in flight rather than the</span>
-<span class="sd">    failure being classified.</span>
+<span class="sd">    ``__context__`` (implicit chaining, from raising inside an ``except`` block)</span>
+<span class="sd">    is followed only when ``follow_context`` is set, because it can reach an</span>
+<span class="sd">    unrelated error that happened to be in flight.</span>
 
 <span class="sd">    The ``seen`` set keeps a chain that rejoins itself, or points back at an</span>
 <span class="sd">    ancestor, from looping.</span>
@@ -365,7 +362,7 @@
             <span class="n">pending</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">current</span><span class="o">.</span><span class="n">__cause__</span><span class="p">)</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_deterministic_failure</span><span class="p">(</span><span class="n">exc</span><span class="p">:</span> <span class="ne">BaseException</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_permanent_failure</span><span class="p">(</span><span class="n">exc</span><span class="p">:</span> <span class="ne">BaseException</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Whether a transport failure would fail identically on every retry.</span>
 
 <span class="sd">    True for an unsupported scheme, a malformed request, or a hostname the</span>
@@ -373,19 +370,20 @@
 <span class="sd">    class and stays retryable (see :data:`_PERMANENT_DNS_ERRORS`). Bounding</span>
 <span class="sd">    retry to failures a later attempt might not repeat is ADR 0006.</span>
 
-<span class="sd">    Walks ``__context__`` as well as ``__cause__``, because the original</span>
-<span class="sd">    failure is several links down the chain and not always an explicit ``raise ...</span>
-<span class="sd">    from``: a DNS failure arrives as ``NetworkError`` -&gt;</span>
+<span class="sd">    Traverses ``__context__`` as well as ``__cause__``, because the original failure</span>
+<span class="sd">    is several links down the chain and not always an explicit</span>
+<span class="sd">    ``raise ... from``: a DNS failure arrives as ``NetworkError`` -&gt;</span>
 <span class="sd">    ``httpx.ConnectError`` -&gt; ``httpcore.ConnectError`` -&gt; ``socket.gaierror``,</span>
-<span class="sd">    linked by implicit chaining. Following only the cause would follow</span>
-<span class="sd">    the explicit branch and miss a ``gaierror`` on the implicit one --</span>
-<span class="sd">    spending the whole retry budget on a hostname that will never resolve.</span>
+<span class="sd">    linked by implicit chaining. Following only the cause would follow the</span>
+<span class="sd">    explicit branch and miss a ``gaierror`` on the implicit one, using every</span>
+<span class="sd">    retry on a hostname that will never resolve.</span>
 <span class="sd">    """</span>
     <span class="k">for</span> <span class="n">current</span> <span class="ow">in</span> <span class="n">_walk_causes</span><span class="p">(</span><span class="n">exc</span><span class="p">,</span> <span class="n">follow_context</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
         <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">current</span><span class="p">,</span> <span class="p">(</span><span class="n">httpx</span><span class="o">.</span><span class="n">UnsupportedProtocol</span><span class="p">,</span> <span class="n">httpx</span><span class="o">.</span><span class="n">LocalProtocolError</span><span class="p">)):</span>
             <span class="k">return</span> <span class="kc">True</span>
         <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">current</span><span class="p">,</span> <span class="n">socket</span><span class="o">.</span><span class="n">gaierror</span><span class="p">):</span>
-            <span class="c1"># Return, not continue: the first resolver code found decides.</span>
+            <span class="c1"># Return, not continue: the first resolver code found determines the</span>
+            <span class="c1"># result.</span>
             <span class="k">return</span> <span class="n">current</span><span class="o">.</span><span class="n">errno</span> <span class="ow">in</span> <span class="n">_PERMANENT_DNS_ERRORS</span>
     <span class="k">return</span> <span class="kc">False</span>
 
@@ -399,10 +397,10 @@
     <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">exc</span><span class="p">,</span> <span class="n">TransientError</span><span class="p">):</span>
         <span class="k">return</span> <span class="n">ServiceInterrupted</span><span class="p">,</span> <span class="n">exc</span><span class="o">.</span><span class="n">retry_after</span>
     <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">exc</span><span class="p">,</span> <span class="p">(</span><span class="n">httpx</span><span class="o">.</span><span class="n">HTTPError</span><span class="p">,</span> <span class="n">httpx</span><span class="o">.</span><span class="n">InvalidURL</span><span class="p">)):</span>
-        <span class="c1"># Some failures will fail the same way every time -- an unsupported</span>
-        <span class="c1"># scheme, a hostname that doesn't resolve. Offering to resume one</span>
-        <span class="c1"># would replace the underlying error with a retry that can never succeed.</span>
-        <span class="k">if</span> <span class="n">_deterministic_failure</span><span class="p">(</span><span class="n">exc</span><span class="p">):</span>
+        <span class="c1"># Some failures will fail the same way every time: an unsupported scheme, a</span>
+        <span class="c1"># hostname that doesn't resolve. Offering to resume one would replace the</span>
+        <span class="c1"># underlying error with a retry that can never succeed.</span>
+        <span class="k">if</span> <span class="n">_permanent_failure</span><span class="p">(</span><span class="n">exc</span><span class="p">):</span>
             <span class="k">return</span> <span class="kc">None</span>
         <span class="k">return</span> <span class="n">ServiceInterrupted</span><span class="p">,</span> <span class="kc">None</span>
     <span class="k">return</span> <span class="kc">None</span>
@@ -411,7 +409,7 @@
 <span class="k">def</span><span class="w"> </span><span class="nf">_classify_chunk_error</span><span class="p">(</span>
     <span class="n">exc</span><span class="p">:</span> <span class="ne">BaseException</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">type</span><span class="p">[</span><span class="n">FanOutInterrupted</span><span class="p">],</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Walk a wrapped pagination failure for a resumable transport cause."""</span>
+<span class="w">    </span><span class="sd">"""Search a wrapped pagination failure's chain for a resumable transport cause."""</span>
     <span class="k">return</span> <span class="nb">next</span><span class="p">(</span>
         <span class="p">(</span>
             <span class="n">result</span>
@@ -423,7 +421,7 @@
 
 
 <span class="c1">#: The name this taxonomy was published under, kept as a permanent alias so</span>
-<span class="c1">#: ``except ChunkInterrupted`` keeps working. Same class object, not a subclass.</span>
+<span class="c1">#: ``except ChunkInterrupted`` keeps working. Same class object.</span>
 <span class="n">ChunkInterrupted</span> <span class="o">=</span> <span class="n">FanOutInterrupted</span>
 
 <span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span>

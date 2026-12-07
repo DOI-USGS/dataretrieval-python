@@ -6,7 +6,7 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>USGS dataretrieval Python Package Statistics Examples &mdash; dataretrieval 0.1.dev1+g664b7344b documentation</title>
+  <title>USGS dataretrieval Python Package Statistics Examples &mdash; dataretrieval 0.1.dev1+g14afa95b8 documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../_static/nbsphinx-code-cells.css?v=2aa19091" />
@@ -14,7 +14,7 @@
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=380f497f"></script>
+      <script src="../_static/documentation_options.js?v=b6ab456f"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -75,7 +75,7 @@
 <li class="toctree-l3"><a class="reference internal" href="USGS_NWDC_WaterUse_Examples.html">USGS dataretrieval Python Package Water-Use Examples</a></li>
 </ul>
 </li>
-<li class="toctree-l2"><a class="reference internal" href="index.html#using-dataretrieval-to-obtain-nation-trends-in-peak-annual-streamflow">Using <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> to obtain nation trends in peak annual streamflow</a></li>
+<li class="toctree-l2"><a class="reference internal" href="index.html#using-dataretrieval-to-obtain-national-trends-in-peak-annual-streamflow">Using <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> to obtain national trends in peak annual streamflow</a></li>
 <li class="toctree-l2"><a class="reference internal" href="index.html#duplicating-the-r-dataretrieval-vignettes-functionality">Duplicating the R <code class="docutils literal notranslate"><span class="pre">dataRetrieval</span></code> vignettes functionality</a></li>
 </ul>
 </li>
@@ -115,8 +115,8 @@
 <p>This notebook provides examples of using the Python dataretrieval package to retrieve summary statistics for observed variables at a United States Geological Survey (USGS) monitoring location using the <strong>USGS Water Data API</strong> via the <code class="docutils literal notranslate"><span class="pre">waterdata</span></code> module.</p>
 <p>Two statistics functions are demonstrated:</p>
 <ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">get_stats_date_range()</span></code> — monthly, calendar-year, and water-year summaries (the “observationIntervals” service).</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">get_stats_por()</span></code> — day-of-year and month-of-year summaries over the full period of record (the “observationNormals” service).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">get_stats_date_range()</span></code>: monthly, calendar-year, and water-year summaries (the “observationIntervals” service).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">get_stats_por()</span></code>: day-of-year and month-of-year summaries over the full period of record (the “observationNormals” service).</p></li>
 </ul>
 <section id="Install-the-Package">
 <h2>Install the Package<a class="headerlink" href="#Install-the-Package" title="Link to this heading"></a></h2>
@@ -134,13 +134,13 @@
 </div>
 <div class="output_area docutils container">
 <div class="highlight"><pre>
-Requirement already satisfied: dataretrieval in /opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages (0.1.dev1+g664b7344b)
+Requirement already satisfied: dataretrieval in /opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages (0.1.dev1+g14afa95b8)
 Requirement already satisfied: httpx in /opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages (from dataretrieval) (0.29.0)
 Requirement already satisfied: pandas&lt;4.0.0,&gt;=2.0.0 in /opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages (from dataretrieval) (3.1.2)
 Requirement already satisfied: anyio&gt;=4.0 in /opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages (from dataretrieval) (4.16.0)
 Requirement already satisfied: numpy&gt;=2.0.2 in /opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages (from pandas&lt;4.0.0,&gt;=2.0.0-&gt;dataretrieval) (2.5.5)
 Requirement already satisfied: python-dateutil&gt;=2.9.0 in /opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages (from pandas&lt;4.0.0,&gt;=2.0.0-&gt;dataretrieval) (4.0.0)
-Requirement already satisfied: idna&gt;=2.8 in /opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages (from anyio&gt;=4.0-&gt;dataretrieval) (3.20)
+Requirement already satisfied: idna&gt;=2.8 in /opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages (from anyio&gt;=4.0-&gt;dataretrieval) (3.21)
 Requirement already satisfied: typing_extensions&gt;=4.16.0 in /opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages (from anyio&gt;=4.0-&gt;dataretrieval) (4.16.0)
 Requirement already satisfied: tzdata in /opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages (from python-dateutil&gt;=2.9.0-&gt;pandas&lt;4.0.0,&gt;=2.0.0-&gt;dataretrieval) (2026.6)
 Requirement already satisfied: certifi in /opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages (from httpx-&gt;dataretrieval) (2026.11.20)
@@ -167,7 +167,7 @@ Requirement already satisfied: h11&gt;=0.16 in /opt/hostedtoolcache/Python/3.13.
 <ul class="simple">
 <li><p><strong>monitoring_location_id</strong> (string or list of strings): USGS monitoring location id(s), formed as the agency code and site number joined by a hyphen (e.g. <code class="docutils literal notranslate"><span class="pre">&quot;USGS-02319394&quot;</span></code>).</p></li>
 <li><p><strong>parameter_code</strong> (string or list of strings): 5-digit USGS parameter code(s), e.g. <code class="docutils literal notranslate"><span class="pre">&quot;00060&quot;</span></code> (discharge).</p></li>
-<li><p><strong>computation_type</strong> (string or list of strings): the statistic(s) to compute — one or more of <code class="docutils literal notranslate"><span class="pre">arithmetic_mean</span></code>, <code class="docutils literal notranslate"><span class="pre">maximum</span></code>, <code class="docutils literal notranslate"><span class="pre">median</span></code>, <code class="docutils literal notranslate"><span class="pre">minimum</span></code>, <code class="docutils literal notranslate"><span class="pre">percentile</span></code>.</p></li>
+<li><p><strong>computation_type</strong> (string or list of strings): the statistic(s) to compute, one or more of <code class="docutils literal notranslate"><span class="pre">arithmetic_mean</span></code>, <code class="docutils literal notranslate"><span class="pre">maximum</span></code>, <code class="docutils literal notranslate"><span class="pre">median</span></code>, <code class="docutils literal notranslate"><span class="pre">minimum</span></code>, <code class="docutils literal notranslate"><span class="pre">percentile</span></code>.</p></li>
 <li><p><strong>start_date</strong> / <strong>end_date</strong> (string): optionally bound the period summarized, in <code class="docutils literal notranslate"><span class="pre">YYYY-MM-DD</span></code> format.</p></li>
 </ul>
 <section id="Example-1:-Get-monthly-and-annual-mean-discharge-for-a-single-monitoring-location">
@@ -211,7 +211,7 @@ Retrieved 344 statistic values.
 </section>
 <section id="Interpreting-the-Result">
 <h2>Interpreting the Result<a class="headerlink" href="#Interpreting-the-Result" title="Link to this heading"></a></h2>
-<p>Each <code class="docutils literal notranslate"><span class="pre">waterdata</span></code> function returns a tuple of a pandas data frame and a metadata object. The data frame holds the computed statistics; each row is one interval, identified by the <code class="docutils literal notranslate"><span class="pre">interval_type</span></code> column (<code class="docutils literal notranslate"><span class="pre">month</span></code>, <code class="docutils literal notranslate"><span class="pre">calendar_year</span></code>, or <code class="docutils literal notranslate"><span class="pre">water_year</span></code>), with the computed statistic in the <code class="docutils literal notranslate"><span class="pre">value</span></code> column.</p>
+<p>Each <code class="docutils literal notranslate"><span class="pre">waterdata</span></code> function returns a tuple of a pandas data frame and a metadata object. The data frame contains the computed statistics; each row is one interval, identified by the <code class="docutils literal notranslate"><span class="pre">interval_type</span></code> column (<code class="docutils literal notranslate"><span class="pre">month</span></code>, <code class="docutils literal notranslate"><span class="pre">calendar_year</span></code>, or <code class="docutils literal notranslate"><span class="pre">water_year</span></code>), with the computed statistic in the <code class="docutils literal notranslate"><span class="pre">value</span></code> column.</p>
 <p>Once you’ve got the data frame, there are several useful things you can do to explore the data.</p>
 <div class="nbinput docutils container">
 <div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[4]:
@@ -582,7 +582,7 @@ dtype: object
 </pre></div>
 </div>
 <div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="c1"># select the annual (calendar-year) means into a plain DataFrame for plotting.</span>
-<span class="c1"># The statistics services return a GeoDataFrame carrying a site-point geometry,</span>
+<span class="c1"># The statistics services return a GeoDataFrame with a site-point geometry,</span>
 <span class="c1"># and report numeric values as strings, so we coerce ``value`` to float.</span>
 <span class="n">annual</span> <span class="o">=</span> <span class="n">x1</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span>
     <span class="n">x1</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="s2">"interval_type"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"calendar_year"</span><span class="p">,</span> <span class="p">[</span><span class="s2">"start_date"</span><span class="p">,</span> <span class="s2">"value"</span><span class="p">]</span>
@@ -614,7 +614,7 @@ Text(0, 0.5, &#39;Annual mean discharge (cfs)&#39;)
 <img alt="../_images/examples_USGS_WaterData_Statistics_Examples_13_1.png" src="../_images/examples_USGS_WaterData_Statistics_Examples_13_1.png" />
 </div>
 </div>
-<p>The other part of the result is a metadata object describing the query that was executed. For example, you can access the URL that was assembled to retrieve the requested data from the USGS Water Data API.</p>
+<p>The other part of the result is a metadata object describing the query. For example, you can access the URL used to retrieve the requested data from the USGS Water Data API.</p>
 <div class="nbinput docutils container">
 <div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[7]:
 </pre></div>
@@ -636,7 +636,7 @@ The query URL used to retrieve the data was: https://api.waterdata.usgs.gov/stat
 <h2>Additional Examples<a class="headerlink" href="#Additional-Examples" title="Link to this heading"></a></h2>
 <section id="Example-2:-Get-monthly-and-annual-mean-statistics-for-two-monitoring-locations">
 <h3>Example 2: Get monthly and annual mean statistics for two monitoring locations<a class="headerlink" href="#Example-2:-Get-monthly-and-annual-mean-statistics-for-two-monitoring-locations" title="Link to this heading"></a></h3>
-<p>Multiple monitoring locations and parameter codes can be requested at once; only the data that are available are returned.</p>
+<p>You can request multiple monitoring locations and parameter codes at once; the service returns only the data that are available.</p>
 <div class="nbinput docutils container">
 <div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[8]:
 </pre></div>
@@ -714,19 +714,19 @@ Retrieving: observationIntervals · 1 page · 2,132 rows
       <td>US</td>
       <td>45</td>
       <td>015</td>
-      <td>2005-04-01</td>
-      <td>2005-04-30</td>
+      <td>1942-05-01</td>
+      <td>1942-05-31</td>
       <td>...</td>
       <td>NaN</td>
-      <td>30</td>
+      <td>31</td>
       <td>approved</td>
-      <td>94f643c7-457d-4ab0-a78a-3575324cba0a</td>
+      <td>3c26119a-8aba-40bf-bd50-b39bd29a5f6b</td>
       <td>arithmetic_mean</td>
-      <td>00010</td>
-      <td>degC</td>
-      <td>71568057ac754741ab92d5c0cb48c159</td>
-      <td>00002</td>
-      <td>Min</td>
+      <td>00060</td>
+      <td>ft^3/s</td>
+      <td>218ab832dc5a4c4b9fb1d51efa232d15</td>
+      <td>00003</td>
+      <td>Mean</td>
     </tr>
     <tr>
       <th>1</th>
@@ -738,19 +738,19 @@ Retrieving: observationIntervals · 1 page · 2,132 rows
       <td>US</td>
       <td>45</td>
       <td>015</td>
-      <td>2005-05-01</td>
-      <td>2005-05-31</td>
+      <td>1942-06-01</td>
+      <td>1942-06-30</td>
       <td>...</td>
       <td>NaN</td>
-      <td>31</td>
+      <td>30</td>
       <td>approved</td>
-      <td>5daa2878-c174-4fa4-8bd1-b48b51e6ff9a</td>
+      <td>a46bf166-4c75-47f0-be62-af16807973ff</td>
       <td>arithmetic_mean</td>
-      <td>00010</td>
-      <td>degC</td>
-      <td>71568057ac754741ab92d5c0cb48c159</td>
-      <td>00002</td>
-      <td>Min</td>
+      <td>00060</td>
+      <td>ft^3/s</td>
+      <td>218ab832dc5a4c4b9fb1d51efa232d15</td>
+      <td>00003</td>
+      <td>Mean</td>
     </tr>
     <tr>
       <th>2</th>
@@ -762,19 +762,19 @@ Retrieving: observationIntervals · 1 page · 2,132 rows
       <td>US</td>
       <td>45</td>
       <td>015</td>
-      <td>2005-06-01</td>
-      <td>2005-06-30</td>
+      <td>1942-07-01</td>
+      <td>1942-07-31</td>
       <td>...</td>
       <td>NaN</td>
-      <td>28</td>
+      <td>31</td>
       <td>approved</td>
-      <td>d0a68792-e74a-4b03-a10d-4db8ee512a18</td>
+      <td>1461701e-b26c-4e51-a1de-eaa4d4777f46</td>
       <td>arithmetic_mean</td>
-      <td>00010</td>
-      <td>degC</td>
-      <td>71568057ac754741ab92d5c0cb48c159</td>
-      <td>00002</td>
-      <td>Min</td>
+      <td>00060</td>
+      <td>ft^3/s</td>
+      <td>218ab832dc5a4c4b9fb1d51efa232d15</td>
+      <td>00003</td>
+      <td>Mean</td>
     </tr>
     <tr>
       <th>3</th>
@@ -786,19 +786,19 @@ Retrieving: observationIntervals · 1 page · 2,132 rows
       <td>US</td>
       <td>45</td>
       <td>015</td>
-      <td>2005-07-01</td>
-      <td>2005-07-31</td>
+      <td>1942-08-01</td>
+      <td>1942-08-31</td>
       <td>...</td>
       <td>NaN</td>
       <td>31</td>
       <td>approved</td>
-      <td>3f5db22b-86e9-41b3-aac2-46b052aaaa83</td>
+      <td>251a4e39-36aa-47c0-a996-aa30a7d4d66e</td>
       <td>arithmetic_mean</td>
-      <td>00010</td>
-      <td>degC</td>
-      <td>71568057ac754741ab92d5c0cb48c159</td>
-      <td>00002</td>
-      <td>Min</td>
+      <td>00060</td>
+      <td>ft^3/s</td>
+      <td>218ab832dc5a4c4b9fb1d51efa232d15</td>
+      <td>00003</td>
+      <td>Mean</td>
     </tr>
     <tr>
       <th>4</th>
@@ -810,19 +810,19 @@ Retrieving: observationIntervals · 1 page · 2,132 rows
       <td>US</td>
       <td>45</td>
       <td>015</td>
-      <td>2005-08-01</td>
-      <td>2005-08-31</td>
+      <td>1942-09-01</td>
+      <td>1942-09-30</td>
       <td>...</td>
       <td>NaN</td>
-      <td>31</td>
+      <td>30</td>
       <td>approved</td>
-      <td>38870a48-ad14-429a-b962-a7e7c5fc25c8</td>
+      <td>9bc217a2-bd27-47be-9251-a770f7199715</td>
       <td>arithmetic_mean</td>
-      <td>00010</td>
-      <td>degC</td>
-      <td>71568057ac754741ab92d5c0cb48c159</td>
-      <td>00002</td>
-      <td>Min</td>
+      <td>00060</td>
+      <td>ft^3/s</td>
+      <td>218ab832dc5a4c4b9fb1d51efa232d15</td>
+      <td>00003</td>
+      <td>Mean</td>
     </tr>
     <tr>
       <th>...</th>
@@ -862,13 +862,13 @@ Retrieving: observationIntervals · 1 page · 2,132 rows
       <td>2022-09-30</td>
       <td>...</td>
       <td>NaN</td>
-      <td>351</td>
+      <td>365</td>
       <td>approved</td>
-      <td>bfaa113c-9d92-42ef-a72c-e91869e80843</td>
+      <td>a143f449-c691-49b1-8cff-46dacc393472</td>
       <td>arithmetic_mean</td>
-      <td>00010</td>
-      <td>degC</td>
-      <td>eee9f59ead4b40abb0ba7e08377dc0d0</td>
+      <td>00060</td>
+      <td>ft^3/s</td>
+      <td>dabac917c8ea4f66a163ddc9d3bb4840</td>
       <td>00003</td>
       <td>Mean</td>
     </tr>
@@ -886,13 +886,13 @@ Retrieving: observationIntervals · 1 page · 2,132 rows
       <td>2023-09-30</td>
       <td>...</td>
       <td>NaN</td>
-      <td>361</td>
+      <td>365</td>
       <td>approved</td>
-      <td>261b0c53-7d0f-4bc8-b118-e84bcaf957a7</td>
+      <td>7498963b-61c8-464d-8e98-1e0493ea7eef</td>
       <td>arithmetic_mean</td>
-      <td>00010</td>
-      <td>degC</td>
-      <td>eee9f59ead4b40abb0ba7e08377dc0d0</td>
+      <td>00060</td>
+      <td>ft^3/s</td>
+      <td>dabac917c8ea4f66a163ddc9d3bb4840</td>
       <td>00003</td>
       <td>Mean</td>
     </tr>
@@ -910,13 +910,13 @@ Retrieving: observationIntervals · 1 page · 2,132 rows
       <td>2024-09-30</td>
       <td>...</td>
       <td>NaN</td>
-      <td>342</td>
+      <td>365</td>
       <td>approved</td>
-      <td>d9b3fda5-480b-40e4-aeb4-e124c9326a60</td>
+      <td>3dc450d1-0b54-4038-8612-8f824c436cac</td>
       <td>arithmetic_mean</td>
-      <td>00010</td>
-      <td>degC</td>
-      <td>eee9f59ead4b40abb0ba7e08377dc0d0</td>
+      <td>00060</td>
+      <td>ft^3/s</td>
+      <td>dabac917c8ea4f66a163ddc9d3bb4840</td>
       <td>00003</td>
       <td>Mean</td>
     </tr>
@@ -934,13 +934,13 @@ Retrieving: observationIntervals · 1 page · 2,132 rows
       <td>2025-09-30</td>
       <td>...</td>
       <td>NaN</td>
-      <td>348</td>
+      <td>365</td>
       <td>approved</td>
-      <td>4d411b54-11e3-4952-bf68-8ac75d5b48fc</td>
+      <td>616a324b-f504-4974-b877-8f0a6e0b5d34</td>
       <td>arithmetic_mean</td>
-      <td>00010</td>
-      <td>degC</td>
-      <td>eee9f59ead4b40abb0ba7e08377dc0d0</td>
+      <td>00060</td>
+      <td>ft^3/s</td>
+      <td>dabac917c8ea4f66a163ddc9d3bb4840</td>
       <td>00003</td>
       <td>Mean</td>
     </tr>
@@ -955,16 +955,16 @@ Retrieving: observationIntervals · 1 page · 2,132 rows
       <td>12</td>
       <td>079</td>
       <td>2025-10-01</td>
-      <td>2026-05-10</td>
+      <td>2026-02-08</td>
       <td>...</td>
       <td>NaN</td>
-      <td>216</td>
+      <td>131</td>
       <td>approved</td>
-      <td>9dd436d7-e545-4563-a0e4-8d8d907eee91</td>
+      <td>5040325f-16e0-4192-9d04-8ef9bd41de72</td>
       <td>arithmetic_mean</td>
-      <td>00010</td>
-      <td>degC</td>
-      <td>eee9f59ead4b40abb0ba7e08377dc0d0</td>
+      <td>00060</td>
+      <td>ft^3/s</td>
+      <td>dabac917c8ea4f66a163ddc9d3bb4840</td>
       <td>00003</td>
       <td>Mean</td>
     </tr>

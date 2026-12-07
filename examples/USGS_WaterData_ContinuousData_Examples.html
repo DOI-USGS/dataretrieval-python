@@ -6,7 +6,7 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Continuous Data &mdash; dataretrieval 0.1.dev1+g664b7344b documentation</title>
+  <title>Continuous Data &mdash; dataretrieval 0.1.dev1+g14afa95b8 documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../_static/nbsphinx-code-cells.css?v=2aa19091" />
@@ -14,7 +14,7 @@
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=380f497f"></script>
+      <script src="../_static/documentation_options.js?v=b6ab456f"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -70,7 +70,7 @@
 </li>
 <li class="toctree-l2"><a class="reference internal" href="index.html#simple-uses-of-the-dataretrieval-package">Simple uses of the <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> package</a></li>
 <li class="toctree-l2"><a class="reference internal" href="index.html#example-notebooks-from-hydroshare">Example Notebooks from Hydroshare</a></li>
-<li class="toctree-l2"><a class="reference internal" href="index.html#using-dataretrieval-to-obtain-nation-trends-in-peak-annual-streamflow">Using <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> to obtain nation trends in peak annual streamflow</a></li>
+<li class="toctree-l2"><a class="reference internal" href="index.html#using-dataretrieval-to-obtain-national-trends-in-peak-annual-streamflow">Using <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> to obtain national trends in peak annual streamflow</a></li>
 <li class="toctree-l2"><a class="reference internal" href="index.html#duplicating-the-r-dataretrieval-vignettes-functionality">Duplicating the R <code class="docutils literal notranslate"><span class="pre">dataRetrieval</span></code> vignettes functionality</a></li>
 </ul>
 </li>
@@ -107,8 +107,8 @@
              
   <section id="Continuous-Data">
 <h1>Continuous Data<a class="headerlink" href="#Continuous-Data" title="Link to this heading"></a></h1>
-<p>Continuous data are collected by automated sensors, typically at a fixed 15-minute interval (you may also hear them called “instantaneous values” or “IV”). They are described by parameter name and parameter code, and retrieved with <code class="docutils literal notranslate"><span class="pre">get_continuous</span></code>.</p>
-<p>This notebook covers the two things that matter when a continuous pull gets large: <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> <strong>chunks big requests for you</strong> and can <strong>resume</strong> a pull that was interrupted partway through, and the one case you still handle yourself — the service’s 3-year-per-request time limit.</p>
+<p>Continuous data are collected by automated sensors, typically at a fixed 15-minute interval (you may also hear them called “instantaneous values” or “IV”). They are described by parameter name and parameter code, and <code class="docutils literal notranslate"><span class="pre">get_continuous</span></code> retrieves them.</p>
+<p>This notebook covers the two things that matter when a continuous pull gets large: <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> <strong>chunks big requests for you</strong> and can <strong>resume</strong> a pull that was interrupted partway through, and the only case you still handle yourself: the service’s 3-year-per-request time limit.</p>
 <div class="nbinput nblast docutils container">
 <div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[1]:
 </pre></div>
@@ -238,8 +238,8 @@ Retrieving: combined-metadata · 1 page · 8 rows
 </section>
 <section id="Large-requests-are-chunked-for-you">
 <h2>Large requests are chunked for you<a class="headerlink" href="#Large-requests-are-chunked-for-you" title="Link to this heading"></a></h2>
-<p>Any list-valued argument — a long list of monitoring locations, several parameter codes, a complex CQL filter — can push a single request URL past the server’s ~8 KB limit. <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> handles this automatically: it splits the query into URL-sized sub-requests, issues them, and recombines (and de-duplicates) the results into one frame. <strong>You never need to loop over sites yourself</strong> — request everything in one call.</p>
-<p>For example, asking for several parameter codes at once just returns one combined long-format frame:</p>
+<p>Any list-valued argument (a long list of monitoring locations, several parameter codes, a complex CQL filter) can push a single request URL past the server’s ~8 KB limit. <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> handles this automatically: it splits the query into URL-sized chunks, issues them, and recombines (and de-duplicates) the results into one frame. <strong>You never need to loop over sites yourself.</strong> Request everything in one call.</p>
+<p>For example, asking for several parameter codes at once returns one combined long-format frame:</p>
 <div class="nbinput docutils container">
 <div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[3]:
 </pre></div>
@@ -316,12 +316,12 @@ No API key detected — register for higher rate limits at https://api.waterdata
 </section>
 <section id="Resilient-pulls:-resume-after-an-interruption">
 <h2>Resilient pulls: resume after an interruption<a class="headerlink" href="#Resilient-pulls:-resume-after-an-interruption" title="Link to this heading"></a></h2>
-<p>A large request becomes many sub-requests under the hood, so a long pull can be interrupted partway through by a rate limit (HTTP 429) or a transient server error (HTTP 5xx). Rather than discard the work already done, <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> raises a <code class="docutils literal notranslate"><span class="pre">ChunkInterrupted</span></code> that <strong>preserves the completed sub-requests</strong> and lets you continue:</p>
+<p>A large request becomes many chunks, so a rate limit (HTTP 429) or a transient server error (HTTP 5xx) can interrupt a long pull partway through. <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> then raises a <code class="docutils literal notranslate"><span class="pre">ChunkInterrupted</span></code> that <strong>preserves the completed chunks</strong> and lets you continue:</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">QuotaExhausted</span></code> (429) and <code class="docutils literal notranslate"><span class="pre">ServiceInterrupted</span></code> (5xx) both subclass <code class="docutils literal notranslate"><span class="pre">ChunkInterrupted</span></code>.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">exc.partial_frame</span></code> holds whatever completed before the failure.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">exc.partial_frame</span></code> contains the rows from the chunks that completed before the failure.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">exc.retry_after</span></code> is the server’s suggested wait (when provided).</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">exc.call.resume()</span></code> re-issues <strong>only the still-pending</strong> sub-requests and returns the full <code class="docutils literal notranslate"><span class="pre">(data,</span> <span class="pre">metadata)</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">exc.call.resume()</span></code> re-issues <strong>only the still-pending</strong> chunks and returns the full <code class="docutils literal notranslate"><span class="pre">(data,</span> <span class="pre">metadata)</span></code>.</p></li>
 </ul>
 <p>The pattern below waits out the interruption and resumes until the pull finishes. (In normal conditions the request completes on the first try and the <code class="docutils literal notranslate"><span class="pre">except</span></code> block never runs.)</p>
 <div class="nbinput docutils container">
@@ -343,7 +343,7 @@ No API key detected — register for higher rate limits at https://api.waterdata
         <span class="sa">f</span><span class="s2">"interrupted after </span><span class="si">{</span><span class="n">exc</span><span class="o">.</span><span class="n">completed_chunks</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">exc</span><span class="o">.</span><span class="n">total_chunks</span><span class="si">}</span><span class="s2"> chunks; resuming"</span>
     <span class="p">)</span>
     <span class="k">while</span> <span class="kc">True</span><span class="p">:</span>
-        <span class="n">time</span><span class="o">.</span><span class="n">sleep</span><span class="p">(</span><span class="n">exc</span><span class="o">.</span><span class="n">retry_after</span> <span class="ow">or</span> <span class="mi">5</span> <span class="o">*</span> <span class="mi">60</span><span class="p">)</span>  <span class="c1"># honor Retry-After, else back off</span>
+        <span class="n">time</span><span class="o">.</span><span class="n">sleep</span><span class="p">(</span><span class="n">exc</span><span class="o">.</span><span class="n">retry_after</span> <span class="ow">or</span> <span class="mi">5</span> <span class="o">*</span> <span class="mi">60</span><span class="p">)</span>  <span class="c1"># wait for Retry-After, else 5 minutes</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">sensor_data</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">exc</span><span class="o">.</span><span class="n">call</span><span class="o">.</span><span class="n">resume</span><span class="p">()</span>
             <span class="k">break</span>
@@ -443,7 +443,7 @@ Retrieving: continuous · 1 page · 673 rows
 </section>
 <section id="The-3-year-window:-the-one-axis-you-split-yourself">
 <h2>The 3-year window: the one axis you split yourself<a class="headerlink" href="#The-3-year-window:-the-one-axis-you-split-yourself" title="Link to this heading"></a></h2>
-<p>There is one limit the library does <strong>not</strong> chunk for you: the continuous service returns at most <strong>3 years of data per request</strong>, and a time window is not a list-shaped axis it can fan out. (With no <code class="docutils literal notranslate"><span class="pre">time</span></code> argument the service returns the latest year; continuous data also has no geometry column and ignores bounding-box queries.)</p>
+<p>There is one limit the library does <strong>not</strong> chunk for you: the continuous service returns at most <strong>3 years of data per request</strong>, and a time window is not a list-shaped axis it can fan out. (With no <code class="docutils literal notranslate"><span class="pre">time</span></code> argument the service returns the latest year; continuous data also have no geometry column and ignore bounding-box queries.)</p>
 <p>So a multi-year, single-site pull is the one place you still split by time. The service is most efficient one calendar year at a time, so build a list of yearly windows:</p>
 <div class="nbinput docutils container">
 <div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[5]:
@@ -608,7 +608,7 @@ Retrieving: continuous · 1 page · 8,637 rows
 17,371 rows from 2 windows, 2023-10-01 00:00:00+00:00 -&gt; 2024-03-31 00:00:00+00:00
 </pre></div></div>
 </div>
-<p>Wrap each window’s call in the resume pattern above for an unattended, restart-safe pull. USGS also expects to offer a direct full-period-of-record download before the legacy NWIS services are decommissioned, which may make time-window splitting unnecessary — check the documentation for updates.</p>
+<p>Wrap each window’s call in the resume pattern above for an unattended, restart-safe pull. USGS also expects to offer a direct full-period-of-record download before the legacy NWIS services are decommissioned, which may make time-window splitting unnecessary; check the documentation for updates.</p>
 </section>
 <section id="More-help">
 <h2>More help<a class="headerlink" href="#More-help" title="Link to this heading"></a></h2>

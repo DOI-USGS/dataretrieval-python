@@ -6,7 +6,7 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>USGS Reference Lists &mdash; dataretrieval 0.1.dev1+g664b7344b documentation</title>
+  <title>USGS Reference Lists &mdash; dataretrieval 0.1.dev1+g14afa95b8 documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../_static/nbsphinx-code-cells.css?v=2aa19091" />
@@ -14,7 +14,7 @@
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=380f497f"></script>
+      <script src="../_static/documentation_options.js?v=b6ab456f"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -68,7 +68,7 @@
 </li>
 <li class="toctree-l2"><a class="reference internal" href="index.html#simple-uses-of-the-dataretrieval-package">Simple uses of the <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> package</a></li>
 <li class="toctree-l2"><a class="reference internal" href="index.html#example-notebooks-from-hydroshare">Example Notebooks from Hydroshare</a></li>
-<li class="toctree-l2"><a class="reference internal" href="index.html#using-dataretrieval-to-obtain-nation-trends-in-peak-annual-streamflow">Using <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> to obtain nation trends in peak annual streamflow</a></li>
+<li class="toctree-l2"><a class="reference internal" href="index.html#using-dataretrieval-to-obtain-national-trends-in-peak-annual-streamflow">Using <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> to obtain national trends in peak annual streamflow</a></li>
 <li class="toctree-l2"><a class="reference internal" href="index.html#duplicating-the-r-dataretrieval-vignettes-functionality">Duplicating the R <code class="docutils literal notranslate"><span class="pre">dataRetrieval</span></code> vignettes functionality</a></li>
 </ul>
 </li>
@@ -105,7 +105,7 @@
              
   <section id="USGS-Reference-Lists">
 <h1>USGS Reference Lists<a class="headerlink" href="#USGS-Reference-Lists" title="Link to this heading"></a></h1>
-<p><code class="docutils literal notranslate"><span class="pre">get_reference_table</span></code> returns the metadata “reference” tables for the USGS Water Data API. These tables enumerate the allowable values for the filter arguments used elsewhere in the <code class="docutils literal notranslate"><span class="pre">waterdata</span></code> module — for example, the <code class="docutils literal notranslate"><span class="pre">site-types</span></code> table lists every valid <code class="docutils literal notranslate"><span class="pre">site_type_code</span></code>, and <code class="docutils literal notranslate"><span class="pre">parameter-codes</span></code> lists every valid <code class="docutils literal notranslate"><span class="pre">parameter_code</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">get_reference_table</span></code> returns the metadata “reference” tables for the USGS Water Data API. These tables enumerate the allowable values for the filter arguments used elsewhere in the <code class="docutils literal notranslate"><span class="pre">waterdata</span></code> module. For example, the <code class="docutils literal notranslate"><span class="pre">site-types</span></code> table lists every valid <code class="docutils literal notranslate"><span class="pre">site_type_code</span></code>, and <code class="docutils literal notranslate"><span class="pre">parameter-codes</span></code> lists every valid <code class="docutils literal notranslate"><span class="pre">parameter_code</span></code>.</p>
 <p><code class="docutils literal notranslate"><span class="pre">get_reference_table</span></code> returns a <code class="docutils literal notranslate"><span class="pre">(data,</span> <span class="pre">metadata)</span></code> tuple.</p>
 <div class="nbinput docutils container">
 <div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[1]:
@@ -152,7 +152,7 @@
 </div>
 <section id="A-single-reference-table">
 <h2>A single reference table<a class="headerlink" href="#A-single-reference-table" title="Link to this heading"></a></h2>
-<p>Fetch one table by name. The first column is the table’s primary code (the collection name, singularized, with hyphens turned into underscores — e.g. <code class="docutils literal notranslate"><span class="pre">site-types</span></code> -&gt; <code class="docutils literal notranslate"><span class="pre">site_type</span></code>):</p>
+<p>Fetch one table by name. The first column is the table’s primary code (the collection name, singularized, with hyphens turned into underscores, e.g. <code class="docutils literal notranslate"><span class="pre">site-types</span></code> -&gt; <code class="docutils literal notranslate"><span class="pre">site_type</span></code>):</p>
 <div class="nbinput docutils container">
 <div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[2]:
 </pre></div>
@@ -248,7 +248,7 @@ Retrieving: site-types · 1 page · 56 rows
 </table>
 </div></div>
 </div>
-<p>You can also pass a <code class="docutils literal notranslate"><span class="pre">query</span></code> to retrieve a subset — for instance specific parameter codes by <code class="docutils literal notranslate"><span class="pre">id</span></code>:</p>
+<p>You can also pass a <code class="docutils literal notranslate"><span class="pre">query</span></code> to retrieve a subset, for instance specific parameter codes by <code class="docutils literal notranslate"><span class="pre">id</span></code>:</p>
 <div class="nbinput docutils container">
 <div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[3]:
 </pre></div>
@@ -323,7 +323,7 @@ Retrieving: parameter-codes · 1 page · 3 rows
 </section>
 <section id="All-reference-tables">
 <h2>All reference tables<a class="headerlink" href="#All-reference-tables" title="Link to this heading"></a></h2>
-<p>The full set of collections is enumerated in <code class="docutils literal notranslate"><span class="pre">METADATA_COLLECTIONS</span></code>. Below we preview the first few rows of each. (Most are small lookup tables; a couple — notably <code class="docutils literal notranslate"><span class="pre">parameter-codes</span></code> and <code class="docutils literal notranslate"><span class="pre">hydrologic-unit-codes</span></code> — are large, so we only display the head.)</p>
+<p><code class="docutils literal notranslate"><span class="pre">METADATA_COLLECTIONS</span></code> enumerates the full set of collections. Below we preview the first few rows of each. (Most are small lookup tables; a couple, notably <code class="docutils literal notranslate"><span class="pre">parameter-codes</span></code> and <code class="docutils literal notranslate"><span class="pre">hydrologic-unit-codes</span></code>, are large, so we only display the head.)</p>
 <div class="nbinput docutils container">
 <div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[4]:
 </pre></div>
@@ -1677,7 +1677,7 @@ Retrieving: time-zone-codes · 1 page · 53 rows
 <h2>More help<a class="headerlink" href="#More-help" title="Link to this heading"></a></h2>
 <ul class="simple">
 <li><p>Documentation: <a class="reference external" href="https://doi-usgs.github.io/dataretrieval-python/">https://doi-usgs.github.io/dataretrieval-python/</a></p></li>
-<li><p>See the <em>Introduction to the USGS Water Data APIs</em> notebook for how these reference values feed the <code class="docutils literal notranslate"><span class="pre">get_*</span></code> filter arguments.</p></li>
+<li><p>See the <em>Introduction to the USGS Water Data APIs</em> notebook for how these reference values are used in the <code class="docutils literal notranslate"><span class="pre">get_*</span></code> filter arguments.</p></li>
 <li><p>Equivalent R article: <a class="reference external" href="https://doi-usgs.github.io/dataRetrieval/articles/Reference_Lists.html">USGS Reference Lists</a></p></li>
 <li><p>Issues / questions: <a class="reference external" href="https://github.com/DOI-USGS/dataretrieval-python/issues">https://github.com/DOI-USGS/dataretrieval-python/issues</a></p></li>
 </ul>

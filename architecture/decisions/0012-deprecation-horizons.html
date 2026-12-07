@@ -6,21 +6,21 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ADR 0012: Announce every removal through one advisory with a published horizon &mdash; dataretrieval 0.1.dev1+g664b7344b documentation</title>
+  <title>ADR 0012: Announce every removal through one advisory with a published horizon &mdash; dataretrieval 0.1.dev1+g14afa95b8 documentation</title>
       <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../_static/documentation_options.js?v=380f497f"></script>
+      <script src="../../_static/documentation_options.js?v=b6ab456f"></script>
       <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
     <script src="../../_static/js/theme.js"></script>
     <link rel="index" title="Index" href="../../genindex.html" />
     <link rel="search" title="Search" href="../../search.html" />
-    <link rel="next" title="ADR 0013: Distinguish the terms we own from the terms the services own" href="0013-core-and-domain-terms.html" />
+    <link rel="next" title="ADR 0013: Distinguish the terms we define from the terms the services define" href="0013-core-and-domain-terms.html" />
     <link rel="prev" title="ADR 0011: Configuration profiles, scoped to one adapter" href="0011-configuration-profiles.html" /> 
 </head>
 
@@ -59,7 +59,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../index.html#known-architectural-debt">Known architectural debt</a></li>
 <li class="toctree-l2 current"><a class="reference internal" href="../index.html#change-process">Change process</a><ul class="current">
 <li class="toctree-l3 current"><a class="reference internal" href="index.html">Architecture Decision Records</a><ul class="current">
-<li class="toctree-l4"><a class="reference internal" href="0000-documenting-decisions.html">ADR 0000: Record each explanation once, in the place that owns it</a></li>
+<li class="toctree-l4"><a class="reference internal" href="0000-documenting-decisions.html">ADR 0000: Record each explanation once, in the place where it belongs</a></li>
 <li class="toctree-l4"><a class="reference internal" href="0001-modular-monolith.html">ADR 0001: Retain a modular monolith with service adapters</a></li>
 <li class="toctree-l4"><a class="reference internal" href="0002-sync-api-async-internals.html">ADR 0002: Keep synchronous public APIs over async internals</a></li>
 <li class="toctree-l4"><a class="reference internal" href="0003-dependency-direction.html">ADR 0003: Direct dependencies toward stable policy</a></li>
@@ -72,7 +72,7 @@
 <li class="toctree-l4"><a class="reference internal" href="0010-adapter-scoped-settings.html">ADR 0010: Adapter-scoped settings</a></li>
 <li class="toctree-l4"><a class="reference internal" href="0011-configuration-profiles.html">ADR 0011: Configuration profiles, scoped to one adapter</a></li>
 <li class="toctree-l4 current"><a class="current reference internal" href="#">ADR 0012: Announce every removal through one advisory with a published horizon</a></li>
-<li class="toctree-l4"><a class="reference internal" href="0013-core-and-domain-terms.html">ADR 0013: Distinguish the terms we own from the terms the services own</a></li>
+<li class="toctree-l4"><a class="reference internal" href="0013-core-and-domain-terms.html">ADR 0013: Distinguish the terms we define from the terms the services define</a></li>
 <li class="toctree-l4"><a class="reference internal" href="template.html">ADR template</a></li>
 </ul>
 </li>
@@ -126,7 +126,7 @@ getter whose service no longer exists.</p>
 <p>Four mechanisms for telling the caller something is being removed were written
 independently, and only one included a date. A caller could not tell how long
 they had, a maintainer could not audit what was due, and the warning category
-was a per-author choice – which matters, because downstream projects run their
+was a per-author choice, which matters because downstream projects run their
 suites under <code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">error::DeprecationWarning</span></code>.</p>
 <p>ADR 0005 sets a removal date for legacy NWIS, but it is scoped to that adapter.
 Nothing recorded the general rule, and the deprecations kept accumulating.</p>
@@ -138,12 +138,12 @@ Nothing recorded the general rule, and the deprecations kept accumulating.</p>
 recorded in <code class="docutils literal notranslate"><span class="pre">REMOVALS</span></code>.</p>
 <p>A deprecation advisory names three things: what is being removed, what to use
 instead, and the date on or after which it may be removed. The mechanism
-accepts an advisory with no date – it then states no date rather
-than implying a schedule it does not have. A deprecation of a public name is
-expected to include one, and an advisory naming a replacement the caller cannot
-yet use is not finished.</p>
-<p><code class="docutils literal notranslate"><span class="pre">REMOVALS</span></code> is the single table of horizons. One table is auditable – what is
-due can be listed, and a horizon can be extended in one place – whereas four
+accepts an advisory with no date; it then states no date rather than implying
+a schedule it does not have. A deprecation of a public name is expected to
+include one, and an advisory naming a replacement
+the caller cannot yet use is not finished.</p>
+<p><code class="docutils literal notranslate"><span class="pre">REMOVALS</span></code> is the single table of horizons. One table is auditable (what is
+due can be listed, and a horizon can be extended in one place), whereas four
 hand-written shims could only be found by grep. A renamed public argument keeps
 working under its old name through one shared decorator rather than a shim
 written for each getter.</p>
@@ -164,9 +164,9 @@ migrate to.</p></li>
 pass unnoticed in a module nobody is reading.</p></li>
 <li><p>Deprecating something costs more than adding a <code class="docutils literal notranslate"><span class="pre">warnings.warn</span></code> call: the
 replacement must exist and a date must be chosen. That is the intended cost.</p></li>
-<li><p>The package accumulates long-lived compatibility shims. This is accepted –
-it is the cost of the compatibility characteristic, and the table makes the
-accumulation visible rather than hidden.</p></li>
+<li><p>The package accumulates long-lived compatibility shims. This is accepted as
+the cost of the compatibility characteristic, and the table makes the
+accumulation visible.</p></li>
 <li><p>Nothing is removed on the horizon alone. A removal still needs a release that
 states it.</p></li>
 </ul>
@@ -177,8 +177,8 @@ states it.</p></li>
 names its replacement, and that the horizon it prints is the one in
 <code class="docutils literal notranslate"><span class="pre">REMOVALS</span></code>. Per-surface tests assert the individual advisories, including that
 a renamed argument still works under its old name. The <em>warning category</em>
-assertions – that <code class="docutils literal notranslate"><span class="pre">DataCurrencyWarning</span></code> is not a <code class="docutils literal notranslate"><span class="pre">DeprecationWarning</span></code>
-subclass – belong to <a class="reference internal" href="0004-error-retry-resume.html"><span class="doc">ADR 0004: Use typed failures and bounded recovery</span></a>.</p>
+assertions (that <code class="docutils literal notranslate"><span class="pre">DataCurrencyWarning</span></code> is not a <code class="docutils literal notranslate"><span class="pre">DeprecationWarning</span></code>
+subclass) belong to <a class="reference internal" href="0004-error-retry-resume.html"><span class="doc">ADR 0004: Use typed failures and bounded recovery</span></a>.</p>
 </section>
 <section id="notes">
 <h2>Notes<a class="headerlink" href="#notes" title="Link to this heading"></a></h2>
@@ -193,7 +193,7 @@ decision.</p>
           </div>
           <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
         <a href="0011-configuration-profiles.html" class="btn btn-neutral float-left" title="ADR 0011: Configuration profiles, scoped to one adapter" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
-        <a href="0013-core-and-domain-terms.html" class="btn btn-neutral float-right" title="ADR 0013: Distinguish the terms we own from the terms the services own" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+        <a href="0013-core-and-domain-terms.html" class="btn btn-neutral float-right" title="ADR 0013: Distinguish the terms we define from the terms the services define" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
     </div>
 
   <hr/>

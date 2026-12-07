@@ -6,7 +6,7 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>USGS dataretrieval Python Package Water-Use Examples &mdash; dataretrieval 0.1.dev1+g664b7344b documentation</title>
+  <title>USGS dataretrieval Python Package Water-Use Examples &mdash; dataretrieval 0.1.dev1+g14afa95b8 documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../_static/nbsphinx-code-cells.css?v=2aa19091" />
@@ -14,7 +14,7 @@
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=380f497f"></script>
+      <script src="../_static/documentation_options.js?v=b6ab456f"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -76,7 +76,7 @@
 </li>
 </ul>
 </li>
-<li class="toctree-l2"><a class="reference internal" href="index.html#using-dataretrieval-to-obtain-nation-trends-in-peak-annual-streamflow">Using <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> to obtain nation trends in peak annual streamflow</a></li>
+<li class="toctree-l2"><a class="reference internal" href="index.html#using-dataretrieval-to-obtain-national-trends-in-peak-annual-streamflow">Using <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> to obtain national trends in peak annual streamflow</a></li>
 <li class="toctree-l2"><a class="reference internal" href="index.html#duplicating-the-r-dataretrieval-vignettes-functionality">Duplicating the R <code class="docutils literal notranslate"><span class="pre">dataRetrieval</span></code> vignettes functionality</a></li>
 </ul>
 </li>
@@ -131,13 +131,13 @@
 </div>
 <div class="output_area docutils container">
 <div class="highlight"><pre>
-Requirement already satisfied: dataretrieval in /opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages (0.1.dev1+g664b7344b)
+Requirement already satisfied: dataretrieval in /opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages (0.1.dev1+g14afa95b8)
 Requirement already satisfied: httpx in /opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages (from dataretrieval) (0.29.0)
 Requirement already satisfied: pandas&lt;4.0.0,&gt;=2.0.0 in /opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages (from dataretrieval) (3.1.2)
 Requirement already satisfied: anyio&gt;=4.0 in /opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages (from dataretrieval) (4.16.0)
 Requirement already satisfied: numpy&gt;=2.0.2 in /opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages (from pandas&lt;4.0.0,&gt;=2.0.0-&gt;dataretrieval) (2.5.5)
 Requirement already satisfied: python-dateutil&gt;=2.9.0 in /opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages (from pandas&lt;4.0.0,&gt;=2.0.0-&gt;dataretrieval) (4.0.0)
-Requirement already satisfied: idna&gt;=2.8 in /opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages (from anyio&gt;=4.0-&gt;dataretrieval) (3.20)
+Requirement already satisfied: idna&gt;=2.8 in /opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages (from anyio&gt;=4.0-&gt;dataretrieval) (3.21)
 Requirement already satisfied: typing_extensions&gt;=4.16.0 in /opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages (from anyio&gt;=4.0-&gt;dataretrieval) (4.16.0)
 Requirement already satisfied: tzdata in /opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages (from python-dateutil&gt;=2.9.0-&gt;pandas&lt;4.0.0,&gt;=2.0.0-&gt;dataretrieval) (2026.6)
 Requirement already satisfied: certifi in /opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages (from httpx-&gt;dataretrieval) (2026.11.20)
@@ -195,7 +195,7 @@ Requirement already satisfied: h11&gt;=0.16 in /opt/hostedtoolcache/Python/3.13.
 <p>See the <a class="reference external" href="https://water.usgs.gov/nwaa-data/">NWDC data catalog</a> for the full list of models and their variables.</p>
 <section id="Example-1:-Retrieve-public-supply-withdrawals-for-a-state">
 <h3>Example 1: Retrieve public-supply withdrawals for a state<a class="headerlink" href="#Example-1:-Retrieve-public-supply-withdrawals-for-a-state" title="Link to this heading"></a></h3>
-<p>Request total public-supply withdrawals for every HUC12 in Kansas, as annual calendar-year values. Because a state spans many HUC12s, the service returns the result across several pages; <code class="docutils literal notranslate"><span class="pre">get_wateruse()</span></code> follows the pagination links and stitches the pages into one frame.</p>
+<p>Request total public-supply withdrawals for every HUC12 in Kansas, as annual calendar-year values. Because a state spans many HUC12s, the service returns the result across several pages; <code class="docutils literal notranslate"><span class="pre">get_wateruse()</span></code> follows the pagination links and combines the pages into one frame.</p>
 <div class="nbinput docutils container">
 <div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[3]:
 </pre></div>
@@ -238,7 +238,7 @@ Retrieved 12342 records across 2057 HUC12 watersheds.
 </section>
 <section id="Interpreting-the-Result">
 <h2>Interpreting the Result<a class="headerlink" href="#Interpreting-the-Result" title="Link to this heading"></a></h2>
-<p>The <code class="docutils literal notranslate"><span class="pre">get_wateruse()</span></code> function returns a tuple containing a pandas data frame and an associated metadata object. The data frame is in long (tidy) form: one row per HUC12 and time step. The <code class="docutils literal notranslate"><span class="pre">huc12_id</span></code> column is kept as a string so leading zeros are preserved, and each value column carries its unit — here <code class="docutils literal notranslate"><span class="pre">_mgd</span></code>, million gallons per day.</p>
+<p>The <code class="docutils literal notranslate"><span class="pre">get_wateruse()</span></code> function returns a tuple containing a pandas data frame and an associated metadata object. The data frame is in long (tidy) form: one row per HUC12 and time step. The <code class="docutils literal notranslate"><span class="pre">huc12_id</span></code> column is kept as a string so leading zeros are preserved, and each value column name includes its unit (here <code class="docutils literal notranslate"><span class="pre">_mgd</span></code>, million gallons per day).</p>
 <p>Once you’ve got the data frame, there are several useful things you can do to explore the data.</p>
 <div class="nbinput docutils container">
 <div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[4]:
@@ -566,7 +566,7 @@ Retrieving: nwdc · 1 page · 744 rows · 99/100 requests remaining
 </section>
 <section id="Example-3:-Retrieve-a-different-water-use-category">
 <h3>Example 3: Retrieve a different water-use category<a class="headerlink" href="#Example-3:-Retrieve-a-different-water-use-category" title="Link to this heading"></a></h3>
-<p>Swap the <code class="docutils literal notranslate"><span class="pre">model</span></code> and <code class="docutils literal notranslate"><span class="pre">variable</span></code> to retrieve irrigation withdrawals instead of public supply. Here we request total irrigation withdrawals (<code class="docutils literal notranslate"><span class="pre">irrwdtot</span></code>) for Nebraska as annual calendar-year values.</p>
+<p>Change the <code class="docutils literal notranslate"><span class="pre">model</span></code> and <code class="docutils literal notranslate"><span class="pre">variable</span></code> to retrieve irrigation withdrawals instead of public supply. Here we request total irrigation withdrawals (<code class="docutils literal notranslate"><span class="pre">irrwdtot</span></code>) for Nebraska as annual calendar-year values.</p>
 <div class="nbinput docutils container">
 <div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[9]:
 </pre></div>
@@ -588,7 +588,7 @@ Retrieving: nwdc · 1 page · 744 rows · 99/100 requests remaining
 </div>
 <div class="output_area stderr docutils container">
 <div class="highlight"><pre>
-Retrieving: nwdc · 4 pages · 12,630 rows · 96/100 requests remaining
+Retrieving: nwdc · 4 pages · 12,630 rows · 95/100 requests remaining
 </pre></div></div>
 </div>
 <div class="nboutput nblast docutils container">

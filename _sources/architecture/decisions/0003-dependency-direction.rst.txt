@@ -23,7 +23,10 @@ Decision
 
 Dependencies point from public facades to service/protocol adapters, then to
 service-neutral transport and stable policy, and finally to third-party
-infrastructure. In particular:
+infrastructure. This applies the Stable Dependencies Principle: a module
+depends only on modules that change less often than it does. The import graph
+also follows the Acyclic Dependencies Principle: it contains no cycles. In
+particular:
 
 - ``dataretrieval.exceptions`` is a leaf with no runtime third-party dependencies.
 - ``dataretrieval.ogc`` must not import Water Data, NGWMN, Water Use, or NWIS.
@@ -41,7 +44,7 @@ Consequences
 ------------
 
 - Stable policy can be reused without pulling in service schemas.
-- Static import checks can detect architectural erosion early.
+- Static import checks can detect architecture erosion early.
 - Moving existing private seams requires compatibility-aware sequencing.
 - Some duplication is preferable to a premature abstraction that couples
   unlike upstream protocols.
@@ -58,10 +61,10 @@ that file, alongside the ADR it cites.
 
 These rules were previously asserted a second time in
 ``tests/architecture_test.py``, by hand-parsing the AST. That duplication is
-gone. The tests now cover only what the configured contracts cannot express —
+gone. The tests now cover only what the configured contracts cannot express:
 which symbols cross a seam, what a module's declared exports are, the AST shape
-of a facade, boundaries that have to be asserted positively rather than
-forbidden, and full-graph cycle detection. Import Linter's
+of a facade, boundaries that have to be asserted positively, and full-graph
+cycle detection. Import Linter's
 ``acyclic_siblings`` contract does not detect a cycle between a package facade
 and one of its descendants. A new rule that is purely about module-to-module
 direction belongs in ``.importlinter``.
@@ -72,8 +75,7 @@ NGWMN and ``waterdata.cql`` is the facade, ``ogc.shaping`` does not depend on
 subsystem at all. The fitness functions verify that the runtime graph is
 acyclic package-wide rather than only within ``ogc`` and ``transport``.
 ``waterdata.utils`` not bulk re-exporting private OGC helpers stays there too,
-because that claim is about the module's
-``__all__``.
+because that claim is about the module's ``__all__``.
 
 The OGC consumer list is an allowlist, so a new service module fails the contract until
 someone places it deliberately. It should shrink as private seams move. Any

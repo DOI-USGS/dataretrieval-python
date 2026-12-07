@@ -6,14 +6,14 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dataretrieval.waterdata &mdash; dataretrieval 0.1.dev1+g664b7344b documentation</title>
+  <title>dataretrieval.waterdata &mdash; dataretrieval 0.1.dev1+g14afa95b8 documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=380f497f"></script>
+      <script src="../_static/documentation_options.js?v=b6ab456f"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -145,8 +145,8 @@ resolve:</p>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>retries</strong> (<em>int</em><em>, </em><em>optional</em>) – Retries attempted after a transient failure; <code class="docutils literal notranslate"><span class="pre">0</span></code> disables retrying.</p></li>
 <li><p><strong>stall_timeout</strong> (<em>float</em><em>, </em><em>optional</em>) – Seconds a call may go without receiving any data before retrying stops.</p></li>
-<li><p><strong>base_url</strong> (<em>str</em><em>, </em><em>optional</em>) – Root to send Water Data requests to, instead of the service’s own. The package
-appends its own paths, so one value redirects all four families together –
+<li><p><strong>base_url</strong> (<em>str</em><em>, </em><em>optional</em>) – Root to send Water Data requests to. The package
+appends its own paths, so one value redirects all four families together:
 <code class="docutils literal notranslate"><span class="pre">/ogcapi/&lt;api_version&gt;</span></code>, <code class="docutils literal notranslate"><span class="pre">/samples-data</span></code>, <code class="docutils literal notranslate"><span class="pre">/statistics/v0</span></code> and
 <code class="docutils literal notranslate"><span class="pre">/stac/v0</span></code>. Code only: setting it in the configuration file or through an
 environment variable raises <code class="docutils literal notranslate"><span class="pre">ConfigurationError</span></code>. The API key is scoped to
@@ -154,13 +154,13 @@ the host that accepts it, so a redirected call sends no key.</p></li>
 <li><p><strong>api_version</strong> (<em>str</em><em>, </em><em>optional</em>) – Version of the Water Data API to request, as the segment of its path:
 <code class="docutils literal notranslate"><span class="pre">&quot;v1&quot;</span></code>, which this release is written against, or <code class="docutils literal notranslate"><span class="pre">&quot;v0&quot;</span></code> while the
 service keeps it online (until June 2027). It replaces that one segment,
-so the Samples, Statistics and STAC families – versioned separately, with
-no v1 – are unaffected. Set it here or in the <code class="docutils literal notranslate"><span class="pre">[waterdata]</span></code> table of
+so the Samples, Statistics and STAC families (versioned separately, with
+no v1) are unaffected. Set it here or in the <code class="docutils literal notranslate"><span class="pre">[waterdata]</span></code> table of
 the configuration file. Under another version, getters return that
 version’s columns as the service sends them.</p></li>
-<li><p><strong>concurrency</strong> (<em>int</em><em> or </em><em>str</em><em>, </em><em>optional</em>) – Cap on simultaneous sub-requests, or <code class="docutils literal notranslate"><span class="pre">&quot;unbounded&quot;</span></code>.</p></li>
-<li><p><strong>parallel_chunks</strong> (<em>int</em><em>, </em><em>optional</em>) – Baseline fan-out for multi-value queries. Each sub-request spends
-rate-limit quota, so raise it only for pulls you know are large.</p></li>
+<li><p><strong>concurrency</strong> (<em>int</em><em> or </em><em>str</em><em>, </em><em>optional</em>) – Maximum number of chunks fetched concurrently, or <code class="docutils literal notranslate"><span class="pre">&quot;unbounded&quot;</span></code>.</p></li>
+<li><p><strong>parallel_chunks</strong> (<em>int</em><em>, </em><em>optional</em>) – Baseline fan-out for multi-value queries. Each chunk counts
+against the rate limit, so raise it only for pulls you know are large.</p></li>
 </ul>
 </dd>
 </dl>
@@ -204,9 +204,9 @@ rate-limit quota, so raise it only for pulls you know are large.</p></li>
 <span class="sig-name descname"><span class="pre">adapter</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">ClassVar</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'waterdata'</span></span><a class="headerlink" href="#dataretrieval.waterdata.WaterdataConfiguration.adapter" title="Link to this definition"></a></dt>
 <dd><p>The adapter this configuration targets, by the name of the module a
 caller imports. <code class="docutils literal notranslate"><span class="pre">None</span></code> on the package-wide <code class="xref py py-class docutils literal notranslate"><span class="pre">Configuration</span></code>,
-which every adapter reads. A <code class="docutils literal notranslate"><span class="pre">ClassVar</span></code>, not a field: the adapter is a
-property of the class, which is what stops the caller restating it at
-every call site and stops the roster being listed twice.</p>
+which every adapter reads. A <code class="docutils literal notranslate"><span class="pre">ClassVar</span></code>, not a field. The adapter is a
+property of the class, so the caller does not restate it at every call
+site and the roster is listed once.</p>
 </dd></dl>
 
 </dd></dl>
@@ -785,15 +785,14 @@ collection supports.</p></li>
 <dd><p>Query a Water Data OGC API collection with an arbitrary CQL2 filter.</p>
 <p>Sends <code class="docutils literal notranslate"><span class="pre">cql</span></code> as a CQL2 filter against <code class="docutils literal notranslate"><span class="pre">collection</span></code> and returns the matching
 features, shaped like the typed getters (<code class="docutils literal notranslate"><span class="pre">get_daily</span></code>, <code class="docutils literal notranslate"><span class="pre">get_continuous</span></code>,
-…): the wire <code class="docutils literal notranslate"><span class="pre">id</span></code> renamed to the collection’s id column, columns ordered and
+…): the API’s <code class="docutils literal notranslate"><span class="pre">id</span></code> renamed to the collection’s id column, columns ordered and
 sorted, and dtypes coerced. Use it when you need a predicate the typed
-getters can’t express — a top-level <code class="docutils literal notranslate"><span class="pre">or</span></code>, <code class="docutils literal notranslate"><span class="pre">like</span></code> with <code class="docutils literal notranslate"><span class="pre">%</span></code> wildcards,
+getters can’t express: a top-level <code class="docutils literal notranslate"><span class="pre">or</span></code>, <code class="docutils literal notranslate"><span class="pre">like</span></code> with <code class="docutils literal notranslate"><span class="pre">%</span></code> wildcards,
 comparison operators, nested boolean trees, or a geometry predicate beyond a
-bounding box; prefer a typed getter when one covers the query.</p>
+bounding box. Prefer a typed getter when one covers the query.</p>
 <p>The request is a single POST with the <code class="docutils literal notranslate"><span class="pre">cql</span></code> body sent verbatim, so there
 are no multi-value arguments to chunk: narrow a query whose URL or body
-would exceed the server’s size cap rather than relying on automatic
-chunking.</p>
+would exceed the server’s size cap.</p>
 <p>The CQL2 grammar is documented at
 <a class="reference external" href="https://api.waterdata.usgs.gov/docs/ogcapi/complex-queries/">https://api.waterdata.usgs.gov/docs/ogcapi/complex-queries/</a>.</p>
 <dl class="field-list simple">
@@ -1122,7 +1121,7 @@ unknown.</p></li>
 <li><p><strong>reading_type</strong> (<em>string</em><em> or </em><em>iterable</em><em> of </em><em>strings</em><em>, </em><em>optional</em>) – Distinguishes field-measurement readings from measurements. Readings have a
 value of ReferencePrimary; measurements are Discharge or MeanGageHeight.</p></li>
 <li><p><strong>time_of_day</strong> (<em>string</em><em> or </em><em>iterable</em><em> of </em><em>strings</em><em>, </em><em>optional</em>) – The time of day the field measurement was taken. If null, the time of day is
-unknown. The time column holds only the date.</p></li>
+unknown. The time column contains only the date.</p></li>
 <li><p><strong>year</strong> (<em>integer</em><em> or </em><em>list</em><em> of </em><em>integers</em><em>, </em><em>optional</em>) – The calendar year the field measurement was taken.</p></li>
 <li><p><strong>properties</strong> (<em>string</em><em> or </em><em>iterable</em><em> of </em><em>strings</em><em>, </em><em>optional</em>) – The columns to return from the query. See the
 field-measurements schema in the OpenAPI reference for the available
@@ -1297,10 +1296,9 @@ collection supports.</p></li>
 <dt class="sig sig-object py" id="dataretrieval.waterdata.get_field_measurements_metadata">
 <span class="sig-prename descclassname"><span class="pre">dataretrieval.waterdata.</span></span><span class="sig-name descname"><span class="pre">get_field_measurements_metadata</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">monitoring_location_id</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Iterable</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">parameter_code</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Iterable</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">parameter_name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Iterable</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">parameter_description</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Iterable</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">begin</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Iterable</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">end</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Iterable</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">last_modified</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Iterable</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">properties</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Iterable</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">skip_geometry</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bbox</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">float</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">limit</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">filter</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">filter_lang</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">FILTER_LANG</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">convert_type</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_rows</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">reading_type</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Iterable</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sublocation_identifier</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Iterable</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">queryables</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">pd.DataFrame</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="utils.html#dataretrieval.utils.BaseMetadata" title="dataretrieval.utils.BaseMetadata"><span class="pre">BaseMetadata</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../_modules/dataretrieval/waterdata/metadata.html#get_field_measurements_metadata"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#dataretrieval.waterdata.get_field_measurements_metadata" title="Link to this definition"></a></dt>
 <dd><p>Get field-measurement metadata: one row per (location, parameter) series.</p>
-<p>Each row describes a single field-measurement series — what parameter is
+<p>Each row describes a single field-measurement series: what parameter is
 measured at the location, the period of record (<code class="docutils literal notranslate"><span class="pre">begin</span></code> / <code class="docutils literal notranslate"><span class="pre">end</span></code>), the
-units, and so on — without returning the underlying observations
-themselves. Use <a class="reference internal" href="#dataretrieval.waterdata.get_field_measurements" title="dataretrieval.waterdata.get_field_measurements"><code class="xref py py-func docutils literal notranslate"><span class="pre">get_field_measurements()</span></code></a> to fetch the values.</p>
+units, and so on. Use <a class="reference internal" href="#dataretrieval.waterdata.get_field_measurements" title="dataretrieval.waterdata.get_field_measurements"><code class="xref py py-func docutils literal notranslate"><span class="pre">get_field_measurements()</span></code></a> to fetch the values.</p>
 <p>This is the discrete-measurement analogue to
 <a class="reference internal" href="#dataretrieval.waterdata.get_time_series_metadata" title="dataretrieval.waterdata.get_time_series_metadata"><code class="xref py py-func docutils literal notranslate"><span class="pre">get_time_series_metadata()</span></code></a> (which describes daily and continuous
 series). It is primarily useful for inventory queries: which
@@ -1910,7 +1908,7 @@ drainage area.</p></li>
 <li><p><strong>uses_daylight_savings</strong> (<em>string</em><em> or </em><em>iterable</em><em> of </em><em>strings</em><em>, </em><em>optional</em>) – A flag indicating whether a monitoring location uses daylight savings.</p></li>
 <li><p><strong>construction_date</strong> (<em>string</em><em> or </em><em>iterable</em><em> of </em><em>strings</em><em>, </em><em>optional</em>) – Date the well was completed. The service records it at day, month, or
 year precision (<code class="docutils literal notranslate"><span class="pre">&quot;19950812&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;199508&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;2005&quot;</span></code>), so the
-returned column holds these strings as sent.</p></li>
+returned column contains these strings as sent.</p></li>
 <li><p><strong>aquifer_code</strong> (<em>string</em><em> or </em><em>iterable</em><em> of </em><em>strings</em><em>, </em><em>optional</em>) – Local aquifers in the USGS water resources data base are identified by a
 geohydrologic unit code (a three-digit number related to the age of the
 formation, followed by a 4 or 5 character abbreviation for the geologic
@@ -2053,7 +2051,7 @@ timestamp. Missing timestamps (<code class="docutils literal notranslate"><span 
 <li><p><strong>window</strong> (string or <code class="docutils literal notranslate"><span class="pre">pandas.Timedelta</span></code>, default <code class="docutils literal notranslate"><span class="pre">&quot;PT7M30S&quot;</span></code>) – <p>How far before and after each target to search, as an ISO 8601
 duration (<code class="docutils literal notranslate"><span class="pre">&quot;PT7M30S&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;PT15M&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;PT1H&quot;</span></code>, etc.); an
 observation matches if it lies within <code class="docutils literal notranslate"><span class="pre">window</span></code> of the target.
-Also accepts any other form <code class="docutils literal notranslate"><span class="pre">pandas.Timedelta</span></code> parses —
+Also accepts any other form <code class="docutils literal notranslate"><span class="pre">pandas.Timedelta</span></code> parses:
 <code class="docutils literal notranslate"><span class="pre">HH:MM:SS</span></code> (<code class="docutils literal notranslate"><span class="pre">&quot;00:07:30&quot;</span></code>), pandas shorthand (<code class="docutils literal notranslate"><span class="pre">&quot;7min30s&quot;</span></code>,
 <code class="docutils literal notranslate"><span class="pre">&quot;450s&quot;</span></code>), or a <code class="docutils literal notranslate"><span class="pre">pd.Timedelta</span></code> directly. See the
 <a class="reference external" href="https://pandas.pydata.org/docs/reference/api/pandas.Timedelta.html">pandas.Timedelta docs</a>
@@ -2066,7 +2064,7 @@ matches a 15-minute continuous gage; widen (e.g.
 </p></li>
 <li><p><strong>on_tie</strong> ({“first”, “last”, “mean”}, default <code class="docutils literal notranslate"><span class="pre">&quot;first&quot;</span></code>) – <p>How to resolve ties when two observations are exactly equidistant
 from a target (which happens when the target falls at the midpoint
-between grid points — e.g. target <code class="docutils literal notranslate"><span class="pre">10:22:30</span></code> for a 15-minute
+between grid points, e.g. target <code class="docutils literal notranslate"><span class="pre">10:22:30</span></code> for a 15-minute
 gage).</p>
 <ul>
 <li><p><code class="docutils literal notranslate"><span class="pre">&quot;first&quot;</span></code>: keep the earlier observation.</p></li>
@@ -2077,11 +2075,11 @@ the target, since no real observation exists at the midpoint.</p></li>
 </p></li>
 <li><p><strong>**kwargs</strong> – Additional keyword arguments forwarded to <code class="docutils literal notranslate"><span class="pre">get_continuous</span></code> (e.g.
 <code class="docutils literal notranslate"><span class="pre">statistic_id</span></code>, <code class="docutils literal notranslate"><span class="pre">approval_status</span></code>, <code class="docutils literal notranslate"><span class="pre">properties</span></code>). Passing <code class="docutils literal notranslate"><span class="pre">time</span></code>,
-<code class="docutils literal notranslate"><span class="pre">filter</span></code>, or <code class="docutils literal notranslate"><span class="pre">filter_lang</span></code> raises <code class="docutils literal notranslate"><span class="pre">TypeError</span></code> — this function builds those
-itself. A caller-provided <code class="docutils literal notranslate"><span class="pre">properties</span></code> list has <code class="docutils literal notranslate"><span class="pre">time</span></code> and
-<code class="docutils literal notranslate"><span class="pre">monitoring_location_id</span></code> when either is omitted: the match is computed against
-the first and grouped by the second, so the returned frame includes both columns
-even when they were not requested.</p></li>
+<code class="docutils literal notranslate"><span class="pre">filter</span></code>, or <code class="docutils literal notranslate"><span class="pre">filter_lang</span></code> raises <code class="docutils literal notranslate"><span class="pre">TypeError</span></code>, because this function
+builds those itself. A caller-provided <code class="docutils literal notranslate"><span class="pre">properties</span></code> list has <code class="docutils literal notranslate"><span class="pre">time</span></code> and
+<code class="docutils literal notranslate"><span class="pre">monitoring_location_id</span></code> added when either is omitted: the match is computed
+against the first and grouped by the second, so the returned frame includes both
+columns even when they were not requested.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
@@ -2112,13 +2110,13 @@ omitted; no warning is raised.</p></li>
 <p><em>Window sizing and ties.</em> When <code class="docutils literal notranslate"><span class="pre">window</span></code> is exactly half the service
 cadence, most targets’ windows contain a single observation and
 <code class="docutils literal notranslate"><span class="pre">on_tie</span></code> has no effect. Ties arise only when a target falls exactly at the
-midpoint between two grid observations — rare in practice but possible.
+midpoint between two grid observations.
 Setting <code class="docutils literal notranslate"><span class="pre">window</span></code> to a full cadence (or larger) guarantees at least one
 observation per target in steady state at the cost of more bytes per
 response.</p>
 <p><em>Why windowed CQL rather than sort+limit.</em> The API’s documented <code class="docutils literal notranslate"><span class="pre">sortby</span></code> parameter
 would make this a trivial query per target (<code class="docutils literal notranslate"><span class="pre">filter</span></code> by <code class="docutils literal notranslate"><span class="pre">time</span> <span class="pre">&lt;=</span> <span class="pre">t</span></code> and <code class="docutils literal notranslate"><span class="pre">limit</span>
-<span class="pre">1</span></code>), but it is per-query — you would need one HTTP round-trip per target. The CQL
+<span class="pre">1</span></code>), but it applies to a whole query, so N targets would take N requests. The CQL
 <code class="docutils literal notranslate"><span class="pre">OR</span></code>-chain approach combines all N targets into one request (auto-chunked when the
 URL is long).</p>
 <p class="rubric">Examples</p>
@@ -2179,13 +2177,13 @@ See <a class="reference internal" href="#dataretrieval.waterdata.get_time_series
 <li><p><strong>last_modified</strong> (<em>string</em><em>, </em><em>optional</em>) – Same datetime grammar as <code class="docutils literal notranslate"><span class="pre">time</span></code>; filters on the database
 last-modified timestamp (useful for incremental ETL polling).</p></li>
 <li><p><strong>water_year</strong> (<em>int</em><em> or </em><em>list</em><em> of </em><em>ints</em><em>, </em><em>optional</em>) – Calendar / water-year filters on the peak event. The water year ends
-September 30 (e.g. WY2024 = Oct 1, 2023 – Sep 30, 2024).</p></li>
+September 30 (e.g. WY2024 = Oct 1, 2023 to Sep 30, 2024).</p></li>
 <li><p><strong>year</strong> (<em>int</em><em> or </em><em>list</em><em> of </em><em>ints</em><em>, </em><em>optional</em>) – Calendar / water-year filters on the peak event. The water year ends
-September 30 (e.g. WY2024 = Oct 1, 2023 – Sep 30, 2024).</p></li>
+September 30 (e.g. WY2024 = Oct 1, 2023 to Sep 30, 2024).</p></li>
 <li><p><strong>month</strong> (<em>int</em><em> or </em><em>list</em><em> of </em><em>ints</em><em>, </em><em>optional</em>) – Calendar / water-year filters on the peak event. The water year ends
-September 30 (e.g. WY2024 = Oct 1, 2023 – Sep 30, 2024).</p></li>
+September 30 (e.g. WY2024 = Oct 1, 2023 to Sep 30, 2024).</p></li>
 <li><p><strong>day</strong> (<em>int</em><em> or </em><em>list</em><em> of </em><em>ints</em><em>, </em><em>optional</em>) – Calendar / water-year filters on the peak event. The water year ends
-September 30 (e.g. WY2024 = Oct 1, 2023 – Sep 30, 2024).</p></li>
+September 30 (e.g. WY2024 = Oct 1, 2023 to Sep 30, 2024).</p></li>
 <li><p><strong>peak_since</strong> (<em>int</em><em> or </em><em>list</em><em> of </em><em>ints</em><em>, </em><em>optional</em>) – Filter on the year since which the peak value has been the record (the API
 serves this field as an integer; many rows are <code class="docutils literal notranslate"><span class="pre">null</span></code>).</p></li>
 <li><p><strong>qualifier</strong> (<em>string</em><em> or </em><em>iterable</em><em> of </em><em>strings</em><em>, </em><em>optional</em>) – Any qualifiers associated with an observation, for instance whether a
@@ -2269,7 +2267,7 @@ collection supports.</p></li>
 <span class="sig-prename descclassname"><span class="pre">dataretrieval.waterdata.</span></span><span class="sig-name descname"><span class="pre">get_queryables</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">collection</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">pd.DataFrame</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="utils.html#dataretrieval.utils.BaseMetadata" title="dataretrieval.utils.BaseMetadata"><span class="pre">BaseMetadata</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../_modules/dataretrieval/waterdata/reference.html#get_queryables"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#dataretrieval.waterdata.get_queryables" title="Link to this definition"></a></dt>
 <dd><p>List the queryable properties of a Water Data API collection.</p>
 <p>Every OGC collection (<code class="docutils literal notranslate"><span class="pre">daily</span></code>, <code class="docutils literal notranslate"><span class="pre">continuous</span></code>, <code class="docutils literal notranslate"><span class="pre">monitoring-locations</span></code>,
-…) lists the set of properties that can be filtered on – exposed as
+…) lists the set of properties that can be filtered on, exposed as
 the typed keyword arguments of the matching <code class="docutils literal notranslate"><span class="pre">get_*</span></code> function, and usable
 directly in a CQL2 <code class="docutils literal notranslate"><span class="pre">filter</span></code>. This function returns that set, so you can
 discover the available filters programmatically and monitor them for
@@ -2311,12 +2309,12 @@ property name), <code class="docutils literal notranslate"><span class="pre">typ
 <p>Returns the current rating tables for one or more active USGS streamgages.
 The catalog hosts three file types:</p>
 <ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">&quot;exsa&quot;</span></code> — expanded shift-adjusted rating (default). Adds a <code class="docutils literal notranslate"><span class="pre">SHIFT</span></code>
+<li><p><code class="docutils literal notranslate"><span class="pre">&quot;exsa&quot;</span></code>: expanded shift-adjusted rating (default). Adds a <code class="docutils literal notranslate"><span class="pre">SHIFT</span></code>
 column to <code class="docutils literal notranslate"><span class="pre">&quot;base&quot;</span></code> indicating the current shift for each <code class="docutils literal notranslate"><span class="pre">INDEP</span></code>.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">&quot;base&quot;</span></code> — three columns: <code class="docutils literal notranslate"><span class="pre">INDEP</span></code> (typically gage height, ft);
+<li><p><code class="docutils literal notranslate"><span class="pre">&quot;base&quot;</span></code> has three columns: <code class="docutils literal notranslate"><span class="pre">INDEP</span></code> (typically gage height, ft);
 <code class="docutils literal notranslate"><span class="pre">DEP</span></code> (typically discharge, ft^3/s); <code class="docutils literal notranslate"><span class="pre">STOR</span></code> (”<code class="docutils literal notranslate"><span class="pre">*</span></code>” marks fixed
 points of the rating).</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">&quot;corr&quot;</span></code> — three columns: <code class="docutils literal notranslate"><span class="pre">INDEP</span></code>; <code class="docutils literal notranslate"><span class="pre">CORR</span></code> (correction for that
+<li><p><code class="docutils literal notranslate"><span class="pre">&quot;corr&quot;</span></code> has three columns: <code class="docutils literal notranslate"><span class="pre">INDEP</span></code>; <code class="docutils literal notranslate"><span class="pre">CORR</span></code> (correction for that
 value); <code class="docutils literal notranslate"><span class="pre">CORRINDEP</span></code> (corrected INDEP).</p></li>
 </ul>
 <p>See <a class="reference external" href="https://api.waterdata.usgs.gov/docs/stac/">https://api.waterdata.usgs.gov/docs/stac/</a> for the upstream service
@@ -2333,7 +2331,7 @@ determine the result set.</p></li>
 (the default), the parsed <code class="docutils literal notranslate"><span class="pre">DataFrame</span></code> is returned without
 persisting the bytes to disk; <code class="docutils literal notranslate"><span class="pre">df.attrs[&quot;url&quot;]</span></code> still records
 where each rating came from.</p></li>
-<li><p><strong>time</strong> (<em>string</em><em>, </em><em>date</em><em>, </em><em>datetime</em><em>, or </em><em>pandas.Timestamp</em><em>, or </em><em>a list</em><em> of </em><em>them</em><em>, </em><em>optional</em>) – STAC <code class="docutils literal notranslate"><span class="pre">datetime</span></code> filter — a single date / datetime, an interval
+<li><p><strong>time</strong> (<em>string</em><em>, </em><em>date</em><em>, </em><em>datetime</em><em>, or </em><em>pandas.Timestamp</em><em>, or </em><em>a list</em><em> of </em><em>them</em><em>, </em><em>optional</em>) – STAC <code class="docutils literal notranslate"><span class="pre">datetime</span></code> filter: a single date / datetime, an interval
 (<code class="docutils literal notranslate"><span class="pre">&quot;start/end&quot;</span></code>, optionally half-bounded with <code class="docutils literal notranslate"><span class="pre">..</span></code>), or a list of
 two values with <code class="docutils literal notranslate"><span class="pre">None</span></code> for an open end (<code class="docutils literal notranslate"><span class="pre">[&quot;2026-04-29&quot;,</span> <span class="pre">None]</span></code>).
 An interval string is read like the list form: each side is
@@ -2379,12 +2377,12 @@ as returned by the search endpoint.</p>
 </ul>
 </dd>
 <dt class="field-odd">Warns<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>SkippedRatingWarning</strong> – One feature of the batch failed <em>deterministically</em> – a stale catalog entry
-(404 on its data asset), a feature with no data asset, a malformed RDB file.
+<dd class="field-odd"><p><strong>SkippedRatingWarning</strong> – One feature of the batch failed <em>permanently</em>: a stale catalog entry
+(404 on its data asset), a feature with no data asset, or a malformed RDB file.
 That feature is skipped and its id is absent from the returned dict; the rest of
 the batch is unaffected. A monitoring location with no published rating never
-produces a warning – it matches no feature in the search, so there is nothing
-to skip. See
+produces a warning, because it matches no feature in the search and there is
+nothing to skip. See
 <a class="reference internal" href="exceptions.html#dataretrieval.exceptions.SkippedItemWarning" title="dataretrieval.exceptions.SkippedItemWarning"><code class="xref py py-class docutils literal notranslate"><span class="pre">SkippedItemWarning</span></code></a> for the policy
 (transients never skip) and the <code class="docutils literal notranslate"><span class="pre">filterwarnings</span></code> call that makes a skip fatal.</p>
 </dd>
@@ -2605,7 +2603,7 @@ numeric types. For each
 <code class="docutils literal notranslate"><span class="pre">&lt;prefix&gt;Date</span></code> / <code class="docutils literal notranslate"><span class="pre">&lt;prefix&gt;Time</span></code> / <code class="docutils literal notranslate"><span class="pre">&lt;prefix&gt;TimeZone</span></code> triplet in
 the response (e.g. <code class="docutils literal notranslate"><span class="pre">Activity_StartDate</span></code>, <code class="docutils literal notranslate"><span class="pre">Activity_StartTime</span></code>,
 <code class="docutils literal notranslate"><span class="pre">Activity_StartTimeZone</span></code>), an additional <code class="docutils literal notranslate"><span class="pre">&lt;prefix&gt;DateTime</span></code> column
-is appended holding a UTC <code class="docutils literal notranslate"><span class="pre">Timestamp</span></code> derived from the three. The
+is appended containing a UTC <code class="docutils literal notranslate"><span class="pre">Timestamp</span></code> derived from the three. The
 original Date/Time/TimeZone columns are left intact; rows whose
 timezone abbreviation is not recognized resolve to <code class="docutils literal notranslate"><span class="pre">NaT</span></code>. Rows are
 sorted by <code class="docutils literal notranslate"><span class="pre">Activity_StartDateTime</span></code> when present (the API’s default
@@ -2651,7 +2649,7 @@ order is unstable).</p></li>
 <a class="reference external" href="https://api.waterdata.usgs.gov/samples-data/docs">https://api.waterdata.usgs.gov/samples-data/docs</a>. The service returns one
 row per (characteristic group, characteristic, user-supplied characteristic)
 combination with result and activity counts and the first / most recent
-activity dates — useful for taking inventory of what discrete-sample data
+activity dates. Use it to take inventory of what discrete-sample data
 exists at a monitoring location before pulling the underlying observations
 with <a class="reference internal" href="#dataretrieval.waterdata.get_samples" title="dataretrieval.waterdata.get_samples"><code class="xref py py-func docutils literal notranslate"><span class="pre">get_samples()</span></code></a>.</p>
 <p>The summary service is single-site only: it accepts exactly one monitoring
@@ -2981,7 +2979,7 @@ Examples:</p>
 </p></li>
 <li><p><strong>begin</strong> (<em>string</em><em> or </em><em>iterable</em><em> of </em><em>strings</em><em>, </em><em>optional</em>) – <p>The datetime of the earliest observation in the time series, in UTC
 with a time zone. Together with end, this field represents the period
-of record of a time series. Note that some time series may have large
+of record of a time series. Some time series may have large
 gaps in their collection record. You can query this field using
 date-times or intervals, adhering to RFC 3339, or using ISO 8601
 duration objects. Intervals may be bounded or half-bounded (double-dots
@@ -3044,9 +3042,9 @@ Examples:</p>
 </ul>
 </div></blockquote>
 </p></li>
-<li><p><strong>begin_utc</strong> (<em>string</em><em> or </em><em>iterable</em><em> of </em><em>strings</em><em>, </em><em>optional</em>) – Deprecated, as <code class="docutils literal notranslate"><span class="pre">hydrologic_unit_code</span></code> is: in v1, <code class="docutils literal notranslate"><span class="pre">begin</span></code> holds this
+<li><p><strong>begin_utc</strong> (<em>string</em><em> or </em><em>iterable</em><em> of </em><em>strings</em><em>, </em><em>optional</em>) – Deprecated, as <code class="docutils literal notranslate"><span class="pre">hydrologic_unit_code</span></code> is: in v1, <code class="docutils literal notranslate"><span class="pre">begin</span></code> contains this
 value.</p></li>
-<li><p><strong>end_utc</strong> (<em>string</em><em> or </em><em>iterable</em><em> of </em><em>strings</em><em>, </em><em>optional</em>) – Deprecated, as <code class="docutils literal notranslate"><span class="pre">hydrologic_unit_code</span></code> is: in v1, <code class="docutils literal notranslate"><span class="pre">end</span></code> holds this
+<li><p><strong>end_utc</strong> (<em>string</em><em> or </em><em>iterable</em><em> of </em><em>strings</em><em>, </em><em>optional</em>) – Deprecated, as <code class="docutils literal notranslate"><span class="pre">hydrologic_unit_code</span></code> is: in v1, <code class="docutils literal notranslate"><span class="pre">end</span></code> contains this
 value.</p></li>
 <li><p><strong>unit_of_measure</strong> (<em>string</em><em> or </em><em>iterable</em><em> of </em><em>strings</em><em>, </em><em>optional</em>) – A human-readable description of the units of measurement associated
 with an observation.</p></li>
@@ -3141,36 +3139,36 @@ collection supports.</p></li>
 <span class="sig-prename descclassname"><span class="pre">dataretrieval.waterdata.</span></span><span class="sig-name descname"><span class="pre">parallel_chunks</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">n</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Iterator</span><span class="p"><span class="pre">[</span></span><span class="pre">None</span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../_modules/dataretrieval/ogc/chunking.html#parallel_chunks"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#dataretrieval.waterdata.parallel_chunks" title="Link to this definition"></a></dt>
 <dd><p>Fan the OGC getters’ multi-value requests out into <code class="docutils literal notranslate"><span class="pre">n</span></code> parallel chunks.</p>
 <p>By default the Water Data / NGWMN getters chunk a request only as much as the
-server’s ~8 KB URL-byte limit forces — the fewest chunks that fit. That default can
-split less than a large pull benefits from. Because every chunk paginates, splitting
-a large result further costs little or no extra quota <em>as long as each chunk still
-spans many pages</em> — rows-per-chunk far exceeding the page size (ten states pulled as
-one request page nearly as many times as ten per-state requests would). When a split
-leaves each chunk only a page or two, its partial final page is extra, so finer
-chunks do add some requests. This context manager lets a caller who knows their pull
-is large request that finer split. The result is roughly the same pages in more,
-smaller chunks, which gives smoother progress, more even concurrency, and a smaller
-unit of retry/resume.</p>
-<p>A per-call setting rather than an environment variable, and scoped to a
-<code class="docutils literal notranslate"><span class="pre">with</span></code> block: ADR 0009. Outside any block the getters use the
+server’s ~8 KB URL-byte limit forces, so the plan has the fewest chunks that fit.
+That default can split less than a large pull benefits from. Because every chunk
+paginates, splitting a large result further costs little or no extra quota <em>as long
+as each chunk still spans many pages</em>, with rows-per-chunk far exceeding the page
+size (ten states pulled as one request page nearly as many times as ten per-state
+requests would). When a split leaves each chunk only a page or two, its partial
+final page is extra, so finer chunks do add some requests. This context manager lets
+a caller who knows their pull is large request that finer split. The result is
+roughly the same pages in more, smaller chunks, which gives smoother progress, more
+even concurrency, and a smaller unit of retry/resume.</p>
+<p>A per-call setting scoped to a <code class="docutils literal notranslate"><span class="pre">with</span></code> block, with no environment
+variable (ADR 0009). Outside any block the getters use the
 conservative default. Only the OGC getters (Water Data, NGWMN) read this;
 wrapping a call to any other adapter in the block is a no-op.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>n</strong> (<em>int</em>) – <p>The number of chunks to fan the whole call out into — a positive integer such as
+<dd class="field-odd"><p><strong>n</strong> (<em>int</em>) – <p>The number of chunks to fan the whole call out into: a positive integer such as
 <code class="docutils literal notranslate"><span class="pre">2</span></code>, <code class="docutils literal notranslate"><span class="pre">8</span></code>, or <code class="docutils literal notranslate"><span class="pre">32</span></code>. It caps the plan’s <em>total</em> chunk count (the cartesian
-product across every multi-value argument combined, not per argument), so
+product across every multi-value argument combined), so
 several multi-value arguments cannot multiply past it. The cap is a ceiling,
 never exceeded: the actual count is bounded below by what the ~8 KB URL limit
 already forces and above by <code class="docutils literal notranslate"><span class="pre">n</span></code>. So an <code class="docutils literal notranslate"><span class="pre">n</span></code> larger than the input allows
 yields one chunk per value, and with several multi-value arguments the total may
 be somewhat below <code class="docutils literal notranslate"><span class="pre">n</span></code> because splits are whole (the plan can’t always divide
 evenly onto <code class="docutils literal notranslate"><span class="pre">n</span></code>). <code class="docutils literal notranslate"><span class="pre">n=1</span></code> requests no extra fan-out.</p>
-<p>Each chunk fetches at least one page, so it costs at least one
-request against your hourly rate limit — a larger <code class="docutils literal notranslate"><span class="pre">n</span></code> spends more
-quota. How many chunks run <em>at once</em> is capped separately by
+<p>Each chunk fetches at least one page, so each counts as at least one
+request against your hourly rate limit, and a larger <code class="docutils literal notranslate"><span class="pre">n</span></code> uses more
+quota. How many chunks run concurrently is capped separately by
 the <code class="docutils literal notranslate"><span class="pre">concurrency</span></code> setting (default 32), so an <code class="docutils literal notranslate"><span class="pre">n</span></code> beyond that
-adds quota without adding parallelism; the useful range is roughly
+adds quota without adding concurrency; the useful range is roughly
 <code class="docutils literal notranslate"><span class="pre">2</span></code> up to the effective <code class="docutils literal notranslate"><span class="pre">concurrency</span></code>.</p>
 </p>
 </dd>
@@ -3178,9 +3176,8 @@ adds quota without adding parallelism; the useful range is roughly
 <dd class="field-even"><p><em>None</em></p>
 </dd>
 <dt class="field-odd">Raises<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>ValueError</strong> – If <code class="docutils literal notranslate"><span class="pre">n</span></code> is not a positive integer — raised on <code class="docutils literal notranslate"><span class="pre">with</span></code> entry, before
-    any request is issued, so an invalid value raises rather than
-    doing nothing.</p>
+<dd class="field-odd"><p><strong>ValueError</strong> – If <code class="docutils literal notranslate"><span class="pre">n</span></code> is not a positive integer. Raised on <code class="docutils literal notranslate"><span class="pre">with</span></code> entry, before
+    any request is issued.</p>
 </dd>
 </dl>
 <p class="rubric">Notes</p>
@@ -3193,13 +3190,13 @@ independently, then the combined result is sorted and truncated to
 <code class="docutils literal notranslate"><span class="pre">max_rows</span></code>. So a call with <code class="docutils literal notranslate"><span class="pre">max_rows</span></code> set returns a <em>different</em>
 (though still valid and deterministically sorted) row set inside a
 <code class="docutils literal notranslate"><span class="pre">parallel_chunks</span></code> block than without one. The cap applies to the
-union of the chunks, not to one sequence. Do not combine a small
+union of the chunks. Do not combine a small
 <code class="docutils literal notranslate"><span class="pre">max_rows</span></code> preview with <code class="docutils literal notranslate"><span class="pre">parallel_chunks</span></code> if you need exactly the
 rows the un-fanned call would return.</p></li>
 <li><p>Resumability: a single request either fully succeeds or fully fails,
 but a fanned-out call can fail partway (e.g. a mid-call rate-limit) and
 raise a resumable <code class="xref py py-class docutils literal notranslate"><span class="pre">ChunkInterrupted</span></code>
-(or <code class="docutils literal notranslate"><span class="pre">QuotaExhausted</span></code>) holding the completed chunks. Finish the
+(or <code class="docutils literal notranslate"><span class="pre">QuotaExhausted</span></code>) with the completed chunks. Finish the
 call with <code class="docutils literal notranslate"><span class="pre">exc.call.resume()</span></code>.</p></li>
 <li><p>Cross-chunk de-duplication keys on the feature <code class="docutils literal notranslate"><span class="pre">id</span></code>; features
 with no <code class="docutils literal notranslate"><span class="pre">id</span></code> can’t be deduped, so overlapping filter clauses split

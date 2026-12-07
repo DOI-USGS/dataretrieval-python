@@ -6,7 +6,7 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>USGS Water-Use Data (NWDC) &mdash; dataretrieval 0.1.dev1+g664b7344b documentation</title>
+  <title>USGS Water-Use Data (NWDC) &mdash; dataretrieval 0.1.dev1+g14afa95b8 documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../_static/nbsphinx-code-cells.css?v=2aa19091" />
@@ -14,7 +14,7 @@
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=380f497f"></script>
+      <script src="../_static/documentation_options.js?v=b6ab456f"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -71,7 +71,7 @@
 </li>
 <li class="toctree-l2"><a class="reference internal" href="index.html#simple-uses-of-the-dataretrieval-package">Simple uses of the <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> package</a></li>
 <li class="toctree-l2"><a class="reference internal" href="index.html#example-notebooks-from-hydroshare">Example Notebooks from Hydroshare</a></li>
-<li class="toctree-l2"><a class="reference internal" href="index.html#using-dataretrieval-to-obtain-nation-trends-in-peak-annual-streamflow">Using <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> to obtain nation trends in peak annual streamflow</a></li>
+<li class="toctree-l2"><a class="reference internal" href="index.html#using-dataretrieval-to-obtain-national-trends-in-peak-annual-streamflow">Using <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> to obtain national trends in peak annual streamflow</a></li>
 <li class="toctree-l2"><a class="reference internal" href="index.html#duplicating-the-r-dataretrieval-vignettes-functionality">Duplicating the R <code class="docutils literal notranslate"><span class="pre">dataRetrieval</span></code> vignettes functionality</a></li>
 </ul>
 </li>
@@ -108,7 +108,7 @@
              
   <section id="USGS-Water-Use-Data-(NWDC)">
 <h1>USGS Water-Use Data (NWDC)<a class="headerlink" href="#USGS-Water-Use-Data-(NWDC)" title="Link to this heading"></a></h1>
-<p>The USGS <a class="reference external" href="https://water.usgs.gov/nwaa-data/">National Water Availability Assessment Data Companion (NWDC)</a> serves national-scale, <em>modeled</em> water-use estimates that underlie the USGS National Water Availability Assessment. Estimates are produced on a <strong>HUC12</strong> (12-digit hydrologic unit) grid and can be queried for any county, state, or hydrologic unit. They are the modern replacement for the retired legacy NWIS water-use service.</p>
+<p>The USGS <a class="reference external" href="https://water.usgs.gov/nwaa-data/">National Water Availability Assessment Data Companion (NWDC)</a> serves national-scale, <em>modeled</em> water-use estimates that underlie the USGS National Water Availability Assessment. Estimates are produced on a <strong>HUC12</strong> (12-digit hydrologic unit) grid, and you can query them for any county, state, or hydrologic unit. They are the modern replacement for the retired legacy NWIS water-use service.</p>
 <p><code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> exposes the service through a single function, <code class="docutils literal notranslate"><span class="pre">nwdc.get_wateruse</span></code>, which returns a tidy <code class="docutils literal notranslate"><span class="pre">pandas.DataFrame</span></code> plus a metadata object. Available <strong>models</strong> (categories) include:</p>
 <table class="docutils align-default">
 <thead>
@@ -138,7 +138,7 @@
 <section id="A-motivating-question">
 <h2>A motivating question<a class="headerlink" href="#A-motivating-question" title="Link to this heading"></a></h2>
 <blockquote>
-<div><p><em>Where does Wisconsin’s public water supply come from — groundwater or surface water — and when through the year is demand highest?</em></p>
+<div><p><em>Where does Wisconsin’s public water supply come from, groundwater or surface water, and when through the year is demand highest?</em></p>
 </div></blockquote>
 <p>Answering it is a typical water-use workflow: pull a state’s monthly withdrawals split by source, aggregate the HUC12 grid to a statewide time series, and look at the seasonal cycle and the groundwater/surface-water split.</p>
 <div class="nbinput nblast docutils container">
@@ -158,7 +158,7 @@
 <section id="1.-Retrieve-the-data">
 <h2>1. Retrieve the data<a class="headerlink" href="#1.-Retrieve-the-data" title="Link to this heading"></a></h2>
 <p>We request three variables for the public-supply-withdrawals model: <code class="docutils literal notranslate"><span class="pre">pswdtot</span></code> (total), <code class="docutils literal notranslate"><span class="pre">pswdgw</span></code> (groundwater source), and <code class="docutils literal notranslate"><span class="pre">pswdsw</span></code> (surface-water source), for every HUC12 in Wisconsin, monthly, for calendar year 2020.</p>
-<p>Wisconsin spans more HUC12s than fit on a single page, so the service returns the result across several pages — <code class="docutils literal notranslate"><span class="pre">get_wateruse</span></code> follows the pagination links and stitches the pages into one frame for you.</p>
+<p>Wisconsin spans more HUC12s than fit on a single page, so the service returns the result across several pages; <code class="docutils literal notranslate"><span class="pre">get_wateruse</span></code> follows the pagination links and combines the pages into one frame for you.</p>
 <div class="nbinput docutils container">
 <div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[2]:
 </pre></div>
@@ -182,7 +182,7 @@
 </div>
 <div class="output_area stderr docutils container">
 <div class="highlight"><pre>
-Retrieving: nwdc · 4 pages · 21,684 rows · 91/100 requests remaining
+Retrieving: nwdc · 4 pages · 21,684 rows · 93/100 requests remaining
 </pre></div></div>
 </div>
 <div class="nboutput docutils container">
@@ -268,7 +268,7 @@ Retrieving: nwdc · 4 pages · 21,684 rows · 91/100 requests remaining
 </table>
 </div></div>
 </div>
-<p>The frame is in <strong>long (tidy) form</strong>: one row per HUC12 and month. The <code class="docutils literal notranslate"><span class="pre">huc12_id</span></code> column is kept as a string so leading zeros are preserved, and each value column carries its unit — here <code class="docutils literal notranslate"><span class="pre">_mgd</span></code>, million gallons per day.</p>
+<p>The frame is in <strong>long (tidy) form</strong>: one row per HUC12 and month. The <code class="docutils literal notranslate"><span class="pre">huc12_id</span></code> column is a string, which preserves leading zeros, and each value column name includes its unit (here <code class="docutils literal notranslate"><span class="pre">_mgd</span></code>, million gallons per day).</p>
 </section>
 <section id="2.-Aggregate-to-a-statewide-monthly-series">
 <h2>2. Aggregate to a statewide monthly series<a class="headerlink" href="#2.-Aggregate-to-a-statewide-monthly-series" title="Link to this heading"></a></h2>
@@ -466,11 +466,11 @@ Groundwater supplies 55% of Wisconsin&#39;s public water supply
 <section id="Notes">
 <h2>Notes<a class="headerlink" href="#Notes" title="Link to this heading"></a></h2>
 <ul class="simple">
-<li><p><strong>Spatial resolution.</strong> Estimates are always returned on the HUC12 grid, regardless of the area you query. Joining <code class="docutils literal notranslate"><span class="pre">huc12_id</span></code> to a HUC12 boundary layer (for example with <code class="docutils literal notranslate"><span class="pre">geopandas</span></code>) lets you map the results.</p></li>
+<li><p><strong>Spatial resolution.</strong> The service always returns estimates on the HUC12 grid, regardless of the area you query. Joining <code class="docutils literal notranslate"><span class="pre">huc12_id</span></code> to a HUC12 boundary layer (for example with <code class="docutils literal notranslate"><span class="pre">geopandas</span></code>) lets you map the results.</p></li>
 <li><p><strong>Pick one selector.</strong> Use exactly one of <code class="docutils literal notranslate"><span class="pre">state</span></code>, <code class="docutils literal notranslate"><span class="pre">county</span></code> (5-digit FIPS), or <code class="docutils literal notranslate"><span class="pre">huc</span></code>. <code class="docutils literal notranslate"><span class="pre">state</span></code> accepts a name, postal code, or FIPS; a <code class="docutils literal notranslate"><span class="pre">huc</span></code> code’s length sets its level (<code class="docutils literal notranslate"><span class="pre">huc=&quot;04&quot;</span></code> → HUC2, <code class="docutils literal notranslate"><span class="pre">huc=&quot;07070005&quot;</span></code> → HUC8). Each selector also accepts a list (e.g. <code class="docutils literal notranslate"><span class="pre">state=[&quot;WI&quot;,</span> <span class="pre">&quot;MN&quot;]</span></code>), fanned out into one request per area and concatenated.</p></li>
 <li><p><strong>Large areas paginate.</strong> A query spanning more than <code class="docutils literal notranslate"><span class="pre">limit</span></code> HUC12s (600 by default) is split across pages; <code class="docutils literal notranslate"><span class="pre">get_wateruse</span></code> follows the links and returns a single concatenated frame. Whole-region queries (e.g. <code class="docutils literal notranslate"><span class="pre">huc=&quot;04&quot;</span></code>) may return many pages and take longer.</p></li>
 <li><p><strong>Annual data.</strong> Set <code class="docutils literal notranslate"><span class="pre">time_resolution=&quot;annualcy&quot;</span></code> (calendar year) or <code class="docutils literal notranslate"><span class="pre">&quot;annualwy&quot;</span></code> (water year) and use four-digit years for <code class="docutils literal notranslate"><span class="pre">start_date</span></code>/<code class="docutils literal notranslate"><span class="pre">end_date</span></code>; the time column comes back as <code class="docutils literal notranslate"><span class="pre">year</span></code> instead of <code class="docutils literal notranslate"><span class="pre">year_month</span></code>.</p></li>
-<li><p><strong>Other models.</strong> Swap <code class="docutils literal notranslate"><span class="pre">model</span></code> and <code class="docutils literal notranslate"><span class="pre">variable</span></code> to retrieve irrigation (<code class="docutils literal notranslate"><span class="pre">wu-irrigation-wd</span></code>) or thermoelectric (<code class="docutils literal notranslate"><span class="pre">wu-thermoelectric</span></code>) water use. See the <a class="reference external" href="https://water.usgs.gov/nwaa-data/">NWDC data catalog</a> for the variables available in each.</p></li>
+<li><p><strong>Other models.</strong> Change <code class="docutils literal notranslate"><span class="pre">model</span></code> and <code class="docutils literal notranslate"><span class="pre">variable</span></code> to retrieve irrigation (<code class="docutils literal notranslate"><span class="pre">wu-irrigation-wd</span></code>) or thermoelectric (<code class="docutils literal notranslate"><span class="pre">wu-thermoelectric</span></code>) water use. See the <a class="reference external" href="https://water.usgs.gov/nwaa-data/">NWDC data catalog</a> for the variables available in each.</p></li>
 </ul>
 </section>
 </section>

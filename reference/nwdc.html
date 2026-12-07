@@ -6,14 +6,14 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dataretrieval.nwdc &mdash; dataretrieval 0.1.dev1+g664b7344b documentation</title>
+  <title>dataretrieval.nwdc &mdash; dataretrieval 0.1.dev1+g14afa95b8 documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=380f497f"></script>
+      <script src="../_static/documentation_options.js?v=b6ab456f"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -111,11 +111,11 @@ National Water Availability Assessment</a>.
 Estimates are served on a HUC12 (12-digit hydrologic unit) spatial grid and can
 be queried for any county, state, or hydrologic unit. This is the modern
 replacement for the defunct legacy NWIS water-use service.</p>
-<p>Unlike the main Water Data getters (<a class="reference internal" href="waterdata.html#module-dataretrieval.waterdata" title="dataretrieval.waterdata"><code class="xref py py-mod docutils literal notranslate"><span class="pre">dataretrieval.waterdata</span></code></a>) and NGWMN
-(<a class="reference internal" href="ngwmn.html#module-dataretrieval.ngwmn" title="dataretrieval.ngwmn"><code class="xref py py-mod docutils literal notranslate"><span class="pre">dataretrieval.ngwmn</span></code></a>), the NWDC is a plain CSV REST service rather than
-an OGC API Features collection. This module supplies the NWDC-specific parts –
-request building, CSV parsing, the <code class="docutils literal notranslate"><span class="pre">Link</span></code>-header cursor, and the <code class="docutils literal notranslate"><span class="pre">{detail}</span></code>
-error envelope – over the service-neutral transport layer (ADR 0006).</p>
+<p>The main Water Data getters (<a class="reference internal" href="waterdata.html#module-dataretrieval.waterdata" title="dataretrieval.waterdata"><code class="xref py py-mod docutils literal notranslate"><span class="pre">dataretrieval.waterdata</span></code></a>) and NGWMN
+(<a class="reference internal" href="ngwmn.html#module-dataretrieval.ngwmn" title="dataretrieval.ngwmn"><code class="xref py py-mod docutils literal notranslate"><span class="pre">dataretrieval.ngwmn</span></code></a>) are OGC API Features collections; the NWDC is a
+plain CSV REST service. This module supplies the NWDC-specific parts
+(request building, CSV parsing, the <code class="docutils literal notranslate"><span class="pre">Link</span></code>-header cursor, and the <code class="docutils literal notranslate"><span class="pre">{detail}</span></code>
+error envelope) over the service-neutral transport layer (ADR 0006).</p>
 <p>See <a class="reference external" href="https://api.water.usgs.gov/docs/nwaa-data/">https://api.water.usgs.gov/docs/nwaa-data/</a> for the API reference and
 <a class="reference external" href="https://water.usgs.gov/nwaa-data/">https://water.usgs.gov/nwaa-data/</a> for the catalog of available models and
 variables.</p>
@@ -140,8 +140,8 @@ than the package default of 32 because every location retries
 independently, so a rate-limit episode produces this number times the retry
 count of requests; the NWDC returns no rate-limit errors at this level (verified by
 stress test) and higher has not been tested. Any configured concurrency
-overrides it – see <code class="xref py py-func docutils literal notranslate"><span class="pre">dataretrieval.configuration.concurrency()</span></code> for why the
-general setting outranks a module’s default rather than the reverse.</p>
+overrides it; see <code class="xref py py-func docutils literal notranslate"><span class="pre">dataretrieval.configuration.concurrency()</span></code> for why the
+general setting outranks a module’s default.</p>
 </dd></dl>
 
 <dl class="py data">
@@ -156,21 +156,20 @@ general setting outranks a module’s default rather than the reverse.</p>
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">dataretrieval.nwdc.</span></span><span class="sig-name descname"><span class="pre">NwdcConfiguration</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">retries</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">&lt;not</span> <span class="pre">set&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stall_timeout</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">&lt;not</span> <span class="pre">set&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">base_url</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">&lt;not</span> <span class="pre">set&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">concurrency</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">&lt;not</span> <span class="pre">set&gt;</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/dataretrieval/nwdc.html#NwdcConfiguration"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#dataretrieval.nwdc.NwdcConfiguration" title="Link to this definition"></a></dt>
 <dd><p>Settings for NWDC calls alone.</p>
 <p>No <code class="docutils literal notranslate"><span class="pre">parallel_chunks</span></code>: the NWDC is a plain CSV service, so a query
-fans out per location rather than being divided along a URL byte
-budget. There is nothing for the planner to divide more finely.</p>
-<p>Declared here rather than in <a class="reference internal" href="config.html#module-dataretrieval.configuration" title="dataretrieval.configuration"><code class="xref py py-mod docutils literal notranslate"><span class="pre">dataretrieval.configuration</span></code></a>
-(ADR 0011).</p>
+fans out per location. There is nothing for the planner to divide more
+finely.</p>
+<p>Declared here, in the module that reads it (ADR 0011).</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>retries</strong> (<em>int</em><em>, </em><em>optional</em>) – Retries attempted after a transient failure; <code class="docutils literal notranslate"><span class="pre">0</span></code> disables retrying.</p></li>
 <li><p><strong>stall_timeout</strong> (<em>float</em><em>, </em><em>optional</em>) – Seconds a call may go without receiving any data before retrying
 stops.</p></li>
-<li><p><strong>base_url</strong> (<em>str</em><em>, </em><em>optional</em>) – Endpoint to send NWDC requests to, instead of the service’s own
-(<code class="docutils literal notranslate"><span class="pre">WATERUSE_URL</span></code>). A <code class="docutils literal notranslate"><span class="pre">rel=&quot;next&quot;</span></code> cursor is then followed only
+<li><p><strong>base_url</strong> (<em>str</em><em>, </em><em>optional</em>) – Endpoint to send NWDC requests to, replacing
+<code class="docutils literal notranslate"><span class="pre">WATERUSE_URL</span></code>. A <code class="docutils literal notranslate"><span class="pre">rel=&quot;next&quot;</span></code> cursor is then followed only
 back to that host, since the service’s own host aliases mean
-nothing there. Code only: the file and the environment refuse it.</p></li>
-<li><p><strong>concurrency</strong> (<em>int</em><em> or </em><em>str</em><em>, </em><em>optional</em>) – Cap on simultaneous sub-requests, or <code class="docutils literal notranslate"><span class="pre">&quot;unbounded&quot;</span></code>.</p></li>
+nothing there. Code only: the file and the environment reject it.</p></li>
+<li><p><strong>concurrency</strong> (<em>int</em><em> or </em><em>str</em><em>, </em><em>optional</em>) – Maximum number of chunks fetched concurrently, or <code class="docutils literal notranslate"><span class="pre">&quot;unbounded&quot;</span></code>.</p></li>
 </ul>
 </dd>
 </dl>
@@ -179,9 +178,9 @@ nothing there. Code only: the file and the environment refuse it.</p></li>
 <span class="sig-name descname"><span class="pre">adapter</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">ClassVar</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'nwdc'</span></span><a class="headerlink" href="#dataretrieval.nwdc.NwdcConfiguration.adapter" title="Link to this definition"></a></dt>
 <dd><p>The adapter this configuration targets, by the name of the module a
 caller imports. <code class="docutils literal notranslate"><span class="pre">None</span></code> on the package-wide <code class="xref py py-class docutils literal notranslate"><span class="pre">Configuration</span></code>,
-which every adapter reads. A <code class="docutils literal notranslate"><span class="pre">ClassVar</span></code>, not a field: the adapter is a
-property of the class, which is what stops the caller restating it at
-every call site and stops the roster being listed twice.</p>
+which every adapter reads. A <code class="docutils literal notranslate"><span class="pre">ClassVar</span></code>, not a field. The adapter is a
+property of the class, so the caller does not restate it at every call
+site and the roster is listed once.</p>
 </dd></dl>
 
 </dd></dl>
@@ -209,9 +208,9 @@ areas (e.g. a whole region or a populous state) are served across multiple
 pages; this function follows those pages automatically and concatenates
 them into one frame.</p>
 <p>Each selector also accepts a list of values. The NWDC queries one area per
-request, so a list is fanned out into one request per value — up to the
-effective <code class="docutils literal notranslate"><span class="pre">concurrency</span></code> setting in parallel, defaulting to
-<a class="reference internal" href="#dataretrieval.nwdc.DEFAULT_CONCURRENT_REQUESTS" title="dataretrieval.nwdc.DEFAULT_CONCURRENT_REQUESTS"><code class="xref py py-data docutils literal notranslate"><span class="pre">DEFAULT_CONCURRENT_REQUESTS</span></code></a> for this service — and the results are
+request, so a list is fanned out into one request per value (up to the
+effective <code class="docutils literal notranslate"><span class="pre">concurrency</span></code> setting concurrently, defaulting to
+<a class="reference internal" href="#dataretrieval.nwdc.DEFAULT_CONCURRENT_REQUESTS" title="dataretrieval.nwdc.DEFAULT_CONCURRENT_REQUESTS"><code class="xref py py-data docutils literal notranslate"><span class="pre">DEFAULT_CONCURRENT_REQUESTS</span></code></a> for this service), and the results are
 concatenated in the order given. That cap resolves through the
 configuration chain, so it can be raised or lowered for this service alone
 (<code class="docutils literal notranslate"><span class="pre">configure(NwdcConfiguration(concurrency=2))</span></code>, or an <code class="docutils literal notranslate"><span class="pre">[nwdc]</span></code> table in
@@ -235,7 +234,7 @@ IDs (raised as a <a class="reference internal" href="exceptions.html#dataretriev
 <li><p><strong>state</strong> (<em>string</em><em>, </em><em>int</em><em>, or </em><em>iterable</em><em>, </em><em>optional</em>) – One or more US states/territories to query. Each accepts a full name
 (<code class="docutils literal notranslate"><span class="pre">&quot;Wisconsin&quot;</span></code>), a two-letter postal code (<code class="docutils literal notranslate"><span class="pre">&quot;WI&quot;</span></code>), or a two-digit ANSI/FIPS
 code (<code class="docutils literal notranslate"><span class="pre">&quot;55&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">55</span></code>), matching <a class="reference internal" href="ngwmn.html#dataretrieval.ngwmn.get_sites" title="dataretrieval.ngwmn.get_sites"><code class="xref py py-func docutils literal notranslate"><span class="pre">dataretrieval.ngwmn.get_sites()</span></code></a>.</p></li>
-<li><p><strong>county</strong> (<em>string</em><em> or </em><em>iterable</em><em>, </em><em>optional</em>) – One or more five-digit county FIPS codes — state FIPS + county FIPS,
+<li><p><strong>county</strong> (<em>string</em><em> or </em><em>iterable</em><em>, </em><em>optional</em>) – One or more five-digit county FIPS codes (state FIPS + county FIPS),
 e.g. <code class="docutils literal notranslate"><span class="pre">&quot;55025&quot;</span></code> for Dane County, Wisconsin.</p></li>
 <li><p><strong>huc</strong> (<em>string</em><em> or </em><em>iterable</em><em>, </em><em>optional</em>) – <p>One or more hydrologic unit codes. Each code’s level is taken from its
 length: a 2-digit code queries a HUC2 region, 8-digit a HUC8 subbasin,
@@ -279,7 +278,7 @@ gallons per day).</p></li>
     <a class="reference internal" href="exceptions.html#dataretrieval.exceptions.error_for_status" title="dataretrieval.exceptions.error_for_status"><code class="xref py py-func docutils literal notranslate"><span class="pre">dataretrieval.exceptions.error_for_status()</span></code></a>). A transient 429,
     5xx, or recoverable connection failure that exhausts inline retries is
     raised as a resumable
-    <a class="reference internal" href="exceptions.html#dataretrieval.FanOutInterrupted" title="dataretrieval.interruptions.FanOutInterrupted"><code class="xref py py-class docutils literal notranslate"><span class="pre">FanOutInterrupted</span></code></a>; a deterministic
+    <a class="reference internal" href="exceptions.html#dataretrieval.FanOutInterrupted" title="dataretrieval.interruptions.FanOutInterrupted"><code class="xref py py-class docutils literal notranslate"><span class="pre">FanOutInterrupted</span></code></a>; a permanent
     connection failure (for example, a permanently unresolvable host)
     remains a <a class="reference internal" href="exceptions.html#dataretrieval.exceptions.NetworkError" title="dataretrieval.exceptions.NetworkError"><code class="xref py py-class docutils literal notranslate"><span class="pre">NetworkError</span></code></a>.</p></li>
 </ul>

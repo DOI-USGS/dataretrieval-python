@@ -5,14 +5,14 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dataretrieval.ngwmn &mdash; dataretrieval 0.1.dev1+g664b7344b documentation</title>
+  <title>dataretrieval.ngwmn &mdash; dataretrieval 0.1.dev1+g14afa95b8 documentation</title>
       <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../_static/documentation_options.js?v=380f497f"></script>
+      <script src="../../_static/documentation_options.js?v=b6ab456f"></script>
       <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -126,7 +126,7 @@
 <span class="p">]</span>
 
 
-<span class="c1"># The Water Data API base URL, from the credentials leaf -- the one place the</span>
+<span class="c1"># The Water Data API base URL, from the credentials leaf, the only place the</span>
 <span class="c1"># API-key host is named (ADR 0006).</span>
 <span class="n">BASE_URL</span> <span class="o">=</span> <span class="n">WATERDATA_BASE_URL</span>
 
@@ -144,8 +144,8 @@
 <span class="c1"># ``_STATE_QUERYABLE`` below.</span>
 <span class="c1">#</span>
 <span class="c1"># This shim exists only to handle that upstream asymmetry.</span>
-<span class="c1"># ``tests/ngwmn_test.py::test_state_queryables_still_diverge_upstream`` fails --</span>
-<span class="c1"># the indication that it can be removed -- if the API ever unifies the two queryables.</span>
+<span class="c1"># ``tests/ngwmn_test.py::test_state_queryables_still_diverge_upstream`` fails</span>
+<span class="c1"># if the API ever unifies the two queryables; the shim can then be removed.</span>
 <span class="n">_STATE_QUERYABLE</span> <span class="o">=</span> <span class="p">{</span>
     <span class="c1"># service -&gt; ``apply_state`` kwargs (destination queryable + to_state format)</span>
     <span class="s2">"sites"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"into"</span><span class="p">:</span> <span class="s2">"state_name"</span><span class="p">,</span> <span class="s2">"to"</span><span class="p">:</span> <span class="s2">"name"</span><span class="p">},</span>
@@ -157,11 +157,11 @@
 <span class="c1"># (there is no service-specific id name as there is for the main collections).</span>
 <span class="n">_NGWMN_OUTPUT_ID</span> <span class="o">=</span> <span class="s2">"id"</span>
 
-<span class="c1"># NGWMN reads comma-joined GET values as lists, and its firewall refuses a text</span>
+<span class="c1"># NGWMN reads comma-joined GET values as lists, and its firewall rejects a text</span>
 <span class="c1"># filter naming a site, so a list could not be folded into one. It has no</span>
 <span class="c1"># date-only collections, but its result columns need their own coercion and</span>
 <span class="c1"># sort vocabulary: water-level observations are timestamped by ``sample_time``</span>
-<span class="c1"># (not the Water Data ``time``) and report depths/levels in feet. Its firewall</span>
+<span class="c1"># (Water Data uses ``time``) and report depths/levels in feet. Its firewall</span>
 <span class="c1"># rejects ``datetime=../2016-01-01`` with HTTP 403, so an open start is sent</span>
 <span class="c1"># empty (``/2016-01-01``), which NGWMN treats as open.</span>
 <span class="n">NGWMN_DIALECT</span> <span class="o">=</span> <span class="n">OgcDialect</span><span class="p">(</span>
@@ -238,7 +238,7 @@
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">,</span> <span class="n">BaseMetadata</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Get NGWMN monitoring-location (site) metadata.</span>
 
-<span class="sd">    Site records describe each NGWMN monitoring location — its identifier,</span>
+<span class="sd">    Site records describe each NGWMN monitoring location: its identifier,</span>
 <span class="sd">    responsible agency, location, aquifer, and whether it participates in the</span>
 <span class="sd">    network's water-quality (``qw_*``) and water-level (``wl_*``) sub-networks.</span>
 
@@ -350,7 +350,7 @@
 <span class="sd">    monitoring_location_vertical_datum : str or iterable of str, optional</span>
 <span class="sd">        Vertical datum of the reported water level.</span>
 <span class="sd">    datetime : str or iterable of str, optional</span>
-<span class="sd">        Temporal filter — a single instant or a two-element ``[start, end]``</span>
+<span class="sd">        Temporal filter: a single instant or a two-element ``[start, end]``</span>
 <span class="sd">        range (ISO-8601 dates/datetimes); ``None`` or ``".."`` denotes an</span>
 <span class="sd">        open end.</span>
 <span class="sd">    properties : str or iterable of str, optional</span>
@@ -448,8 +448,8 @@
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">,</span> <span class="n">BaseMetadata</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Get NGWMN well-construction observations.</span>
 
-<span class="sd">    Construction records describe a well's physical build-out — casing,</span>
-<span class="sd">    screens, and similar elements — with depth intervals, materials, and</span>
+<span class="sd">    Construction records describe a well's physical build-out (casing,</span>
+<span class="sd">    screens, and similar elements) with depth intervals, materials, and</span>
 <span class="sd">    diameters.</span>
 
 <span class="sd">    Parameters</span>
@@ -507,7 +507,7 @@
 <span class="sd">        postal code (``"WI"``), or a two-digit ANSI/FIPS code (``"55"``).</span>
 <span class="sd">        The 50 states, DC, and the five US territories. Sent as the API's</span>
 <span class="sd">        ``state`` field, as a postal code. Only one</span>
-<span class="sd">        state at a time — a multi-value state filter</span>
+<span class="sd">        state at a time. A multi-value state filter</span>
 <span class="sd">        returns no records for this collection.</span>
 <span class="sd">    agency_code : str or iterable of str, optional</span>
 <span class="sd">        Provider agency code.</span>
@@ -552,11 +552,10 @@
 
 <span class="sd">    NGWMN is a second OGC API on the Water Data host, so its queries</span>
 <span class="sd">    divide along the same URL byte budget and take the same two fan-out</span>
-<span class="sd">    settings. The API key is not among them: one gateway fronts both</span>
-<span class="sd">    adapters, so they share one key and one quota pool (ADR 0010).</span>
+<span class="sd">    settings. The API key is not among them: one gateway handles requests for</span>
+<span class="sd">    both adapters, so they share one key and one quota pool (ADR 0010).</span>
 
-<span class="sd">    Declared here rather than in :mod:`dataretrieval.configuration`</span>
-<span class="sd">    (ADR 0011).</span>
+<span class="sd">    Declared here, in the module that reads it (ADR 0011).</span>
 
 <span class="sd">    Parameters</span>
 <span class="sd">    ----------</span>
@@ -566,15 +565,15 @@
 <span class="sd">        Seconds a call may go without receiving any data before retrying</span>
 <span class="sd">        stops.</span>
 <span class="sd">    base_url : str, optional</span>
-<span class="sd">        OGC API base to send NGWMN requests to, instead of the service's</span>
-<span class="sd">        own (``NGWMN_OGC_API_URL``). Code only: the file and the</span>
-<span class="sd">        environment refuse it. The API key is scoped to the host that</span>
+<span class="sd">        OGC API base to send NGWMN requests to, replacing</span>
+<span class="sd">        ``NGWMN_OGC_API_URL``. Code only: the file and the</span>
+<span class="sd">        environment reject it. The API key is scoped to the host that</span>
 <span class="sd">        accepts it, so a redirected call sends no key.</span>
 <span class="sd">    concurrency : int or str, optional</span>
-<span class="sd">        Cap on simultaneous sub-requests, or ``"unbounded"``.</span>
+<span class="sd">        Maximum number of chunks fetched concurrently, or ``"unbounded"``.</span>
 <span class="sd">    parallel_chunks : int, optional</span>
-<span class="sd">        Baseline fan-out for multi-value queries. Each sub-request spends</span>
-<span class="sd">        rate-limit quota, so raise it only for pulls you know are large.</span>
+<span class="sd">        Baseline fan-out for multi-value queries. Each chunk counts</span>
+<span class="sd">        against the rate limit, so raise it only for pulls you know are large.</span>
 <span class="sd">    """</span>
 
     <span class="n">adapter</span><span class="p">:</span> <span class="n">ClassVar</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"ngwmn"</span></div>

@@ -5,14 +5,14 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dataretrieval.ogc.chunking &mdash; dataretrieval 0.1.dev1+g664b7344b documentation</title>
+  <title>dataretrieval.ogc.chunking &mdash; dataretrieval 0.1.dev1+g14afa95b8 documentation</title>
       <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../../_static/documentation_options.js?v=380f497f"></script>
+      <script src="../../../_static/documentation_options.js?v=b6ab456f"></script>
       <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -81,10 +81,10 @@
 <span class="sd">parameter codes, …) plus the cql-text ``filter``, which splits along its top-level OR</span>
 <span class="sd">clauses. Any of them can make the URL exceed the server's ~8 KB byte limit.</span>
 <span class="sd">``ChunkPlan`` picks a fan-out for each axis that minimizes total chunks while keeping</span>
-<span class="sd">every chunk URL under the budget. Requests that already fit get a single-chunk plan —</span>
-<span class="sd">the executor has one code path either way.</span>
+<span class="sd">every chunk URL under the budget. Requests that already fit get a single-chunk plan,</span>
+<span class="sd">so the executor has one code path either way.</span>
 
-<span class="sd">This module owns the OGC-specific half: the byte budget, the</span>
+<span class="sd">This module implements the OGC-specific half: the byte budget, the</span>
 <span class="sd">``parallel_chunks`` setting, and the ``multi_value_chunked`` decorator that</span>
 <span class="sd">ties a plan to a fetcher. It passes the plan to</span>
 <span class="sd">:class:`dataretrieval.transport.fanout.FanOut`, which runs the chunks to</span>
@@ -92,7 +92,7 @@
 <span class="sd">:class:`~dataretrieval.transport.fanout.FanOutPlan` structurally. That split</span>
 <span class="sd">is ADR 0008.</span>
 
-<span class="sd">Parallel chunks: the planner is conservative by default — it splits only as</span>
+<span class="sd">Parallel chunks: the planner is conservative by default and splits only as</span>
 <span class="sd">far as the byte limit forces. A caller who knows their result is large can opt</span>
 <span class="sd">into a finer split via the ``parallel_chunks(n)`` context manager, which fans</span>
 <span class="sd">the query out into ``n`` parallel chunks. ``n`` is the input to</span>
@@ -134,13 +134,13 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">.planning</span><span class="w"> </span><span class="kn">import</span> <span class="n">ChunkPlan</span>
 
 <span class="c1"># Compatibility aliases for the chunking/progress test modules. The client names bind</span>
-<span class="c1"># the same objects transport sets, not copies -- a test reading a copy here would never</span>
-<span class="c1"># see the running client.</span>
+<span class="c1"># the same objects transport sets, not copies, because a copy made here</span>
+<span class="c1"># would keep the value from import time, not the running client.</span>
 <span class="n">ChunkedCall</span> <span class="o">=</span> <span class="n">FanOut</span>
 <span class="n">get_active_client</span> <span class="o">=</span> <span class="n">active_client</span>
 <span class="n">_chunked_client</span> <span class="o">=</span> <span class="n">_active_client</span>
 
-<span class="c1"># Empirically the API returns HTTP 414 above ~8200 bytes of full URL —</span>
+<span class="c1"># Empirically the API returns HTTP 414 above ~8200 bytes of full URL, which</span>
 <span class="c1"># matches nginx's default ``large_client_header_buffers`` of 8 KB. 8000</span>
 <span class="c1"># leaves ~200 bytes for request-line framing and proxy variance. The decorator</span>
 <span class="c1"># resolves this module-level default at call time when ``url_limit`` is None,</span>
@@ -156,28 +156,28 @@
 <span class="sd">    Fan the OGC getters' multi-value requests out into ``n`` parallel chunks.</span>
 
 <span class="sd">    By default the Water Data / NGWMN getters chunk a request only as much as the</span>
-<span class="sd">    server's ~8 KB URL-byte limit forces — the fewest chunks that fit. That default can</span>
-<span class="sd">    split less than a large pull benefits from. Because every chunk paginates, splitting</span>
-<span class="sd">    a large result further costs little or no extra quota *as long as each chunk still</span>
-<span class="sd">    spans many pages* — rows-per-chunk far exceeding the page size (ten states pulled as</span>
-<span class="sd">    one request page nearly as many times as ten per-state requests would). When a split</span>
-<span class="sd">    leaves each chunk only a page or two, its partial final page is extra, so finer</span>
-<span class="sd">    chunks do add some requests. This context manager lets a caller who knows their pull</span>
-<span class="sd">    is large request that finer split. The result is roughly the same pages in more,</span>
-<span class="sd">    smaller chunks, which gives smoother progress, more even concurrency, and a smaller</span>
-<span class="sd">    unit of retry/resume.</span>
+<span class="sd">    server's ~8 KB URL-byte limit forces, so the plan has the fewest chunks that fit.</span>
+<span class="sd">    That default can split less than a large pull benefits from. Because every chunk</span>
+<span class="sd">    paginates, splitting a large result further costs little or no extra quota *as long</span>
+<span class="sd">    as each chunk still spans many pages*, with rows-per-chunk far exceeding the page</span>
+<span class="sd">    size (ten states pulled as one request page nearly as many times as ten per-state</span>
+<span class="sd">    requests would). When a split leaves each chunk only a page or two, its partial</span>
+<span class="sd">    final page is extra, so finer chunks do add some requests. This context manager lets</span>
+<span class="sd">    a caller who knows their pull is large request that finer split. The result is</span>
+<span class="sd">    roughly the same pages in more, smaller chunks, which gives smoother progress, more</span>
+<span class="sd">    even concurrency, and a smaller unit of retry/resume.</span>
 
-<span class="sd">    A per-call setting rather than an environment variable, and scoped to a</span>
-<span class="sd">    ``with`` block: ADR 0009. Outside any block the getters use the</span>
+<span class="sd">    A per-call setting scoped to a ``with`` block, with no environment</span>
+<span class="sd">    variable (ADR 0009). Outside any block the getters use the</span>
 <span class="sd">    conservative default. Only the OGC getters (Water Data, NGWMN) read this;</span>
 <span class="sd">    wrapping a call to any other adapter in the block is a no-op.</span>
 
 <span class="sd">    Parameters</span>
 <span class="sd">    ----------</span>
 <span class="sd">    n : int</span>
-<span class="sd">        The number of chunks to fan the whole call out into — a positive integer such as</span>
+<span class="sd">        The number of chunks to fan the whole call out into: a positive integer such as</span>
 <span class="sd">        ``2``, ``8``, or ``32``. It caps the plan's *total* chunk count (the cartesian</span>
-<span class="sd">        product across every multi-value argument combined, not per argument), so</span>
+<span class="sd">        product across every multi-value argument combined), so</span>
 <span class="sd">        several multi-value arguments cannot multiply past it. The cap is a ceiling,</span>
 <span class="sd">        never exceeded: the actual count is bounded below by what the ~8 KB URL limit</span>
 <span class="sd">        already forces and above by ``n``. So an ``n`` larger than the input allows</span>
@@ -185,11 +185,11 @@
 <span class="sd">        be somewhat below ``n`` because splits are whole (the plan can't always divide</span>
 <span class="sd">        evenly onto ``n``). ``n=1`` requests no extra fan-out.</span>
 
-<span class="sd">        Each chunk fetches at least one page, so it costs at least one</span>
-<span class="sd">        request against your hourly rate limit — a larger ``n`` spends more</span>
-<span class="sd">        quota. How many chunks run *at once* is capped separately by</span>
+<span class="sd">        Each chunk fetches at least one page, so each counts as at least one</span>
+<span class="sd">        request against your hourly rate limit, and a larger ``n`` uses more</span>
+<span class="sd">        quota. How many chunks run concurrently is capped separately by</span>
 <span class="sd">        the ``concurrency`` setting (default 32), so an ``n`` beyond that</span>
-<span class="sd">        adds quota without adding parallelism; the useful range is roughly</span>
+<span class="sd">        adds quota without adding concurrency; the useful range is roughly</span>
 <span class="sd">        ``2`` up to the effective ``concurrency``.</span>
 
 <span class="sd">    Yields</span>
@@ -199,9 +199,8 @@
 <span class="sd">    Raises</span>
 <span class="sd">    ------</span>
 <span class="sd">    ValueError</span>
-<span class="sd">        If ``n`` is not a positive integer — raised on ``with`` entry, before</span>
-<span class="sd">        any request is issued, so an invalid value raises rather than</span>
-<span class="sd">        doing nothing.</span>
+<span class="sd">        If ``n`` is not a positive integer. Raised on ``with`` entry, before</span>
+<span class="sd">        any request is issued.</span>
 
 <span class="sd">    Notes</span>
 <span class="sd">    -----</span>
@@ -214,13 +213,13 @@
 <span class="sd">      ``max_rows``. So a call with ``max_rows`` set returns a *different*</span>
 <span class="sd">      (though still valid and deterministically sorted) row set inside a</span>
 <span class="sd">      ``parallel_chunks`` block than without one. The cap applies to the</span>
-<span class="sd">      union of the chunks, not to one sequence. Do not combine a small</span>
+<span class="sd">      union of the chunks. Do not combine a small</span>
 <span class="sd">      ``max_rows`` preview with ``parallel_chunks`` if you need exactly the</span>
 <span class="sd">      rows the un-fanned call would return.</span>
 <span class="sd">    - Resumability: a single request either fully succeeds or fully fails,</span>
 <span class="sd">      but a fanned-out call can fail partway (e.g. a mid-call rate-limit) and</span>
 <span class="sd">      raise a resumable :class:`~dataretrieval.interruptions.ChunkInterrupted`</span>
-<span class="sd">      (or ``QuotaExhausted``) holding the completed chunks. Finish the</span>
+<span class="sd">      (or ``QuotaExhausted``) with the completed chunks. Finish the</span>
 <span class="sd">      call with ``exc.call.resume()``.</span>
 <span class="sd">    - Cross-chunk de-duplication keys on the feature ``id``; features</span>
 <span class="sd">      with no ``id`` can't be deduped, so overlapping filter clauses split</span>
@@ -239,12 +238,12 @@
 <span class="sd">    ChunkPlan._refine : the planning-side effect of ``n``.</span>
 <span class="sd">    """</span>
     <span class="c1"># Validate at ``with`` entry, before any request, through the setting's</span>
-    <span class="c1"># own parser -- one grammar, ADR 0009. The source label makes the message</span>
+    <span class="c1"># own parser (one grammar, ADR 0009). The source label makes the message</span>
     <span class="c1"># name ``parallel_chunks(n)`` rather than the ``Configuration`` built</span>
     <span class="c1"># below.</span>
     <span class="n">_configuration</span><span class="o">.</span><span class="n">_validated_raw</span><span class="p">(</span><span class="s2">"parallel_chunks"</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="s2">"parallel_chunks(n)"</span><span class="p">)</span>
-    <span class="c1"># Reuses the one package-wide ``Configuration`` ContextVar rather than</span>
-    <span class="c1"># opening a second scope of its own (ADR 0009).</span>
+    <span class="c1"># Reuses the package-wide ``Configuration`` ContextVar and opens no scope</span>
+    <span class="c1"># of its own (ADR 0009).</span>
     <span class="k">with</span> <span class="n">_configuration</span><span class="o">.</span><span class="n">configure</span><span class="p">(</span><span class="n">_configuration</span><span class="o">.</span><span class="n">Configuration</span><span class="p">(</span><span class="n">parallel_chunks</span><span class="o">=</span><span class="n">n</span><span class="p">)):</span>
         <span class="k">yield</span></div>
 
@@ -292,8 +291,8 @@
 <span class="sd">    Unchunkable</span>
 <span class="sd">        If no plan can fit ``url_limit``.</span>
 <span class="sd">    ChunkInterrupted</span>
-<span class="sd">        On a mid-execution transient — 429, 5xx, or a bare transport</span>
-<span class="sd">        error: :class:`QuotaExhausted` for 429, :class:`ServiceInterrupted`</span>
+<span class="sd">        On a mid-execution transient (429, 5xx, or a bare transport</span>
+<span class="sd">        error): :class:`QuotaExhausted` for 429, :class:`ServiceInterrupted`</span>
 <span class="sd">        for the rest. See :class:`ChunkedCall` for the resume semantics.</span>
 
 <span class="sd">    See Also</span>
@@ -316,8 +315,7 @@
             <span class="c1"># chain (1 = off unless a ``parallel_chunks``/``configure`` block or</span>
             <span class="c1"># the config file set it higher; otherwise the requested total chunk</span>
             <span class="c1"># cap). It affects only planning, done here before execution, so a later</span>
-            <span class="c1"># resume — which re-issues the already-planned chunks — reuses this</span>
-            <span class="c1"># plan rather than resolving again.</span>
+            <span class="c1"># resume, which re-issues the already-planned chunks, reuses this plan.</span>
             <span class="n">plan</span> <span class="o">=</span> <span class="n">ChunkPlan</span><span class="p">(</span>
                 <span class="n">args</span><span class="p">,</span>
                 <span class="n">build_request</span><span class="p">,</span>
@@ -327,7 +325,7 @@
             <span class="n">retry_policy</span> <span class="o">=</span> <span class="n">RetryPolicy</span><span class="o">.</span><span class="n">from_configuration</span><span class="p">(</span><span class="n">adapter</span><span class="o">=</span><span class="n">adapter</span><span class="p">)</span>
             <span class="c1"># The concurrency cap is resolved inside ``resume()`` through the</span>
             <span class="c1"># configuration chain; ``1`` is a sequential gather,</span>
-            <span class="c1"># ``total &lt;= 1`` a one-element gather — no special branch.</span>
+            <span class="c1"># ``total &lt;= 1`` a one-element gather, with no special branch.</span>
             <span class="k">return</span> <span class="n">ChunkedCall</span><span class="p">(</span>
                 <span class="n">plan</span><span class="p">,</span>
                 <span class="n">fetch</span><span class="p">,</span>

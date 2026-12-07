@@ -5,14 +5,14 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dataretrieval.waterdata.cql &mdash; dataretrieval 0.1.dev1+g664b7344b documentation</title>
+  <title>dataretrieval.waterdata.cql &mdash; dataretrieval 0.1.dev1+g14afa95b8 documentation</title>
       <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../../_static/documentation_options.js?v=380f497f"></script>
+      <script src="../../../_static/documentation_options.js?v=b6ab456f"></script>
       <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -80,7 +80,7 @@
 <span class="sd">The other families expose a fixed argument per filter, which covers the common</span>
 <span class="sd">cases and keeps them discoverable. This is the generic path: an arbitrary CQL2</span>
 <span class="sd">filter against any collection, for a query the typed getters do not cover.</span>
-<span class="sd">Prefer a typed getter when one fits -- it validates more and names its filters.</span>
+<span class="sd">Prefer a typed getter when one fits, because it validates more and names its filters.</span>
 <span class="sd">"""</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
@@ -133,16 +133,15 @@
 
 <span class="sd">    Sends ``cql`` as a CQL2 filter against ``collection`` and returns the matching</span>
 <span class="sd">    features, shaped like the typed getters (``get_daily``, ``get_continuous``,</span>
-<span class="sd">    …): the wire ``id`` renamed to the collection's id column, columns ordered and</span>
+<span class="sd">    …): the API's ``id`` renamed to the collection's id column, columns ordered and</span>
 <span class="sd">    sorted, and dtypes coerced. Use it when you need a predicate the typed</span>
-<span class="sd">    getters can't express — a top-level ``or``, ``like`` with ``%`` wildcards,</span>
+<span class="sd">    getters can't express: a top-level ``or``, ``like`` with ``%`` wildcards,</span>
 <span class="sd">    comparison operators, nested boolean trees, or a geometry predicate beyond a</span>
-<span class="sd">    bounding box; prefer a typed getter when one covers the query.</span>
+<span class="sd">    bounding box. Prefer a typed getter when one covers the query.</span>
 
 <span class="sd">    The request is a single POST with the ``cql`` body sent verbatim, so there</span>
 <span class="sd">    are no multi-value arguments to chunk: narrow a query whose URL or body</span>
-<span class="sd">    would exceed the server's size cap rather than relying on automatic</span>
-<span class="sd">    chunking.</span>
+<span class="sd">    would exceed the server's size cap.</span>
 
 <span class="sd">    The CQL2 grammar is documented at</span>
 <span class="sd">    https://api.waterdata.usgs.gov/docs/ogcapi/complex-queries/.</span>
@@ -243,10 +242,11 @@
     <span class="c1"># config file) don't need to re-parse it.</span>
     <span class="n">body</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">cql</span><span class="p">,</span> <span class="n">separators</span><span class="o">=</span><span class="p">(</span><span class="s2">","</span><span class="p">,</span> <span class="s2">":"</span><span class="p">))</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">cql</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="n">cql</span>
 
-    <span class="c1"># The engine handles the wire-properties id-switch, request construction,</span>
-    <span class="c1"># pagination, and finalization, through the same Water Data entry the typed getters</span>
-    <span class="c1"># use; ``cql_body`` selects the verbatim-CQL2 shape. ``output_id`` defaults from the</span>
-    <span class="c1"># collection map, which the check above has already confirmed covers ``collection``.</span>
+    <span class="c1"># The engine handles the id switch in the requested ``properties``, request</span>
+    <span class="c1"># construction, pagination, and finalization, through the same Water Data entry the</span>
+    <span class="c1"># typed getters use; ``cql_body`` selects the verbatim-CQL2 shape. ``output_id``</span>
+    <span class="c1"># defaults from the collection map, which the check above has already confirmed</span>
+    <span class="c1"># covers ``collection``.</span>
     <span class="n">args</span> <span class="o">=</span> <span class="n">_get_args</span><span class="p">(</span>
         <span class="p">{</span>
             <span class="s2">"properties"</span><span class="p">:</span> <span class="n">properties</span><span class="p">,</span>

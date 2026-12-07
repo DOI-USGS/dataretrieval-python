@@ -6,7 +6,7 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Introduction to the USGS Water Data APIs &mdash; dataretrieval 0.1.dev1+g664b7344b documentation</title>
+  <title>Introduction to the USGS Water Data APIs &mdash; dataretrieval 0.1.dev1+g14afa95b8 documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../_static/nbsphinx-code-cells.css?v=2aa19091" />
@@ -14,7 +14,7 @@
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=380f497f"></script>
+      <script src="../_static/documentation_options.js?v=b6ab456f"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -70,7 +70,7 @@
 </li>
 <li class="toctree-l2"><a class="reference internal" href="index.html#simple-uses-of-the-dataretrieval-package">Simple uses of the <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> package</a></li>
 <li class="toctree-l2"><a class="reference internal" href="index.html#example-notebooks-from-hydroshare">Example Notebooks from Hydroshare</a></li>
-<li class="toctree-l2"><a class="reference internal" href="index.html#using-dataretrieval-to-obtain-nation-trends-in-peak-annual-streamflow">Using <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> to obtain nation trends in peak annual streamflow</a></li>
+<li class="toctree-l2"><a class="reference internal" href="index.html#using-dataretrieval-to-obtain-national-trends-in-peak-annual-streamflow">Using <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> to obtain national trends in peak annual streamflow</a></li>
 <li class="toctree-l2"><a class="reference internal" href="index.html#duplicating-the-r-dataretrieval-vignettes-functionality">Duplicating the R <code class="docutils literal notranslate"><span class="pre">dataRetrieval</span></code> vignettes functionality</a></li>
 </ul>
 </li>
@@ -107,8 +107,8 @@
              
   <section id="Introduction-to-the-USGS-Water-Data-APIs">
 <h1>Introduction to the USGS Water Data APIs<a class="headerlink" href="#Introduction-to-the-USGS-Water-Data-APIs" title="Link to this heading"></a></h1>
-<p>The <a class="reference external" href="https://api.waterdata.usgs.gov/ogcapi/v1/">USGS Water Data APIs</a> are the modern, OGC-based replacement for the legacy NWIS web services. In Python they are exposed through the <code class="docutils literal notranslate"><span class="pre">dataretrieval.waterdata</span></code> module.</p>
-<p>This notebook tours each function.</p>
+<p>The <a class="reference external" href="https://api.waterdata.usgs.gov/ogcapi/v1/">USGS Water Data APIs</a> are the modern, OGC-based replacement for the legacy NWIS web services. In Python, the <code class="docutils literal notranslate"><span class="pre">dataretrieval.waterdata</span></code> module exposes them.</p>
+<p>This notebook demonstrates each function.</p>
 <p>If you are coming from the R <code class="docutils literal notranslate"><span class="pre">dataRetrieval</span></code> package, the functions map across as follows:</p>
 <table class="docutils align-default">
 <thead>
@@ -186,7 +186,7 @@
 <div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[2]:
 </pre></div>
 </div>
-<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="c1"># Ask for just a few columns instead of the full ~40-column record.</span>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="c1"># Request four columns; the default returns the full ~40-column record.</span>
 <span class="n">sites_info</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">waterdata</span><span class="o">.</span><span class="n">get_monitoring_locations</span><span class="p">(</span>
     <span class="n">monitoring_location_id</span><span class="o">=</span><span class="s2">"USGS-01491000"</span><span class="p">,</span>
     <span class="n">properties</span><span class="o">=</span><span class="p">[</span>
@@ -252,7 +252,7 @@ Retrieving: monitoring-locations · 1 page · 1 rows
 </section>
 <section id="API-tokens">
 <h3>API tokens<a class="headerlink" href="#API-tokens" title="Link to this heading"></a></h3>
-<p>USGS now rate-limits requests per IP address per hour. If you hit the limit you can request a free API token at <a class="reference external" href="https://api.waterdata.usgs.gov/signup/">https://api.waterdata.usgs.gov/signup/</a>. Keep it out of shared scripts and version control. (At the time of writing the Python <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> package does not yet wire a token into these calls; the rate limits are generous for the queries below.)</p>
+<p>USGS now rate-limits requests per IP address per hour. If you reach the limit you can request a free API token at <a class="reference external" href="https://api.waterdata.usgs.gov/signup/">https://api.waterdata.usgs.gov/signup/</a>. Keep it out of shared scripts and version control. (At the time of writing the Python <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> package does not yet send a token with these calls; the rate limits are generous for the queries below.)</p>
 </section>
 <section id="Contextual-Query-Language-(CQL2)">
 <h3>Contextual Query Language (CQL2)<a class="headerlink" href="#Contextual-Query-Language-(CQL2)" title="Link to this heading"></a></h3>
@@ -260,14 +260,14 @@ Retrieving: monitoring-locations · 1 page · 1 rows
 </section>
 <section id="Simple-features">
 <h3>Simple features<a class="headerlink" href="#Simple-features" title="Link to this heading"></a></h3>
-<p>Spatial collections return a <code class="docutils literal notranslate"><span class="pre">geometry</span></code> column, so <code class="docutils literal notranslate"><span class="pre">get_*</span></code> calls give you a <code class="docutils literal notranslate"><span class="pre">geopandas.GeoDataFrame</span></code> that drops straight into geospatial workflows. Pass <code class="docutils literal notranslate"><span class="pre">skip_geometry=True</span></code> to get a plain <code class="docutils literal notranslate"><span class="pre">DataFrame</span></code>.</p>
+<p>Spatial collections return a <code class="docutils literal notranslate"><span class="pre">geometry</span></code> column, so <code class="docutils literal notranslate"><span class="pre">get_*</span></code> calls give you a <code class="docutils literal notranslate"><span class="pre">geopandas.GeoDataFrame</span></code> that works directly in geospatial workflows. Pass <code class="docutils literal notranslate"><span class="pre">skip_geometry=True</span></code> to get a plain <code class="docutils literal notranslate"><span class="pre">DataFrame</span></code>.</p>
 </section>
 </section>
 <section id="Lessons-learned">
 <h2>Lessons learned<a class="headerlink" href="#Lessons-learned" title="Link to this heading"></a></h2>
 <section id="Request-many-sites-in-one-call">
 <h3>Request many sites in one call<a class="headerlink" href="#Request-many-sites-in-one-call" title="Link to this heading"></a></h3>
-<p><code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> automatically splits a large request — many monitoring locations, several parameter codes, or a complex filter — into URL-sized sub-requests and recombines the results, and it can resume a long pull that hits a rate limit or transient server error without refetching completed work. So pass all your sites in one call rather than looping over them.</p>
+<p><code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> automatically splits a large request (many monitoring locations, several parameter codes, or a complex filter) into URL-sized chunks and recombines the results, and it can resume a long pull that reaches a rate limit or transient server error without refetching completed work. So pass all your sites in one call.</p>
 <p>The main exception is <strong>continuous</strong> data, which is capped at 3 years per request. See the <em>Continuous Data</em> notebook for large continuous pulls.</p>
 </section>
 </section>
@@ -624,7 +624,7 @@ Retrieving: monitoring-locations · 1 page · 2,834 rows
 </section>
 <section id="Time-series-&amp;-combined-metadata">
 <h3>Time series &amp; combined metadata<a class="headerlink" href="#Time-series-&-combined-metadata" title="Link to this heading"></a></h3>
-<p><code class="docutils literal notranslate"><span class="pre">get_combined_metadata</span></code> joins the monitoring-location catalog (<code class="docutils literal notranslate"><span class="pre">get_monitoring_locations</span></code>) with the time-series metadata (<code class="docutils literal notranslate"><span class="pre">get_time_series_metadata</span></code>), returning one row per available time series with both the site attributes and the series’ period of record — a convenient “what data is available” view.</p>
+<p><code class="docutils literal notranslate"><span class="pre">get_combined_metadata</span></code> joins the monitoring-location catalog (<code class="docutils literal notranslate"><span class="pre">get_monitoring_locations</span></code>) with the time-series metadata (<code class="docutils literal notranslate"><span class="pre">get_time_series_metadata</span></code>), returning one row per available time series with both the site attributes and the series’ period of record, which shows what data is available.</p>
 <div class="nbinput docutils container">
 <div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[6]:
 </pre></div>
@@ -699,48 +699,48 @@ No API key detected — register for higher rate limits at https://api.waterdata
       <td>Temperature, water</td>
       <td>00011</td>
       <td>2023-04-20 18:30:00+00:00</td>
-      <td>2026-12-02 08:30:00+00:00</td>
-      <td>2026-12-02 08:36:55.424408+00:00</td>
+      <td>2026-12-07 08:30:00+00:00</td>
+      <td>2026-12-07 08:36:44.054987+00:00</td>
     </tr>
     <tr>
       <th>3</th>
       <td>Temperature, water</td>
       <td>00002</td>
       <td>2023-04-21 04:00:00+00:00</td>
-      <td>2026-11-30 05:00:00+00:00</td>
-      <td>2026-12-02 05:37:49.434716+00:00</td>
+      <td>2026-12-05 05:00:00+00:00</td>
+      <td>2026-12-07 05:36:56.435431+00:00</td>
     </tr>
     <tr>
       <th>4</th>
       <td>Discharge</td>
       <td>00003</td>
       <td>1948-01-01 05:00:00+00:00</td>
-      <td>2026-11-30 05:00:00+00:00</td>
-      <td>2026-12-02 05:30:45.197732+00:00</td>
+      <td>2026-12-05 05:00:00+00:00</td>
+      <td>2026-12-07 05:29:11.089182+00:00</td>
     </tr>
     <tr>
       <th>5</th>
       <td>Temperature, water</td>
       <td>00001</td>
       <td>2023-04-21 04:00:00+00:00</td>
-      <td>2026-11-30 05:00:00+00:00</td>
-      <td>2026-12-02 05:37:49.440148+00:00</td>
+      <td>2026-12-05 05:00:00+00:00</td>
+      <td>2026-12-07 05:36:56.515972+00:00</td>
     </tr>
     <tr>
       <th>6</th>
       <td>Temperature, water</td>
       <td>00003</td>
       <td>2023-04-21 04:00:00+00:00</td>
-      <td>2026-12-01 05:00:00+00:00</td>
-      <td>2026-12-02 05:37:49.001369+00:00</td>
+      <td>2026-12-05 05:00:00+00:00</td>
+      <td>2026-12-07 05:36:56.098377+00:00</td>
     </tr>
     <tr>
       <th>7</th>
       <td>Discharge</td>
       <td>00011</td>
       <td>1990-10-01 05:08:09+00:00</td>
-      <td>2026-12-02 08:15:00+00:00</td>
-      <td>2026-12-02 08:28:58.548344+00:00</td>
+      <td>2026-12-07 08:15:00+00:00</td>
+      <td>2026-12-07 07:29:14.732385+00:00</td>
     </tr>
     <tr>
       <th>8</th>
@@ -972,7 +972,7 @@ Retrieving: daily · 1 page · 730 rows
 </table>
 </div></div>
 </div>
-<p>Notice the data come back in <strong>long</strong> format — one observation per row. Long data are usually easier to work with; here we facet by <code class="docutils literal notranslate"><span class="pre">parameter_code</span></code>:</p>
+<p>The data come back in <strong>long</strong> format: one observation per row. Long data are usually easier to work with; here we facet by <code class="docutils literal notranslate"><span class="pre">parameter_code</span></code>:</p>
 <div class="nbinput docutils container">
 <div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[9]:
 </pre></div>
@@ -1228,7 +1228,7 @@ Retrieving: field-measurements · 1 page · 42 rows
 </div>
 <div class="output_area stderr docutils container">
 <div class="highlight"><pre>
-Retrieving: channel-measurements · 1 page · 477 rows
+Retrieving: channel-measurements · 1 page · 479 rows
 </pre></div></div>
 </div>
 <div class="nboutput nblast docutils container">
@@ -1303,7 +1303,7 @@ Retrieving: channel-measurements · 1 page · 477 rows
 </section>
 <section id="Latest-continuous-&amp;-latest-daily">
 <h3>Latest continuous &amp; latest daily<a class="headerlink" href="#Latest-continuous-&-latest-daily" title="Link to this heading"></a></h3>
-<p><code class="docutils literal notranslate"><span class="pre">get_latest_continuous</span></code> and <code class="docutils literal notranslate"><span class="pre">get_latest_daily</span></code> have no NWIS equivalent — they return the single most recent observation for each time series.</p>
+<p><code class="docutils literal notranslate"><span class="pre">get_latest_continuous</span></code> and <code class="docutils literal notranslate"><span class="pre">get_latest_daily</span></code> have no NWIS equivalent. They return the single most recent observation for each time series.</p>
 <div class="nbinput docutils container">
 <div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[14]:
 </pre></div>
@@ -1354,11 +1354,11 @@ Retrieving: latest-continuous · 1 page · 1 rows
   <tbody>
     <tr>
       <th>time</th>
-      <td>2026-12-02 22:15:00+00:00</td>
+      <td>2026-12-07 18:15:00+00:00</td>
     </tr>
     <tr>
       <th>value</th>
-      <td>83.6</td>
+      <td>400.0</td>
     </tr>
     <tr>
       <th>approval_status</th>
@@ -1425,11 +1425,11 @@ Retrieving: latest-daily · 1 page · 1 rows
   <tbody>
     <tr>
       <th>time</th>
-      <td>2026-12-01 00:00:00</td>
+      <td>2026-12-06 00:00:00</td>
     </tr>
     <tr>
       <th>value</th>
-      <td>87.8</td>
+      <td>68.0</td>
     </tr>
     <tr>
       <th>approval_status</th>
@@ -1450,8 +1450,8 @@ Retrieving: latest-daily · 1 page · 1 rows
 </section>
 <section id="General-retrieval-and-CQL2">
 <h3>General retrieval and CQL2<a class="headerlink" href="#General-retrieval-and-CQL2" title="Link to this heading"></a></h3>
-<p>The OGC <code class="docutils literal notranslate"><span class="pre">get_*</span></code> functions accept a CQL2 expression through the <code class="docutils literal notranslate"><span class="pre">filter</span></code> / <code class="docutils literal notranslate"><span class="pre">filter_lang</span></code> arguments, so even complex queries run against these same functions — there is no separate “general retrieval” call.</p>
-<p>CQL2 supports a wildcard via <code class="docutils literal notranslate"><span class="pre">LIKE</span></code> (<code class="docutils literal notranslate"><span class="pre">%</span></code> matches any trailing characters). This is handy for hydrologic unit codes, which may be stored as <code class="docutils literal notranslate"><span class="pre">02070010</span></code> or as a longer code beginning with those digits. To get every site whose HUC starts with <code class="docutils literal notranslate"><span class="pre">02070010</span></code>:</p>
+<p>The OGC <code class="docutils literal notranslate"><span class="pre">get_*</span></code> functions accept a CQL2 expression through the <code class="docutils literal notranslate"><span class="pre">filter</span></code> / <code class="docutils literal notranslate"><span class="pre">filter_lang</span></code> arguments, so even complex queries run against these same functions; there is no separate “general retrieval” call.</p>
+<p>CQL2 supports a wildcard via <code class="docutils literal notranslate"><span class="pre">LIKE</span></code> (<code class="docutils literal notranslate"><span class="pre">%</span></code> matches any trailing characters). This is useful for hydrologic unit codes, which may be stored as <code class="docutils literal notranslate"><span class="pre">02070010</span></code> or as a longer code beginning with those digits. To get every site whose HUC starts with <code class="docutils literal notranslate"><span class="pre">02070010</span></code>:</p>
 <div class="nbinput docutils container">
 <div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[16]:
 </pre></div>
@@ -1491,7 +1491,7 @@ Retrieving: monitoring-locations · 1 page · 2,359 rows
 </div>
 </div>
 <blockquote>
-<div><p><strong>Numeric filters.</strong> Every queryable on the Water Data API is typed as a <em>string</em>, so an unquoted numeric comparison like <code class="docutils literal notranslate"><span class="pre">drainage_area</span> <span class="pre">&gt;</span> <span class="pre">1000</span></code> is rejected by the server (and quoting it gives a misleading lexicographic comparison). <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> catches this and raises a <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>:</p>
+<div><p><strong>Numeric filters.</strong> Every queryable on the Water Data API is typed as a <em>string</em>, so the server rejects an unquoted numeric comparison like <code class="docutils literal notranslate"><span class="pre">drainage_area</span> <span class="pre">&gt;</span> <span class="pre">1000</span></code> (and quoting it gives a misleading lexicographic comparison). <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> catches this and raises a <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>:</p>
 </div></blockquote>
 <div class="nbinput docutils container">
 <div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[17]:
@@ -1515,7 +1515,7 @@ Retrieving: monitoring-locations · 1 page · 2,359 rows
 ValueError -&gt; Filter uses an unquoted numeric comparison against &#39;drainage_area&#39; (``drainage_area &gt; 1000``). Every queryable on the Wa ...
 </pre></div></div>
 </div>
-<p>The recommended pattern is to filter on the string-valued attributes the server understands (state, site type, HUC, …) and then do the <strong>numeric</strong> reduction in pandas. For example, large-drainage stream sites in Wisconsin and Minnesota:</p>
+<p>The recommended pattern is to filter on string-valued attributes (state, site type, HUC, …) and then do the <strong>numeric</strong> reduction in pandas. For example, large-drainage stream sites in Wisconsin and Minnesota:</p>
 <div class="nbinput docutils container">
 <div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[18]:
 </pre></div>
@@ -1624,26 +1624,26 @@ Retrieving: monitoring-locations · 1 page · 5,442 rows
 </section>
 <section id="Reference-tables">
 <h3>Reference tables<a class="headerlink" href="#Reference-tables" title="Link to this heading"></a></h3>
-<p><code class="docutils literal notranslate"><span class="pre">get_reference_table</span></code> exposes a variety of metadata tables. Any returned column can be filtered on. See the <em>USGS Reference Lists</em> notebook for the full list of collections.</p>
+<p><code class="docutils literal notranslate"><span class="pre">get_reference_table</span></code> exposes a variety of metadata tables. You can filter on any returned column. See the <em>USGS Reference Lists</em> notebook for the full list of collections.</p>
 </section>
 <section id="Discrete-samples">
 <h3>Discrete samples<a class="headerlink" href="#Discrete-samples" title="Link to this heading"></a></h3>
-<p>Discrete USGS water-quality data are served from a separate (non-OGC) endpoint via <code class="docutils literal notranslate"><span class="pre">get_samples</span></code>. See the <em>Discrete water-quality samples</em> notebook.</p>
+<p><code class="docutils literal notranslate"><span class="pre">get_samples</span></code> retrieves discrete USGS water-quality data from a separate (non-OGC) endpoint. See the <em>Discrete water-quality samples</em> notebook.</p>
 </section>
 <section id="Daily-data-statistics">
 <h3>Daily data statistics<a class="headerlink" href="#Daily-data-statistics" title="Link to this heading"></a></h3>
-<p>Pre-computed temporal summary statistics are available through <code class="docutils literal notranslate"><span class="pre">get_stats_por</span></code> (day-of-year / month-of-year) and <code class="docutils literal notranslate"><span class="pre">get_stats_date_range</span></code> (calendar month, calendar year, water year). See the <em>Daily statistics</em> notebook.</p>
+<p><code class="docutils literal notranslate"><span class="pre">get_stats_por</span></code> (day-of-year / month-of-year) and <code class="docutils literal notranslate"><span class="pre">get_stats_date_range</span></code> (calendar month, calendar year, water year) return pre-computed temporal summary statistics. See the <em>Daily statistics</em> notebook.</p>
 </section>
 </section>
 <section id="More-notes">
 <h2>More notes<a class="headerlink" href="#More-notes" title="Link to this heading"></a></h2>
 <section id="limit-and-paging">
 <h3><code class="docutils literal notranslate"><span class="pre">limit</span></code> and paging<a class="headerlink" href="#limit-and-paging" title="Link to this heading"></a></h3>
-<p>The <code class="docutils literal notranslate"><span class="pre">limit</span></code> argument sets how many rows come back <strong>per page</strong>, not the overall total — by default <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> pages through everything. You rarely need to touch it; lowering it can help on a spotty connection.</p>
+<p>The <code class="docutils literal notranslate"><span class="pre">limit</span></code> argument sets how many rows come back <strong>per page</strong>. It does not cap the overall total. By default <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> pages through everything. You rarely need to change it; lowering it can help on an unreliable connection.</p>
 </section>
 <section id="The-id-column">
 <h3>The <code class="docutils literal notranslate"><span class="pre">id</span></code> column<a class="headerlink" href="#The-id-column" title="Link to this heading"></a></h3>
-<p>Each endpoint natively returns an <code class="docutils literal notranslate"><span class="pre">id</span></code> column, and that value is used as an input to <em>other</em> endpoints under a different name (the monitoring-locations <code class="docutils literal notranslate"><span class="pre">id</span></code> is the <code class="docutils literal notranslate"><span class="pre">monitoring_location_id</span></code> everywhere else). <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> renames <code class="docutils literal notranslate"><span class="pre">id</span></code> accordingly, but you can request the raw <code class="docutils literal notranslate"><span class="pre">id</span></code> column via <code class="docutils literal notranslate"><span class="pre">properties</span></code>:</p>
+<p>Each endpoint natively returns an <code class="docutils literal notranslate"><span class="pre">id</span></code> column, and <em>other</em> endpoints take that value as an input under a different name (the monitoring-locations <code class="docutils literal notranslate"><span class="pre">id</span></code> is the <code class="docutils literal notranslate"><span class="pre">monitoring_location_id</span></code> everywhere else). <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> renames <code class="docutils literal notranslate"><span class="pre">id</span></code> accordingly, but you can request the raw <code class="docutils literal notranslate"><span class="pre">id</span></code> column via <code class="docutils literal notranslate"><span class="pre">properties</span></code>:</p>
 <div class="nbinput docutils container">
 <div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[19]:
 </pre></div>

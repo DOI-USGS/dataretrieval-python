@@ -5,14 +5,14 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dataretrieval.waterdata.nearest &mdash; dataretrieval 0.1.dev1+g664b7344b documentation</title>
+  <title>dataretrieval.waterdata.nearest &mdash; dataretrieval 0.1.dev1+g14afa95b8 documentation</title>
       <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../../_static/documentation_options.js?v=380f497f"></script>
+      <script src="../../../_static/documentation_options.js?v=b6ab456f"></script>
       <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -77,7 +77,7 @@
   <h1>Source code for dataretrieval.waterdata.nearest</h1><div class="highlight"><pre>
 <span></span><span class="sd">"""``get_nearest_continuous``: nearest-timestamp selection over</span>
 <span class="sd">``get_continuous``. Built on the CQL ``filter`` passthrough; only</span>
-<span class="sd">``get_nearest_continuous`` is public — everything else is package-private.</span>
+<span class="sd">``get_nearest_continuous`` is public; everything else is package-private.</span>
 <span class="sd">"""</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
@@ -104,7 +104,7 @@
 <span class="n">_VALID_ON_TIE</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">OnTie</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="n">get_args</span><span class="p">(</span><span class="n">OnTie</span><span class="p">)</span>
 
 <span class="c1"># ``pandas.api.types.infer_dtype`` results that ``pandas.to_datetime`` would</span>
-<span class="c1"># read as epoch nanoseconds rather than reject.</span>
+<span class="c1"># accept and read as epoch nanoseconds.</span>
 <span class="n">_NUMERIC_INFERRED_DTYPES</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">(</span>
     <span class="p">{</span><span class="s2">"integer"</span><span class="p">,</span> <span class="s2">"floating"</span><span class="p">,</span> <span class="s2">"mixed-integer-float"</span><span class="p">,</span> <span class="s2">"decimal"</span><span class="p">}</span>
 <span class="p">)</span>
@@ -225,7 +225,7 @@
 <span class="sd">        How far before and after each target to search, as an ISO 8601</span>
 <span class="sd">        duration (``"PT7M30S"``, ``"PT15M"``, ``"PT1H"``, etc.); an</span>
 <span class="sd">        observation matches if it lies within ``window`` of the target.</span>
-<span class="sd">        Also accepts any other form ``pandas.Timedelta`` parses —</span>
+<span class="sd">        Also accepts any other form ``pandas.Timedelta`` parses:</span>
 <span class="sd">        ``HH:MM:SS`` (``"00:07:30"``), pandas shorthand (``"7min30s"``,</span>
 <span class="sd">        ``"450s"``), or a ``pd.Timedelta`` directly. See the</span>
 <span class="sd">        `pandas.Timedelta docs</span>
@@ -240,7 +240,7 @@
 <span class="sd">    on_tie : {"first", "last", "mean"}, default ``"first"``</span>
 <span class="sd">        How to resolve ties when two observations are exactly equidistant</span>
 <span class="sd">        from a target (which happens when the target falls at the midpoint</span>
-<span class="sd">        between grid points — e.g. target ``10:22:30`` for a 15-minute</span>
+<span class="sd">        between grid points, e.g. target ``10:22:30`` for a 15-minute</span>
 <span class="sd">        gage).</span>
 
 <span class="sd">        - ``"first"``: keep the earlier observation.</span>
@@ -251,11 +251,11 @@
 <span class="sd">    **kwargs</span>
 <span class="sd">        Additional keyword arguments forwarded to ``get_continuous`` (e.g.</span>
 <span class="sd">        ``statistic_id``, ``approval_status``, ``properties``). Passing ``time``,</span>
-<span class="sd">        ``filter``, or ``filter_lang`` raises ``TypeError`` — this function builds those</span>
-<span class="sd">        itself. A caller-provided ``properties`` list has ``time`` and</span>
-<span class="sd">        ``monitoring_location_id`` when either is omitted: the match is computed against</span>
-<span class="sd">        the first and grouped by the second, so the returned frame includes both columns</span>
-<span class="sd">        even when they were not requested.</span>
+<span class="sd">        ``filter``, or ``filter_lang`` raises ``TypeError``, because this function</span>
+<span class="sd">        builds those itself. A caller-provided ``properties`` list has ``time`` and</span>
+<span class="sd">        ``monitoring_location_id`` added when either is omitted: the match is computed</span>
+<span class="sd">        against the first and grouped by the second, so the returned frame includes both</span>
+<span class="sd">        columns even when they were not requested.</span>
 
 <span class="sd">    Returns</span>
 <span class="sd">    -------</span>
@@ -287,14 +287,14 @@
 <span class="sd">    *Window sizing and ties.* When ``window`` is exactly half the service</span>
 <span class="sd">    cadence, most targets' windows contain a single observation and</span>
 <span class="sd">    ``on_tie`` has no effect. Ties arise only when a target falls exactly at the</span>
-<span class="sd">    midpoint between two grid observations — rare in practice but possible.</span>
+<span class="sd">    midpoint between two grid observations.</span>
 <span class="sd">    Setting ``window`` to a full cadence (or larger) guarantees at least one</span>
 <span class="sd">    observation per target in steady state at the cost of more bytes per</span>
 <span class="sd">    response.</span>
 
 <span class="sd">    *Why windowed CQL rather than sort+limit.* The API's documented ``sortby`` parameter</span>
 <span class="sd">    would make this a trivial query per target (``filter`` by ``time &lt;= t`` and ``limit</span>
-<span class="sd">    1``), but it is per-query — you would need one HTTP round-trip per target. The CQL</span>
+<span class="sd">    1``), but it applies to a whole query, so N targets would take N requests. The CQL</span>
 <span class="sd">    ``OR``-chain approach combines all N targets into one request (auto-chunked when the</span>
 <span class="sd">    URL is long).</span>
 
@@ -410,15 +410,14 @@
 
 <span class="sd">    Raises ``TypeError`` for numbers, which pandas reads as nanoseconds since</span>
 <span class="sd">    the epoch, and ``ValueError`` for an unparseable, empty, or missing target:</span>
-<span class="sd">    a missing target would be rendered as a ``'nan'`` CQL bound rather than a</span>
-<span class="sd">    window.</span>
+<span class="sd">    a missing target would be rendered as a ``'nan'`` CQL bound.</span>
 <span class="sd">    """</span>
     <span class="n">values</span> <span class="o">=</span> <span class="n">targets</span> <span class="k">if</span> <span class="n">pd</span><span class="o">.</span><span class="n">api</span><span class="o">.</span><span class="n">types</span><span class="o">.</span><span class="n">is_list_like</span><span class="p">(</span><span class="n">targets</span><span class="p">)</span> <span class="k">else</span> <span class="p">[</span><span class="n">targets</span><span class="p">]</span>
     <span class="n">_reject_numeric_targets</span><span class="p">(</span><span class="n">values</span><span class="p">)</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="n">parsed</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">to_datetime</span><span class="p">(</span><span class="n">values</span><span class="p">,</span> <span class="n">utc</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="k">except</span> <span class="p">(</span><span class="ne">ValueError</span><span class="p">,</span> <span class="ne">TypeError</span><span class="p">)</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
-        <span class="c1"># pandas' own message goes on to suggest ``format=``, which this getter</span>
+        <span class="c1"># pandas' own message also suggests ``format=``, which this getter</span>
         <span class="c1"># does not accept; keep only the part that names the offending value.</span>
         <span class="n">detail</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">exc</span><span class="p">)</span><span class="o">.</span><span class="n">splitlines</span><span class="p">()[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">". You might want to try"</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
         <span class="n">detail</span> <span class="o">=</span> <span class="n">detail</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">"."</span><span class="p">)</span>
@@ -441,7 +440,7 @@
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_reject_numeric_targets</span><span class="p">(</span><span class="n">values</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Refuse numbers, which ``pandas.to_datetime`` reads as epoch nanoseconds.</span>
+<span class="w">    </span><span class="sd">"""Reject numbers, which ``pandas.to_datetime`` reads as epoch nanoseconds.</span>
 
 <span class="sd">    ``targets=[1.5e9]`` meant as epoch seconds would otherwise become</span>
 <span class="sd">    1970-01-01T00:00:01.5Z and match nothing. Missing values are skipped, so a</span>
@@ -449,8 +448,8 @@
 <span class="sd">    """</span>
     <span class="k">if</span> <span class="n">pd</span><span class="o">.</span><span class="n">api</span><span class="o">.</span><span class="n">types</span><span class="o">.</span><span class="n">infer_dtype</span><span class="p">(</span><span class="n">values</span><span class="p">,</span> <span class="n">skipna</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="ow">in</span> <span class="n">_NUMERIC_INFERRED_DTYPES</span><span class="p">:</span>
         <span class="c1"># A numeric inference means at least one non-missing value exists.</span>
-        <span class="c1"># Formatted with str() so a numpy scalar reads as 1500000000.0, not</span>
-        <span class="c1"># np.float64(1500000000.0).</span>
+        <span class="c1"># Formatted with str() so a numpy scalar reads as 1500000000.0 (its</span>
+        <span class="c1"># repr is np.float64(1500000000.0)).</span>
         <span class="n">first</span> <span class="o">=</span> <span class="nb">next</span><span class="p">(</span><span class="n">value</span> <span class="k">for</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">values</span> <span class="k">if</span> <span class="n">pd</span><span class="o">.</span><span class="n">notna</span><span class="p">(</span><span class="n">value</span><span class="p">))</span>
         <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span>
             <span class="s2">"targets must be timestamps, not numbers, which pandas would read "</span>
@@ -489,7 +488,7 @@
 <span class="k">def</span><span class="w"> </span><span class="nf">_coerce_window</span><span class="p">(</span><span class="n">window</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">pd</span><span class="o">.</span><span class="n">Timedelta</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">pd</span><span class="o">.</span><span class="n">Timedelta</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Parse ``window`` and reject the values that cannot bound a match.</span>
 
-<span class="sd">    A bare number is refused because ``pandas.Timedelta`` reads it as</span>
+<span class="sd">    A bare number is rejected because ``pandas.Timedelta`` reads it as</span>
 <span class="sd">    nanoseconds, so ``window=450`` meant as seconds would match nothing. A</span>
 <span class="sd">    missing window cannot be subtracted from the targets, and a negative one</span>
 <span class="sd">    inverts every bound; both would otherwise return an empty frame</span>
@@ -510,7 +509,7 @@
     <span class="k">if</span> <span class="n">pd</span><span class="o">.</span><span class="n">isna</span><span class="p">(</span><span class="n">window_td</span><span class="p">):</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"window is missing (got </span><span class="si">{</span><span class="n">window</span><span class="si">!r}</span><span class="s2">). </span><span class="si">{</span><span class="n">example</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">window_td</span> <span class="o">&lt;</span> <span class="n">pd</span><span class="o">.</span><span class="n">Timedelta</span><span class="p">(</span><span class="mi">0</span><span class="p">):</span>
-        <span class="c1"># ``window`` spans both sides of each target, so the sign carries no</span>
+        <span class="c1"># ``window`` spans both sides of each target, so the sign has no</span>
         <span class="c1"># meaning; the magnitude is what the caller wants.</span>
         <span class="n">magnitude</span> <span class="o">=</span> <span class="p">(</span><span class="o">-</span><span class="n">window_td</span><span class="p">)</span><span class="o">.</span><span class="n">isoformat</span><span class="p">()</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
@@ -574,7 +573,7 @@
         <span class="n">row</span> <span class="o">=</span> <span class="n">candidates</span><span class="o">.</span><span class="n">iloc</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
     <span class="k">elif</span> <span class="n">on_tie</span> <span class="o">==</span> <span class="s2">"last"</span><span class="p">:</span>
         <span class="n">row</span> <span class="o">=</span> <span class="n">candidates</span><span class="o">.</span><span class="n">iloc</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
-    <span class="k">else</span><span class="p">:</span>  <span class="c1"># "mean" — average numeric cols, set time to the target.</span>
+    <span class="k">else</span><span class="p">:</span>  <span class="c1"># "mean": average numeric cols, set time to the target.</span>
         <span class="n">row</span> <span class="o">=</span> <span class="n">candidates</span><span class="o">.</span><span class="n">iloc</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
         <span class="k">for</span> <span class="n">col</span> <span class="ow">in</span> <span class="n">candidates</span><span class="o">.</span><span class="n">select_dtypes</span><span class="p">(</span><span class="s2">"number"</span><span class="p">)</span><span class="o">.</span><span class="n">columns</span><span class="p">:</span>
             <span class="n">row</span><span class="p">[</span><span class="n">col</span><span class="p">]</span> <span class="o">=</span> <span class="n">candidates</span><span class="p">[</span><span class="n">col</span><span class="p">]</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span>

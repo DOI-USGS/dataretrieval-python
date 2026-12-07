@@ -5,14 +5,14 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dataretrieval.wqp &mdash; dataretrieval 0.1.dev1+g664b7344b documentation</title>
+  <title>dataretrieval.wqp &mdash; dataretrieval 0.1.dev1+g14afa95b8 documentation</title>
       <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../_static/documentation_options.js?v=380f497f"></script>
+      <script src="../../_static/documentation_options.js?v=b6ab456f"></script>
       <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -309,7 +309,7 @@
 <span class="sd">        ``&lt;prefix&gt;Date`` / ``&lt;prefix&gt;Time`` / ``&lt;prefix&gt;TimeZone`` triplet in</span>
 <span class="sd">        the response (legacy WQP uses ``&lt;prefix&gt;Time/Time`` and</span>
 <span class="sd">        ``&lt;prefix&gt;Time/TimeZoneCode``), an additional ``&lt;prefix&gt;DateTime``</span>
-<span class="sd">        column is appended holding a UTC ``Timestamp``. Original triplet</span>
+<span class="sd">        column is appended containing a UTC ``Timestamp``. Original triplet</span>
 <span class="sd">        columns are preserved; unrecognized timezone codes yield ``NaT``.</span>
 <span class="sd">        Rows are sorted by ``ActivityStartDateTime`` (or ``Activity_StartDateTime``</span>
 <span class="sd">        for WQX3 responses) when present.</span>
@@ -852,10 +852,10 @@
 
 <span class="sd">    Every WQP getter's ``**kwargs`` passes through here before it becomes the</span>
 <span class="sd">    query payload, so this is the one place where a credential-shaped name is</span>
-<span class="sd">    refused. The predicate is the credentials leaf's, shared with Water Data's</span>
+<span class="sd">    rejected. The predicate is the credentials leaf's, shared with Water Data's</span>
 <span class="sd">    ``**queryables`` passthrough: ``api_key=`` is a plausible guess on any</span>
 <span class="sd">    getter now that ``configure(Configuration(api_key=...))`` is the documented form,</span>
-<span class="sd">    and this is the adapter with the widest passthrough -- ten getters, whose</span>
+<span class="sd">    and this is the adapter with the widest passthrough: ten getters, whose</span>
 <span class="sd">    filter names the portal rather than this package defines. The returned</span>
 <span class="sd">    payload materializes non-string iterables as lists so one-shot iterators</span>
 <span class="sd">    remain reusable by both request serialization and response metadata.</span>
@@ -938,8 +938,7 @@
 <span class="sd">    No fan-out settings: a WQP query is served by a single request, so a</span>
 <span class="sd">    concurrency cap could only report a number nothing reads.</span>
 
-<span class="sd">    Declared here rather than in :mod:`dataretrieval.configuration`</span>
-<span class="sd">    (ADR 0011).</span>
+<span class="sd">    Declared here, in the module that reads it (ADR 0011).</span>
 
 <span class="sd">    Parameters</span>
 <span class="sd">    ----------</span>
@@ -949,10 +948,10 @@
 <span class="sd">        Seconds a call may go without receiving any data before retrying</span>
 <span class="sd">        stops.</span>
 <span class="sd">    base_url : str, optional</span>
-<span class="sd">        Root to send WQP requests to, instead of the portal's own. Both</span>
+<span class="sd">        Root to send WQP requests to. Both</span>
 <span class="sd">        interfaces are built on it, so one value redirects the legacy ``/data/``</span>
 <span class="sd">        and the WQX3 ``/wqx3/`` paths together. Code only: the file and</span>
-<span class="sd">        the environment refuse it.</span>
+<span class="sd">        the environment reject it.</span>
 <span class="sd">    """</span>
 
     <span class="n">adapter</span><span class="p">:</span> <span class="n">ClassVar</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"wqp"</span></div>

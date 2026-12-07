@@ -6,7 +6,7 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>USGS dataretrieval Python Package get_monitoring_locations() Examples &mdash; dataretrieval 0.1.dev1+g664b7344b documentation</title>
+  <title>USGS dataretrieval Python Package get_monitoring_locations() Examples &mdash; dataretrieval 0.1.dev1+g14afa95b8 documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../_static/nbsphinx-code-cells.css?v=2aa19091" />
@@ -14,7 +14,7 @@
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=380f497f"></script>
+      <script src="../_static/documentation_options.js?v=b6ab456f"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -76,7 +76,7 @@
 <li class="toctree-l3"><a class="reference internal" href="USGS_NWDC_WaterUse_Examples.html">USGS dataretrieval Python Package Water-Use Examples</a></li>
 </ul>
 </li>
-<li class="toctree-l2"><a class="reference internal" href="index.html#using-dataretrieval-to-obtain-nation-trends-in-peak-annual-streamflow">Using <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> to obtain nation trends in peak annual streamflow</a></li>
+<li class="toctree-l2"><a class="reference internal" href="index.html#using-dataretrieval-to-obtain-national-trends-in-peak-annual-streamflow">Using <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> to obtain national trends in peak annual streamflow</a></li>
 <li class="toctree-l2"><a class="reference internal" href="index.html#duplicating-the-r-dataretrieval-vignettes-functionality">Duplicating the R <code class="docutils literal notranslate"><span class="pre">dataRetrieval</span></code> vignettes functionality</a></li>
 </ul>
 </li>
@@ -130,13 +130,13 @@
 </div>
 <div class="output_area docutils container">
 <div class="highlight"><pre>
-Requirement already satisfied: dataretrieval in /opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages (0.1.dev1+g664b7344b)
+Requirement already satisfied: dataretrieval in /opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages (0.1.dev1+g14afa95b8)
 Requirement already satisfied: httpx in /opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages (from dataretrieval) (0.29.0)
 Requirement already satisfied: pandas&lt;4.0.0,&gt;=2.0.0 in /opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages (from dataretrieval) (3.1.2)
 Requirement already satisfied: anyio&gt;=4.0 in /opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages (from dataretrieval) (4.16.0)
 Requirement already satisfied: numpy&gt;=2.0.2 in /opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages (from pandas&lt;4.0.0,&gt;=2.0.0-&gt;dataretrieval) (2.5.5)
 Requirement already satisfied: python-dateutil&gt;=2.9.0 in /opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages (from pandas&lt;4.0.0,&gt;=2.0.0-&gt;dataretrieval) (4.0.0)
-Requirement already satisfied: idna&gt;=2.8 in /opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages (from anyio&gt;=4.0-&gt;dataretrieval) (3.20)
+Requirement already satisfied: idna&gt;=2.8 in /opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages (from anyio&gt;=4.0-&gt;dataretrieval) (3.21)
 Requirement already satisfied: typing_extensions&gt;=4.16.0 in /opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages (from anyio&gt;=4.0-&gt;dataretrieval) (4.16.0)
 Requirement already satisfied: tzdata in /opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages (from python-dateutil&gt;=2.9.0-&gt;pandas&lt;4.0.0,&gt;=2.0.0-&gt;dataretrieval) (2026.6)
 Requirement already satisfied: certifi in /opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages (from httpx-&gt;dataretrieval) (2026.11.20)
@@ -158,14 +158,14 @@ Requirement already satisfied: h11&gt;=0.16 in /opt/hostedtoolcache/Python/3.13.
 </section>
 <section id="Basic-Usage">
 <h2>Basic Usage<a class="headerlink" href="#Basic-Usage" title="Link to this heading"></a></h2>
-<p>The dataretrieval package has several functions that allow you to retrieve data from the USGS Water Data API. This example uses the <code class="docutils literal notranslate"><span class="pre">get_monitoring_locations()</span></code> function to retrieve information about USGS monitoring locations. The function accepts many optional query arguments; supplying one or more of them filters the locations that are returned. The arguments used in the examples below are:</p>
+<p>The dataretrieval package has several functions that allow you to retrieve data from the USGS Water Data API. This example uses the <code class="docutils literal notranslate"><span class="pre">get_monitoring_locations()</span></code> function to retrieve information about USGS monitoring locations. The function accepts many optional query arguments; supplying one or more of them filters the locations returned. The arguments used in the examples below are:</p>
 <ul class="simple">
 <li><p><strong>monitoring_location_id</strong> (string or iterable of strings): A unique identifier for a single monitoring location. A monitoring location id joins the code of the agency responsible for the location (e.g. <code class="docutils literal notranslate"><span class="pre">USGS</span></code>) and the location’s id number (e.g. <code class="docutils literal notranslate"><span class="pre">10109000</span></code>) with a hyphen (e.g. <code class="docutils literal notranslate"><span class="pre">USGS-10109000</span></code>).</p></li>
 <li><p><strong>state_code</strong> (string or iterable of strings): State code. A two-digit ANSI code (formerly FIPS code) as defined by the American National Standards Institute, used to define states and equivalents.</p></li>
 <li><p><strong>state_name</strong> (string or iterable of strings): The name of the state or state equivalent in which the monitoring location is located.</p></li>
 <li><p><strong>hydrologic_unit_code</strong> (string or iterable of strings): A hydrologic unit code (HUC) of two to eight digits identifying a hydrologic unit (region, sub-region, accounting unit, or cataloging unit). For example, <code class="docutils literal notranslate"><span class="pre">hydrologic_unit_code=&quot;16010203&quot;</span></code> selects locations within that cataloging unit.</p></li>
 <li><p><strong>site_type_code</strong> (string or iterable of strings): A code describing the hydrologic setting of the monitoring location, such as stream, spring, or well. For example, <code class="docutils literal notranslate"><span class="pre">site_type_code=&quot;ST&quot;</span></code> returns streams only.</p></li>
-<li><p><strong>skip_geometry</strong> (boolean): If <code class="docutils literal notranslate"><span class="pre">True</span></code>, response geometries are skipped and the returned object is a plain <code class="docutils literal notranslate"><span class="pre">pandas.DataFrame</span></code> with no spatial information. Otherwise the result is a <code class="docutils literal notranslate"><span class="pre">geopandas.GeoDataFrame</span></code> that includes a <code class="docutils literal notranslate"><span class="pre">geometry</span></code> column.</p></li>
+<li><p><strong>skip_geometry</strong> (boolean): If <code class="docutils literal notranslate"><span class="pre">True</span></code>, the response omits geometries and the returned object is a plain <code class="docutils literal notranslate"><span class="pre">pandas.DataFrame</span></code> with no spatial information. Otherwise the result is a <code class="docutils literal notranslate"><span class="pre">geopandas.GeoDataFrame</span></code> that includes a <code class="docutils literal notranslate"><span class="pre">geometry</span></code> column.</p></li>
 </ul>
 <p>Many additional filter arguments are available, including <code class="docutils literal notranslate"><span class="pre">monitoring_location_name</span></code>, <code class="docutils literal notranslate"><span class="pre">county_code</span></code>, <code class="docutils literal notranslate"><span class="pre">county_name</span></code>, <code class="docutils literal notranslate"><span class="pre">site_type</span></code>, <code class="docutils literal notranslate"><span class="pre">aquifer_code</span></code>, <code class="docutils literal notranslate"><span class="pre">bbox</span></code>, and <code class="docutils literal notranslate"><span class="pre">properties</span></code>. For the complete list of arguments and their descriptions, see the <code class="docutils literal notranslate"><span class="pre">get_monitoring_locations()</span></code> docstring and the USGS Water Data API documentation.</p>
 </section>
@@ -194,7 +194,7 @@ Retrieving: monitoring-locations · 1 page · 1 rows
 </section>
 <section id="Interpreting-the-Result">
 <h2>Interpreting the Result<a class="headerlink" href="#Interpreting-the-Result" title="Link to this heading"></a></h2>
-<p>The <code class="docutils literal notranslate"><span class="pre">get_monitoring_locations()</span></code> function returns a tuple of two items: a pandas data frame (<code class="docutils literal notranslate"><span class="pre">siteINFO[0]</span></code>) and an associated metadata object (<code class="docutils literal notranslate"><span class="pre">siteINFO[1]</span></code>). The data frame contains one row per monitoring location, with a column for each location attribute. Unless <code class="docutils literal notranslate"><span class="pre">skip_geometry=True</span></code> is passed, the data frame is a <code class="docutils literal notranslate"><span class="pre">geopandas.GeoDataFrame</span></code> and includes a <code class="docutils literal notranslate"><span class="pre">geometry</span></code> column holding the location’s coordinates.</p>
+<p>The <code class="docutils literal notranslate"><span class="pre">get_monitoring_locations()</span></code> function returns a tuple of two items: a pandas data frame (<code class="docutils literal notranslate"><span class="pre">siteINFO[0]</span></code>) and an associated metadata object (<code class="docutils literal notranslate"><span class="pre">siteINFO[1]</span></code>). The data frame contains one row per monitoring location, with a column for each location attribute. Unless <code class="docutils literal notranslate"><span class="pre">skip_geometry=True</span></code> is passed, the data frame is a <code class="docutils literal notranslate"><span class="pre">geopandas.GeoDataFrame</span></code> and includes a <code class="docutils literal notranslate"><span class="pre">geometry</span></code> column with the location’s coordinates.</p>
 <p>Once you have the data frame, there are several useful things you can do to explore the information about the location.</p>
 <div class="nbinput docutils container">
 <div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[4]:
@@ -341,7 +341,7 @@ revision_modified                        object
 dtype: object
 </pre></div></div>
 </div>
-<p>The other part of the result returned from the <code class="docutils literal notranslate"><span class="pre">get_monitoring_locations()</span></code> function is a metadata object that contains information about the query that was executed to return the data. For example, you can access the URL that was assembled to retrieve the requested data from the USGS Water Data API.</p>
+<p>The other part of the result returned from the <code class="docutils literal notranslate"><span class="pre">get_monitoring_locations()</span></code> function is a metadata object that describes the query. For example, you can access the URL used to retrieve the requested data from the USGS Water Data API.</p>
 <div class="nbinput docutils container">
 <div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[6]:
 </pre></div>
@@ -503,7 +503,7 @@ No API key detected — register for higher rate limits at https://api.waterdata
 </div>
 <div class="output_area stderr docutils container">
 <div class="highlight"><pre>
-Retrieving: monitoring-locations · 1 page · 32,844 rows
+Retrieving: monitoring-locations · 1 page · 32,846 rows
 </pre></div></div>
 </div>
 <div class="nboutput nblast docutils container">
@@ -697,7 +697,7 @@ Retrieving: monitoring-locations · 1 page · 32,844 rows
       <td>...</td>
     </tr>
     <tr>
-      <th>32839</th>
+      <th>32841</th>
       <td>USGS-415956112532501</td>
       <td>POINT (-112.8911 41.99881)</td>
       <td>USGS</td>
@@ -721,7 +721,7 @@ Retrieving: monitoring-locations · 1 page · 32,844 rows
       <td>NaN</td>
     </tr>
     <tr>
-      <th>32840</th>
+      <th>32842</th>
       <td>USGS-415957112411001</td>
       <td>POINT (-112.68692 41.99909)</td>
       <td>USGS</td>
@@ -745,7 +745,7 @@ Retrieving: monitoring-locations · 1 page · 32,844 rows
       <td>NaN</td>
     </tr>
     <tr>
-      <th>32841</th>
+      <th>32843</th>
       <td>USGS-415958111242901</td>
       <td>POINT (-111.40882 41.99938)</td>
       <td>USGS</td>
@@ -769,7 +769,7 @@ Retrieving: monitoring-locations · 1 page · 32,844 rows
       <td>NaN</td>
     </tr>
     <tr>
-      <th>32842</th>
+      <th>32844</th>
       <td>USGS-415958112390301</td>
       <td>POINT (-112.65164 41.99936)</td>
       <td>USGS</td>
@@ -793,7 +793,7 @@ Retrieving: monitoring-locations · 1 page · 32,844 rows
       <td>NaN</td>
     </tr>
     <tr>
-      <th>32843</th>
+      <th>32845</th>
       <td>USGS-88101353</td>
       <td>POINT (-112.07028 40.70222)</td>
       <td>USGS</td>
@@ -818,7 +818,7 @@ Retrieving: monitoring-locations · 1 page · 32,844 rows
     </tr>
   </tbody>
 </table>
-<p>32844 rows × 44 columns</p>
+<p>32846 rows × 44 columns</p>
 </div></div>
 </div>
 </section>

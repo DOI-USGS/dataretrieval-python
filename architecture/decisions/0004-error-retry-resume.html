@@ -6,14 +6,14 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ADR 0004: Use typed failures and bounded recovery &mdash; dataretrieval 0.1.dev1+g664b7344b documentation</title>
+  <title>ADR 0004: Use typed failures and bounded recovery &mdash; dataretrieval 0.1.dev1+g14afa95b8 documentation</title>
       <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../_static/documentation_options.js?v=380f497f"></script>
+      <script src="../../_static/documentation_options.js?v=b6ab456f"></script>
       <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -59,7 +59,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../index.html#known-architectural-debt">Known architectural debt</a></li>
 <li class="toctree-l2 current"><a class="reference internal" href="../index.html#change-process">Change process</a><ul class="current">
 <li class="toctree-l3 current"><a class="reference internal" href="index.html">Architecture Decision Records</a><ul class="current">
-<li class="toctree-l4"><a class="reference internal" href="0000-documenting-decisions.html">ADR 0000: Record each explanation once, in the place that owns it</a></li>
+<li class="toctree-l4"><a class="reference internal" href="0000-documenting-decisions.html">ADR 0000: Record each explanation once, in the place where it belongs</a></li>
 <li class="toctree-l4"><a class="reference internal" href="0001-modular-monolith.html">ADR 0001: Retain a modular monolith with service adapters</a></li>
 <li class="toctree-l4"><a class="reference internal" href="0002-sync-api-async-internals.html">ADR 0002: Keep synchronous public APIs over async internals</a></li>
 <li class="toctree-l4"><a class="reference internal" href="0003-dependency-direction.html">ADR 0003: Direct dependencies toward stable policy</a></li>
@@ -72,7 +72,7 @@
 <li class="toctree-l4"><a class="reference internal" href="0010-adapter-scoped-settings.html">ADR 0010: Adapter-scoped settings</a></li>
 <li class="toctree-l4"><a class="reference internal" href="0011-configuration-profiles.html">ADR 0011: Configuration profiles, scoped to one adapter</a></li>
 <li class="toctree-l4"><a class="reference internal" href="0012-deprecation-horizons.html">ADR 0012: Announce every removal through one advisory with a published horizon</a></li>
-<li class="toctree-l4"><a class="reference internal" href="0013-core-and-domain-terms.html">ADR 0013: Distinguish the terms we own from the terms the services own</a></li>
+<li class="toctree-l4"><a class="reference internal" href="0013-core-and-domain-terms.html">ADR 0013: Distinguish the terms we define from the terms the services define</a></li>
 <li class="toctree-l4"><a class="reference internal" href="template.html">ADR template</a></li>
 </ul>
 </li>
@@ -118,7 +118,7 @@
 <p>Accepted. The clause assigning resumable partial state to OGC is superseded by
 <a class="reference internal" href="0008-fan-out-execution.html"><span class="doc">ADR 0008: Separate fan-out execution from chunk planning</span></a>, which moves fan-out <em>execution</em> into transport
 and gives every fanned-out service resume. The rest remains in effect.</p>
-<p>Amended after acceptance under <a class="reference internal" href="0000-documenting-decisions.html"><span class="doc">ADR 0000: Record each explanation once, in the place that owns it</span></a>; the
+<p>Amended after acceptance under <a class="reference internal" href="0000-documenting-decisions.html"><span class="doc">ADR 0000: Record each explanation once, in the place where it belongs</span></a>; the
 <code class="docutils literal notranslate"><span class="pre">Notes</span></code> section records every clause added or corrected.</p>
 </section>
 <section id="context">
@@ -133,7 +133,7 @@ callers, multiply quota usage, or hide persistent faults.</p>
 <h2>Decision<a class="headerlink" href="#decision" title="Link to this heading"></a></h2>
 <p>All request failures exposed by public service modules derive from
 <code class="docutils literal notranslate"><span class="pre">DataRetrievalError</span></code> and provide uniform <code class="docutils literal notranslate"><span class="pre">status_code</span></code>, <code class="docutils literal notranslate"><span class="pre">retry_after</span></code>, and
-<code class="docutils literal notranslate"><span class="pre">retryable</span></code> attributes. Status mapping is done in one policy function.</p>
+<code class="docutils literal notranslate"><span class="pre">retryable</span></code> attributes. One policy function maps statuses.</p>
 <p>Where automatic recovery is supported, retries are bounded, use exponential
 backoff with full jitter, wait only for bounded <code class="docutils literal notranslate"><span class="pre">Retry-After</span></code> delays, and
 preserve cancellation. OGC fan-out retains completed chunks and raises a typed
@@ -142,37 +142,37 @@ unknown failures are not classified as resumable transients.</p>
 <p>The shared transport layer supplies bounded retry and callback-driven cursor
 pagination, but each adapter opts in only where its requests are idempotent and
 its protocol exposes a cursor. Chunk planning and resumable partial state remain
-OGC-specific capabilities rather than assumptions imposed on every service.</p>
+OGC-specific capabilities.</p>
 <p><strong>Warnings convey the advisories that are not failures.</strong> The taxonomy above
 covers what stops a call; two things that do not stop one are decided here as
 well, because getting either wrong turns a condition that should not stop a call
 into one that does.</p>
 <p>A fan-out over <em>independent</em> items may skip one. Where a query requests many
 items that do not compose into a single result, an item failing
-deterministically is dropped with a warning naming it, and counts as complete
+permanently is dropped with a warning naming it, and counts as complete
 so a resume does not re-attempt it. A transient failure is never skipped: it
 retries, and once retries are exhausted it raises a resumable interruption like
 any other. This is the deliberate exception to the rule that a failed fan-out
 raises rather than returning successful siblings; it applies only where the
 items are independent, never to the pages of one query.</p>
-<p>An advisory about <em>upstream data</em> – a dataset the service has stopped updating
-– is a <code class="docutils literal notranslate"><span class="pre">UserWarning</span></code>, never a <code class="docutils literal notranslate"><span class="pre">DeprecationWarning</span></code>. Downstream projects run
+<p>An advisory about <em>upstream data</em> (a dataset the service has stopped updating)
+is a <code class="docutils literal notranslate"><span class="pre">UserWarning</span></code>, never a <code class="docutils literal notranslate"><span class="pre">DeprecationWarning</span></code>. Downstream projects run
 their suites under <code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">error::DeprecationWarning</span></code>, and expressing “this data
 is stale” as a deprecation makes their build fail over something no code change
 of theirs can fix. <code class="docutils literal notranslate"><span class="pre">DeprecationWarning</span></code> means <em>this package’s</em> API is being
 removed.</p>
 <p><strong>A ``Retry-After`` value is kept as information even when it is not
 actionable.</strong> A value too long to wait for, or expressed as a date, is parsed
-and set on the failure rather than discarded, so a caller can see what the
-service requested; the retry policy separately does not wait beyond its cap.
+and set on the failure, so a caller can see what the service requested; the
+retry policy separately does not wait beyond its cap.
 A date already in the past yields no value at all rather than a zero-second
-one, which would mean “retry immediately” – the opposite of what the header
+one, which would mean “retry immediately”, the opposite of what the header
 specified.</p>
 <p><strong>Every error must be reconstructible across a process boundary.</strong>
 Reconstruction goes through <code class="docutils literal notranslate"><span class="pre">__new__</span></code> plus <code class="docutils literal notranslate"><span class="pre">__getstate__</span></code>/<code class="docutils literal notranslate"><span class="pre">__setstate__</span></code>
 rather than <code class="docutils literal notranslate"><span class="pre">cls(*args)</span></code>, because these errors have fields whose values are
-not the constructor’s arguments. A subclass holding an unpicklable handle – a
-client, a task – must remove it in <code class="docutils literal notranslate"><span class="pre">__getstate__</span></code>. Without this a failure
+not the constructor’s arguments. A subclass holding an unpicklable handle (a
+client, a task) must remove it in <code class="docutils literal notranslate"><span class="pre">__getstate__</span></code>. Without this a failure
 raised inside a worker process is replaced by a pickling error as it is
 returned, losing the diagnosis when it is hardest to reproduce.</p>
 </section>
@@ -195,7 +195,7 @@ failure-contract tests.</p></li>
 pagination failure, retry exhaustion and jitter bounds, <code class="docutils literal notranslate"><span class="pre">Retry-After</span></code> limits,
 resume equivalence, partial-state stability, pickling, and cancellation
 precedence. The skip policy is covered by
-<code class="docutils literal notranslate"><span class="pre">tests/waterdata_ratings_test.py::test_get_ratings_deterministic_download_failure_warns_and_skips</span></code>
+<code class="docutils literal notranslate"><span class="pre">tests/waterdata_ratings_test.py::test_get_ratings_permanent_download_failure_warns_and_skips</span></code>
 and the companion test for a feature with no asset; the warning categories by
 <code class="docutils literal notranslate"><span class="pre">tests/deprecation_test.py</span></code>, which asserts <code class="docutils literal notranslate"><span class="pre">DataCurrencyWarning</span></code> is not a
 subclass of <code class="docutils literal notranslate"><span class="pre">DeprecationWarning</span></code>; the <code class="docutils literal notranslate"><span class="pre">Retry-After</span></code> parsing rules by the
@@ -205,7 +205,7 @@ round-tripping error subclasses through <code class="docutils literal notranslat
 <section id="notes">
 <h2>Notes<a class="headerlink" href="#notes" title="Link to this heading"></a></h2>
 <p>The warning, <code class="docutils literal notranslate"><span class="pre">Retry-After</span></code> parsing, and pickling clauses were added after the
-original decision. They record, under ADR 0000, rules the code was stating in
+original decision. They record, under ADR 0000, rules the code documented in
 prose. The skip clause records an exception that previously read as
 contradicting this record and <a class="reference internal" href="0006-service-neutral-transport.html"><span class="doc">ADR 0006: Use a service-neutral transport layer</span></a>; 0006 now
 cites this record for it.</p>

@@ -6,14 +6,14 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ADR 0006: Use a service-neutral transport layer &mdash; dataretrieval 0.1.dev1+g664b7344b documentation</title>
+  <title>ADR 0006: Use a service-neutral transport layer &mdash; dataretrieval 0.1.dev1+g14afa95b8 documentation</title>
       <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../_static/documentation_options.js?v=380f497f"></script>
+      <script src="../../_static/documentation_options.js?v=b6ab456f"></script>
       <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -59,7 +59,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../index.html#known-architectural-debt">Known architectural debt</a></li>
 <li class="toctree-l2 current"><a class="reference internal" href="../index.html#change-process">Change process</a><ul class="current">
 <li class="toctree-l3 current"><a class="reference internal" href="index.html">Architecture Decision Records</a><ul class="current">
-<li class="toctree-l4"><a class="reference internal" href="0000-documenting-decisions.html">ADR 0000: Record each explanation once, in the place that owns it</a></li>
+<li class="toctree-l4"><a class="reference internal" href="0000-documenting-decisions.html">ADR 0000: Record each explanation once, in the place where it belongs</a></li>
 <li class="toctree-l4"><a class="reference internal" href="0001-modular-monolith.html">ADR 0001: Retain a modular monolith with service adapters</a></li>
 <li class="toctree-l4"><a class="reference internal" href="0002-sync-api-async-internals.html">ADR 0002: Keep synchronous public APIs over async internals</a></li>
 <li class="toctree-l4"><a class="reference internal" href="0003-dependency-direction.html">ADR 0003: Direct dependencies toward stable policy</a></li>
@@ -72,7 +72,7 @@
 <li class="toctree-l4"><a class="reference internal" href="0010-adapter-scoped-settings.html">ADR 0010: Adapter-scoped settings</a></li>
 <li class="toctree-l4"><a class="reference internal" href="0011-configuration-profiles.html">ADR 0011: Configuration profiles, scoped to one adapter</a></li>
 <li class="toctree-l4"><a class="reference internal" href="0012-deprecation-horizons.html">ADR 0012: Announce every removal through one advisory with a published horizon</a></li>
-<li class="toctree-l4"><a class="reference internal" href="0013-core-and-domain-terms.html">ADR 0013: Distinguish the terms we own from the terms the services own</a></li>
+<li class="toctree-l4"><a class="reference internal" href="0013-core-and-domain-terms.html">ADR 0013: Distinguish the terms we define from the terms the services define</a></li>
 <li class="toctree-l4"><a class="reference internal" href="template.html">ADR template</a></li>
 </ul>
 </li>
@@ -118,16 +118,16 @@
 <p>Accepted. The clause assigning resumable <code class="docutils literal notranslate"><span class="pre">ChunkedCall</span></code> state to OGC is
 superseded by <a class="reference internal" href="0008-fan-out-execution.html"><span class="doc">ADR 0008: Separate fan-out execution from chunk planning</span></a>, which moves fan-out <em>execution</em>
 into transport and leaves chunk <em>planning</em> in OGC. The rest remains in effect.</p>
-<p>Amended after acceptance under <a class="reference internal" href="0000-documenting-decisions.html"><span class="doc">ADR 0000: Record each explanation once, in the place that owns it</span></a>; the
+<p>Amended after acceptance under <a class="reference internal" href="0000-documenting-decisions.html"><span class="doc">ADR 0000: Record each explanation once, in the place where it belongs</span></a>; the
 <code class="docutils literal notranslate"><span class="pre">Notes</span></code> section records every clause added or corrected.</p>
 </section>
 <section id="context">
 <h2>Context<a class="headerlink" href="#context" title="Link to this heading"></a></h2>
 <p>Several service adapters need the same low-level capabilities: guarded HTTP
 clients, cursor pagination, bounded retry, response aggregation, progress, and a
-sync-over-async bridge. Locating those capabilities inside a protocol package
+sync-over-async wrapper. Locating those capabilities inside a protocol package
 would make unrelated services depend on protocol-specific implementation
-details – Water Use previously imported its page walker and sync bridge from
+details. Water Use previously imported its pagination loop and sync-over-async wrapper from
 <code class="docutils literal notranslate"><span class="pre">ogc.engine</span></code>. Duplicating them would allow authentication, timeout, retry,
 and failure behavior to drift.</p>
 <p>“Neutral” here means neutral across the USGS services this package calls, not
@@ -138,7 +138,7 @@ that would add generality no caller needs.</p>
 <section id="decision">
 <h2>Decision<a class="headerlink" href="#decision" title="Link to this heading"></a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">dataretrieval.transport</span></code> is the internal service-neutral execution layer. It
-owns:</p>
+implements:</p>
 <ul class="simple">
 <li><p>synchronous and asynchronous HTTP client lifecycle and timeout defaults;</p></li>
 <li><p>attaching the API key and stripping it at redirect time, over the predicate
@@ -173,8 +173,8 @@ test. Tunables are never re-exported by value: a caller can patch a copy taken
 at import time without affecting the policy that reads it, so
 <code class="docutils literal notranslate"><span class="pre">transport.retry</span></code> is the single place they are read from.</p>
 <p>Automatic retry is enabled only on active, idempotent request paths, and only
-for failures that may not recur on a later attempt – rate limiting, server
-errors, and transport failures that are not deterministic. Which server errors
+for failures that may not recur on a later attempt: rate limiting, server
+errors, and transport failures that are not permanent. Which server errors
 qualify is per adapter: a fanned-out call re-sends any 5xx, since a transient
 upstream failure may have ended, while a single-shot adapter re-sends only the
 gateway statuses, because its service responds to a <em>rejected query</em> with a
@@ -183,7 +183,7 @@ cannot succeed. Both sets are narrower than <code class="docutils literal notran
 deliberately: that field indicates re-issuing might work, where spending
 someone’s quota unasked needs a stricter criterion. A failed pagination or fan-out operation
 raises rather than returning successful siblings as an apparently complete
-result – with one narrow exception for a fan-out over independent items,
+result, with one narrow exception for a fan-out over independent items,
 recorded in <a class="reference internal" href="0004-error-retry-resume.html"><span class="doc">ADR 0004: Use typed failures and bounded recovery</span></a>.</p>
 <p>Two independent bounds limit retry: an attempt count and a no-progress budget
 measured in seconds since data last arrived. Attempts alone leave elapsed time
@@ -191,7 +191,7 @@ unbounded, since each attempt may itself block until its timeout; the budget
 alone would stop a slow but productive download early. Receiving a page restarts
 the budget, and an attempt already in flight is never interrupted.</p>
 <p><strong>Time spent waiting is not time without progress.</strong> The budget bounds time
-the <em>service</em> left the caller with nothing, so time the package itself spent waiting
+the <em>service</em> sent no data, so time the package itself spent waiting
 is excluded by the measured amount: a wait the server named in
 <code class="docutils literal notranslate"><span class="pre">Retry-After</span></code>, and time a chunk spent waiting for the concurrency semaphore.
 The first retry is exempt outright. Without these exemptions a policy that
@@ -203,19 +203,19 @@ bound. Because half of that exclusion is the retry driver’s, the concurrency
 semaphore is acquired <em>per attempt</em> inside the retry driver rather than held
 by the caller across one.</p>
 <p><strong>A server-supplied next-page link is untrusted response data.</strong> One shared
-policy parses it, resolves it against the request, refuses a host the caller
+policy parses it, resolves it against the request, rejects a host the caller
 did not request, and strips embedded credentials (ADR 0009) before it becomes a
-request; a page walk injects only which hosts are acceptable. Three walks
-follow such links – OGC <code class="docutils literal notranslate"><span class="pre">links</span></code>, the ratings STAC search, and Water Use’s
-<code class="docutils literal notranslate"><span class="pre">Link</span></code> header – and a link is the same attacker-influenced input in all
-three, so a fourth parse outside that policy is a defect rather than a
-variation.</p>
-<p><strong>Refusing credential-shaped keywords belongs to the credentials leaf.</strong> ADR
-0009 owns the rule that a general <code class="docutils literal notranslate"><span class="pre">**kwargs</span></code> or <code class="docutils literal notranslate"><span class="pre">**queryables</span></code> passthrough
-refuses such names; what belongs here is where the predicate is defined. It is
-the fourth question that leaf answers, alongside which host accepts the key,
-whether a destination qualifies, and how the key is withheld – one definition,
-so ten getters cannot drift into ten versions of the same check.</p>
+request; a pagination loop injects only which hosts are acceptable. Three pagination loops
+follow such links (OGC <code class="docutils literal notranslate"><span class="pre">links</span></code>, the ratings STAC search, and Water Use’s
+<code class="docutils literal notranslate"><span class="pre">Link</span></code> header), and a link is the same attacker-influenced input in all
+three, so a fourth parse outside that policy is a defect.</p>
+<p><strong>The credentials leaf defines the check that rejects credential-shaped
+keywords.</strong> ADR 0009 states the rule that a general <code class="docutils literal notranslate"><span class="pre">**kwargs</span></code> or
+<code class="docutils literal notranslate"><span class="pre">**queryables</span></code> passthrough rejects such names; this record states where the
+predicate is defined. It is
+the fourth rule that leaf defines, alongside which host accepts the key,
+whether a destination qualifies, and how the key is withheld. With one
+definition, ten getters cannot drift into ten versions of the same check.</p>
 </section>
 <section id="consequences">
 <h2>Consequences<a class="headerlink" href="#consequences" title="Link to this heading"></a></h2>
@@ -228,8 +228,9 @@ being forced into a universal adapter abstraction.</p></li>
 <li><p>Retry can increase latency and quota consumption, so attempt counts, waits,
 and total no-progress time remain bounded, and cancellation signals are never
 wrapped.</p></li>
-<li><p>Guidance the progress reporter prints depends on the host it applies to, so the
-advice to obtain one is not printed for a service that cannot use it.</p></li>
+<li><p>Guidance the progress reporter prints depends on the host it applies to, so
+the reporter does not print the advice to obtain an API key for a service
+that cannot use one.</p></li>
 <li><p>The transport package is internal infrastructure, not a new public API
 contract.</p></li>
 <li><p>Keeping presentation and frame assembly out means transport is roughly 570
@@ -247,21 +248,21 @@ transport, and that only <code class="docutils literal notranslate"><span class=
 Component and adapter tests cover cursor termination, row caps, response
 aggregation, retry exhaustion, <code class="docutils literal notranslate"><span class="pre">Retry-After</span></code> limits, the no-progress budget,
 which failures are re-sent, cancellation, no-partial fan-out behavior, and
-credential host scoping. The exemptions above are covered by the liveness and
-retry tests over excluded waits and the first-attempt case. Next-page link
-validation is covered by the shared link-policy tests over foreign hosts and
-embedded userinfo.</p>
+credential host scoping. The liveness and retry tests over excluded waits and
+the first-attempt case cover the exemptions above. The shared link-policy
+tests over foreign hosts and embedded userinfo cover next-page link
+validation.</p>
 </section>
 <section id="notes">
 <h2>Notes<a class="headerlink" href="#notes" title="Link to this heading"></a></h2>
 <p>The waiting-time, next-page-link, and credentials-leaf clauses were added
 after the original decision, consolidating under ADR 0000 the rules the code
-was stating in prose – the budget exemptions were argued in five places
+documented in prose. The budget exemptions were argued in five places
 across <code class="docutils literal notranslate"><span class="pre">transport/retry.py</span></code>, <code class="docutils literal notranslate"><span class="pre">transport/liveness.py</span></code>, and
 <code class="docutils literal notranslate"><span class="pre">transport/fanout.py</span></code>.</p>
 <p>One sentence of the original Decision was also corrected rather than added to:
 it scoped automatic retry to “gateway 5xx”, which was never true of a fanned-out
-call – those re-send any 5xx, and only the single-shot adapters are limited to
+call. Those re-send any 5xx, and only the single-shot adapters are limited to
 the gateway statuses. The decision is unchanged; the sentence now describes it.</p>
 <p>The sentence saying deprecated NWIS calls retain their compatibility behavior
 was removed with <code class="docutils literal notranslate"><span class="pre">dataretrieval.nwis</span></code> (<a class="reference internal" href="0005-legacy-nwis.html"><span class="doc">ADR 0005: Quarantine and retire legacy NWIS</span></a>).</p>

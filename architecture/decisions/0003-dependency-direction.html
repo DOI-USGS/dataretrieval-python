@@ -6,14 +6,14 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ADR 0003: Direct dependencies toward stable policy &mdash; dataretrieval 0.1.dev1+g664b7344b documentation</title>
+  <title>ADR 0003: Direct dependencies toward stable policy &mdash; dataretrieval 0.1.dev1+g14afa95b8 documentation</title>
       <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../_static/documentation_options.js?v=380f497f"></script>
+      <script src="../../_static/documentation_options.js?v=b6ab456f"></script>
       <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -59,7 +59,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../index.html#known-architectural-debt">Known architectural debt</a></li>
 <li class="toctree-l2 current"><a class="reference internal" href="../index.html#change-process">Change process</a><ul class="current">
 <li class="toctree-l3 current"><a class="reference internal" href="index.html">Architecture Decision Records</a><ul class="current">
-<li class="toctree-l4"><a class="reference internal" href="0000-documenting-decisions.html">ADR 0000: Record each explanation once, in the place that owns it</a></li>
+<li class="toctree-l4"><a class="reference internal" href="0000-documenting-decisions.html">ADR 0000: Record each explanation once, in the place where it belongs</a></li>
 <li class="toctree-l4"><a class="reference internal" href="0001-modular-monolith.html">ADR 0001: Retain a modular monolith with service adapters</a></li>
 <li class="toctree-l4"><a class="reference internal" href="0002-sync-api-async-internals.html">ADR 0002: Keep synchronous public APIs over async internals</a></li>
 <li class="toctree-l4 current"><a class="current reference internal" href="#">ADR 0003: Direct dependencies toward stable policy</a></li>
@@ -72,7 +72,7 @@
 <li class="toctree-l4"><a class="reference internal" href="0010-adapter-scoped-settings.html">ADR 0010: Adapter-scoped settings</a></li>
 <li class="toctree-l4"><a class="reference internal" href="0011-configuration-profiles.html">ADR 0011: Configuration profiles, scoped to one adapter</a></li>
 <li class="toctree-l4"><a class="reference internal" href="0012-deprecation-horizons.html">ADR 0012: Announce every removal through one advisory with a published horizon</a></li>
-<li class="toctree-l4"><a class="reference internal" href="0013-core-and-domain-terms.html">ADR 0013: Distinguish the terms we own from the terms the services own</a></li>
+<li class="toctree-l4"><a class="reference internal" href="0013-core-and-domain-terms.html">ADR 0013: Distinguish the terms we define from the terms the services define</a></li>
 <li class="toctree-l4"><a class="reference internal" href="template.html">ADR template</a></li>
 </ul>
 </li>
@@ -116,7 +116,7 @@
 <section id="status">
 <h2>Status<a class="headerlink" href="#status" title="Link to this heading"></a></h2>
 <p>Accepted</p>
-<p>Amended after acceptance under <a class="reference internal" href="0000-documenting-decisions.html"><span class="doc">ADR 0000: Record each explanation once, in the place that owns it</span></a>; the
+<p>Amended after acceptance under <a class="reference internal" href="0000-documenting-decisions.html"><span class="doc">ADR 0000: Record each explanation once, in the place where it belongs</span></a>; the
 <code class="docutils literal notranslate"><span class="pre">Notes</span></code> section records every clause added or corrected.</p>
 </section>
 <section id="context">
@@ -131,7 +131,10 @@ unintended cross-package contracts.</p>
 <h2>Decision<a class="headerlink" href="#decision" title="Link to this heading"></a></h2>
 <p>Dependencies point from public facades to service/protocol adapters, then to
 service-neutral transport and stable policy, and finally to third-party
-infrastructure. In particular:</p>
+infrastructure. This applies the Stable Dependencies Principle: a module
+depends only on modules that change less often than it does. The import graph
+also follows the Acyclic Dependencies Principle: it contains no cycles. In
+particular:</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">dataretrieval.exceptions</span></code> is a leaf with no runtime third-party dependencies.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">dataretrieval.ogc</span></code> must not import Water Data, NGWMN, Water Use, or NWIS.</p></li>
@@ -149,7 +152,7 @@ internal modules currently use them.</p>
 <h2>Consequences<a class="headerlink" href="#consequences" title="Link to this heading"></a></h2>
 <ul class="simple">
 <li><p>Stable policy can be reused without pulling in service schemas.</p></li>
-<li><p>Static import checks can detect architectural erosion early.</p></li>
+<li><p>Static import checks can detect architecture erosion early.</p></li>
 <li><p>Moving existing private seams requires compatibility-aware sequencing.</p></li>
 <li><p>Some duplication is preferable to a premature abstraction that couples
 unlike upstream protocols.</p></li>
@@ -165,10 +168,10 @@ graph in pre-commit and CI. A boundary that legitimately moves is one edit, in
 that file, alongside the ADR it cites.</p>
 <p>These rules were previously asserted a second time in
 <code class="docutils literal notranslate"><span class="pre">tests/architecture_test.py</span></code>, by hand-parsing the AST. That duplication is
-gone. The tests now cover only what the configured contracts cannot express —
+gone. The tests now cover only what the configured contracts cannot express:
 which symbols cross a seam, what a module’s declared exports are, the AST shape
-of a facade, boundaries that have to be asserted positively rather than
-forbidden, and full-graph cycle detection. Import Linter’s
+of a facade, boundaries that have to be asserted positively, and full-graph
+cycle detection. Import Linter’s
 <code class="docutils literal notranslate"><span class="pre">acyclic_siblings</span></code> contract does not detect a cycle between a package facade
 and one of its descendants. A new rule that is purely about module-to-module
 direction belongs in <code class="docutils literal notranslate"><span class="pre">.importlinter</span></code>.</p>
@@ -178,8 +181,7 @@ NGWMN and <code class="docutils literal notranslate"><span class="pre">waterdata
 subsystem at all. The fitness functions verify that the runtime graph is
 acyclic package-wide rather than only within <code class="docutils literal notranslate"><span class="pre">ogc</span></code> and <code class="docutils literal notranslate"><span class="pre">transport</span></code>.
 <code class="docutils literal notranslate"><span class="pre">waterdata.utils</span></code> not bulk re-exporting private OGC helpers stays there too,
-because that claim is about the module’s
-<code class="docutils literal notranslate"><span class="pre">__all__</span></code>.</p>
+because that claim is about the module’s <code class="docutils literal notranslate"><span class="pre">__all__</span></code>.</p>
 <p>The OGC consumer list is an allowlist, so a new service module fails the contract until
 someone places it deliberately. It should shrink as private seams move. Any
 growth requires explicit architecture review, and a change to the dependency

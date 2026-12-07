@@ -6,7 +6,7 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>National trends in peak annual streamflow &mdash; dataretrieval 0.1.dev1+g664b7344b documentation</title>
+  <title>National trends in peak annual streamflow &mdash; dataretrieval 0.1.dev1+g14afa95b8 documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../_static/nbsphinx-code-cells.css?v=2aa19091" />
@@ -14,7 +14,7 @@
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=380f497f"></script>
+      <script src="../_static/documentation_options.js?v=b6ab456f"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -54,7 +54,7 @@
 <li class="toctree-l2"><a class="reference internal" href="index.html#usgs-water-data-api-vignettes">USGS Water Data API vignettes</a></li>
 <li class="toctree-l2"><a class="reference internal" href="index.html#simple-uses-of-the-dataretrieval-package">Simple uses of the <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> package</a></li>
 <li class="toctree-l2"><a class="reference internal" href="index.html#example-notebooks-from-hydroshare">Example Notebooks from Hydroshare</a></li>
-<li class="toctree-l2 current"><a class="reference internal" href="index.html#using-dataretrieval-to-obtain-nation-trends-in-peak-annual-streamflow">Using <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> to obtain nation trends in peak annual streamflow</a><ul class="current">
+<li class="toctree-l2 current"><a class="reference internal" href="index.html#using-dataretrieval-to-obtain-national-trends-in-peak-annual-streamflow">Using <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> to obtain national trends in peak annual streamflow</a><ul class="current">
 <li class="toctree-l3 current"><a class="current reference internal" href="#">National trends in peak annual streamflow</a><ul>
 <li class="toctree-l4"><a class="reference internal" href="#Introduction">Introduction</a></li>
 <li class="toctree-l4"><a class="reference internal" href="#Setup">Setup</a></li>
@@ -104,11 +104,11 @@
 <h1>National trends in peak annual streamflow<a class="headerlink" href="#National-trends-in-peak-annual-streamflow" title="Link to this heading"></a></h1>
 <section id="Introduction">
 <h2>Introduction<a class="headerlink" href="#Introduction" title="Link to this heading"></a></h2>
-<p>This notebook demonstrates a slightly more advanced application of the <code class="docutils literal notranslate"><span class="pre">dataretrieval.waterdata</span></code> module: assembling a dataset of historical annual peak streamflow and regressing peak discharge against time to look for trends — not at a single station, but across many.</p>
+<p>This notebook demonstrates a slightly more advanced application of the <code class="docutils literal notranslate"><span class="pre">dataretrieval.waterdata</span></code> module: assembling a dataset of historical annual peak streamflow and regressing peak discharge against time to look for trends across many monitoring locations.</p>
 </section>
 <section id="Setup">
 <h2>Setup<a class="headerlink" href="#Setup" title="Link to this heading"></a></h2>
-<p>Before we begin any analysis, we’ll need to set up our environment by importing a few modules.</p>
+<p>First, we set up our environment by importing a few modules.</p>
 <div class="nbinput nblast docutils container">
 <div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[1]:
 </pre></div>
@@ -124,7 +124,7 @@
 </section>
 <section id="Basic-usage">
 <h2>Basic usage<a class="headerlink" href="#Basic-usage" title="Link to this heading"></a></h2>
-<p>The <code class="docutils literal notranslate"><span class="pre">waterdata</span></code> module is the interface to USGS water data. Annual peak streamflow is retrieved with <code class="docutils literal notranslate"><span class="pre">waterdata.get_peaks()</span></code>, which returns a <code class="docutils literal notranslate"><span class="pre">pandas</span></code> data frame and a metadata object. To get started we need a monitoring location ID, a parameter code, and (optionally) a time window.</p>
+<p>The <code class="docutils literal notranslate"><span class="pre">waterdata</span></code> module is the interface to USGS water data. <code class="docutils literal notranslate"><span class="pre">waterdata.get_peaks()</span></code> retrieves annual peak streamflow and returns a <code class="docutils literal notranslate"><span class="pre">pandas</span></code> data frame and a metadata object. To get started we need a monitoring location ID, a parameter code, and (optionally) a time window.</p>
 <div class="nbinput docutils container">
 <div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[2]:
 </pre></div>
@@ -292,7 +292,7 @@ Retrieving: peaks · 1 page · 57 rows
 </section>
 <section id="Preparing-the-regression">
 <h2>Preparing the regression<a class="headerlink" href="#Preparing-the-regression" title="Link to this heading"></a></h2>
-<p>Next we’ll define a function that applies ordinary least squares to peak discharge versus time. After grouping the dataset by <code class="docutils literal notranslate"><span class="pre">monitoring_location_id</span></code>, we apply the regression per monitoring location. Each location’s result is returned as a row with the slope, y-intercept, p value, and standard error of the regression.</p>
+<p>Next we’ll define a function that applies ordinary least squares to peak discharge versus time. After grouping the dataset by <code class="docutils literal notranslate"><span class="pre">monitoring_location_id</span></code>, we apply the regression per monitoring location. Each location’s result is a row with the slope, y-intercept, p value, and standard error of the regression.</p>
 <div class="nbinput nblast docutils container">
 <div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[3]:
 </pre></div>
@@ -365,7 +365,7 @@ Retrieving: peaks · 1 page · 57 rows
 </pre></div>
 </div>
 </div>
-<p>Running the analysis for every state since 1970 would pull a large amount of data from the Water Data API and could burden the service. To keep this demo light, we run a single small state — Rhode Island — below.</p>
+<p>Running the analysis for every state since 1970 would pull a large amount of data from the Water Data API and could burden the service. To keep this demo small, we run a single small state, Rhode Island, below.</p>
 <div class="nbinput docutils container">
 <div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[5]:
 </pre></div>
@@ -387,7 +387,7 @@ Retrieving: peaks · 1 page · 57 rows
 <div class="output_area stderr docutils container">
 <div class="highlight"><pre>
 Retrieving: monitoring-locations · 1 page · 351 rows
-Retrieving: peaks · 1 page · 1,312 rows
+Retrieving: peaks · 1 page · 1,313 rows
 No API key detected — register for higher rate limits at https://api.waterdata.usgs.gov/signup/
 </pre></div></div>
 </div>
@@ -539,19 +539,19 @@ No API key detected — register for higher rate limits at https://api.waterdata
 <p>4 rows × 48 columns</p>
 </div></div>
 </div>
-<p>The cell above ran the full analysis for a single small state (Rhode Island) and returned <code class="docutils literal notranslate"><span class="pre">final_df</span></code> — one row per gage whose peak-discharge trend is statistically significant (<code class="docutils literal notranslate"><span class="pre">p_value</span> <span class="pre">&lt;</span> <span class="pre">0.05</span></code>), carrying the regression slope, intercept, p-value, and standard error.</p>
-<p><code class="docutils literal notranslate"><span class="pre">final_df</span></code> pairs each station’s trend statistics with its monitoring-location metadata (<code class="docutils literal notranslate"><span class="pre">monitoring_location_id</span></code>, <code class="docutils literal notranslate"><span class="pre">state_name</span></code>, <code class="docutils literal notranslate"><span class="pre">site_type_code</span></code>, …) and, because we kept the locations’ geometry, a <code class="docutils literal notranslate"><span class="pre">geometry</span></code> column of point coordinates — so we can map the results directly.</p>
+<p>The cell above ran the full analysis for a single small state (Rhode Island) and returned <code class="docutils literal notranslate"><span class="pre">final_df</span></code>: one row per monitoring location whose peak-discharge trend is statistically significant (<code class="docutils literal notranslate"><span class="pre">p_value</span> <span class="pre">&lt;</span> <span class="pre">0.05</span></code>), with the regression slope, intercept, p-value, and standard error.</p>
+<p><code class="docutils literal notranslate"><span class="pre">final_df</span></code> pairs each monitoring location’s trend statistics with its monitoring-location metadata (<code class="docutils literal notranslate"><span class="pre">monitoring_location_id</span></code>, <code class="docutils literal notranslate"><span class="pre">state_name</span></code>, <code class="docutils literal notranslate"><span class="pre">site_type_code</span></code>, …) and, because we kept the locations’ geometry, a <code class="docutils literal notranslate"><span class="pre">geometry</span></code> column of point coordinates, so we can map the results directly.</p>
 </section>
 <section id="Plotting-the-results">
 <h2>Plotting the results<a class="headerlink" href="#Plotting-the-results" title="Link to this heading"></a></h2>
-<p>Because <code class="docutils literal notranslate"><span class="pre">final_df</span></code> is a <code class="docutils literal notranslate"><span class="pre">GeoDataFrame</span></code>, we can map the results directly with geopandas and <code class="docutils literal notranslate"><span class="pre">matplotlib</span></code> — no extra basemap stack required. Monitoring locations with increasing peak annual discharge are shown in red, and those with decreasing peaks in blue.</p>
+<p>Because <code class="docutils literal notranslate"><span class="pre">final_df</span></code> is a <code class="docutils literal notranslate"><span class="pre">GeoDataFrame</span></code>, we can map the results directly with geopandas and <code class="docutils literal notranslate"><span class="pre">matplotlib</span></code>. Monitoring locations with increasing peak annual discharge are shown in red, and those with decreasing peaks in blue.</p>
 <div class="nbinput docutils container">
 <div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[6]:
 </pre></div>
 </div>
 <div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib.pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span>
 
-<span class="c1"># final_df is a GeoDataFrame, so its station points plot directly.</span>
+<span class="c1"># final_df is a GeoDataFrame, so its points plot directly.</span>
 <span class="n">increasing</span> <span class="o">=</span> <span class="n">final_df</span><span class="p">[</span><span class="n">final_df</span><span class="p">[</span><span class="s2">"slope"</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">]</span>
 <span class="n">decreasing</span> <span class="o">=</span> <span class="n">final_df</span><span class="p">[</span><span class="n">final_df</span><span class="p">[</span><span class="s2">"slope"</span><span class="p">]</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">]</span>
 

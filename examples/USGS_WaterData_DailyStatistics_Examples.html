@@ -6,7 +6,7 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Daily statistics: get_stats_por and get_stats_date_range &mdash; dataretrieval 0.1.dev1+g664b7344b documentation</title>
+  <title>Daily statistics: get_stats_por and get_stats_date_range &mdash; dataretrieval 0.1.dev1+g14afa95b8 documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../_static/nbsphinx-code-cells.css?v=2aa19091" />
@@ -14,7 +14,7 @@
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=380f497f"></script>
+      <script src="../_static/documentation_options.js?v=b6ab456f"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -69,7 +69,7 @@
 </li>
 <li class="toctree-l2"><a class="reference internal" href="index.html#simple-uses-of-the-dataretrieval-package">Simple uses of the <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> package</a></li>
 <li class="toctree-l2"><a class="reference internal" href="index.html#example-notebooks-from-hydroshare">Example Notebooks from Hydroshare</a></li>
-<li class="toctree-l2"><a class="reference internal" href="index.html#using-dataretrieval-to-obtain-nation-trends-in-peak-annual-streamflow">Using <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> to obtain nation trends in peak annual streamflow</a></li>
+<li class="toctree-l2"><a class="reference internal" href="index.html#using-dataretrieval-to-obtain-national-trends-in-peak-annual-streamflow">Using <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> to obtain national trends in peak annual streamflow</a></li>
 <li class="toctree-l2"><a class="reference internal" href="index.html#duplicating-the-r-dataretrieval-vignettes-functionality">Duplicating the R <code class="docutils literal notranslate"><span class="pre">dataRetrieval</span></code> vignettes functionality</a></li>
 </ul>
 </li>
@@ -106,7 +106,7 @@
              
   <section id="Daily-statistics:-get_stats_por-and-get_stats_date_range">
 <h1>Daily statistics: <code class="docutils literal notranslate"><span class="pre">get_stats_por</span></code> and <code class="docutils literal notranslate"><span class="pre">get_stats_date_range</span></code><a class="headerlink" href="#Daily-statistics:-get_stats_por-and-get_stats_date_range" title="Link to this heading"></a></h1>
-<p><code class="docutils literal notranslate"><span class="pre">get_stats_por</span></code> and <code class="docutils literal notranslate"><span class="pre">get_stats_date_range</span></code> return pre-computed temporal statistics from the <a class="reference external" href="https://api.waterdata.usgs.gov/statistics/v0/docs">modernized statistics API</a>, the modern replacement for the legacy NWIS statistics service. The two functions wrap endpoints that look similar but answer different questions:</p>
+<p><code class="docutils literal notranslate"><span class="pre">get_stats_por</span></code> and <code class="docutils literal notranslate"><span class="pre">get_stats_date_range</span></code> return pre-computed temporal statistics from the <a class="reference external" href="https://api.waterdata.usgs.gov/statistics/v0/docs">modernized statistics API</a>, the modern replacement for the legacy NWIS statistics service. The two functions wrap endpoints that look similar but return different statistics:</p>
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p>Function</p></th>
@@ -125,9 +125,9 @@
 </tr>
 </tbody>
 </table>
-<p>A couple of usage notes:</p>
+<p>Usage notes:</p>
 <ul class="simple">
-<li><p>Pass <code class="docutils literal notranslate"><span class="pre">computation_type=</span></code> to choose the statistic — <code class="docutils literal notranslate"><span class="pre">arithmetic_mean</span></code>, <code class="docutils literal notranslate"><span class="pre">median</span></code>, <code class="docutils literal notranslate"><span class="pre">minimum</span></code>, <code class="docutils literal notranslate"><span class="pre">maximum</span></code>, or <code class="docutils literal notranslate"><span class="pre">percentile</span></code>.</p></li>
+<li><p>Pass <code class="docutils literal notranslate"><span class="pre">computation_type=</span></code> to choose the statistic: <code class="docutils literal notranslate"><span class="pre">arithmetic_mean</span></code>, <code class="docutils literal notranslate"><span class="pre">median</span></code>, <code class="docutils literal notranslate"><span class="pre">minimum</span></code>, <code class="docutils literal notranslate"><span class="pre">maximum</span></code>, or <code class="docutils literal notranslate"><span class="pre">percentile</span></code>.</p></li>
 <li><p>There is no dedicated argument to return only day-of-year vs. month-of-year (or only calendar vs. water year), so filter the returned <code class="docutils literal notranslate"><span class="pre">time_of_year_type</span></code> / <code class="docutils literal notranslate"><span class="pre">interval_type</span></code> column in pandas, as shown below.</p></li>
 </ul>
 <div class="nbinput nblast docutils container">
@@ -148,7 +148,7 @@
 </div>
 <section id="Fetching-day-of-year-and-month-of-year-statistics">
 <h2>Fetching day-of-year and month-of-year statistics<a class="headerlink" href="#Fetching-day-of-year-and-month-of-year-statistics" title="Link to this heading"></a></h2>
-<p>Day-of-year and month-of-year statistics aggregate observations for the same calendar day or month across many years to describe typical seasonal conditions (all Januarys, or all January 1sts). Below we request day-of-year discharge averages for January 1 and 2 — note <code class="docutils literal notranslate"><span class="pre">start_date</span></code>/<code class="docutils literal notranslate"><span class="pre">end_date</span></code> are in <code class="docutils literal notranslate"><span class="pre">MM-DD</span></code> format:</p>
+<p>Day-of-year and month-of-year statistics aggregate observations for the same calendar day or month across many years to describe typical seasonal conditions (all Januarys, or all January 1sts). Below we request day-of-year discharge averages for January 1 and 2 (<code class="docutils literal notranslate"><span class="pre">start_date</span></code>/<code class="docutils literal notranslate"><span class="pre">end_date</span></code> are in <code class="docutils literal notranslate"><span class="pre">MM-DD</span></code> format):</p>
 <div class="nbinput docutils container">
 <div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[2]:
 </pre></div>
@@ -228,8 +228,8 @@ No API key detected — register for higher rate limits at https://api.waterdata
 </table>
 </div></div>
 </div>
-<p>The first two rows are the day-of-year averages. What’s the third row? Its <code class="docutils literal notranslate"><span class="pre">time_of_year_type</span></code> is <code class="docutils literal notranslate"><span class="pre">month_of_year</span></code> — it’s the average across all <em>Januarys</em>. This is a quirk of the statistics API: whenever the <code class="docutils literal notranslate"><span class="pre">start_date</span></code>–<code class="docutils literal notranslate"><span class="pre">end_date</span></code> range overlaps the first day of a month (here <code class="docutils literal notranslate"><span class="pre">01-01</span></code>), you also get the month-of-year summary.</p>
-<p>To return only one type, filter the <code class="docutils literal notranslate"><span class="pre">time_of_year_type</span></code> column — here, month-of-year only:</p>
+<p>The first two rows are the day-of-year averages. The third row’s <code class="docutils literal notranslate"><span class="pre">time_of_year_type</span></code> is <code class="docutils literal notranslate"><span class="pre">month_of_year</span></code>, so it’s the average across all <em>Januarys</em>. This is how the statistics API behaves: whenever the <code class="docutils literal notranslate"><span class="pre">start_date</span></code> to <code class="docutils literal notranslate"><span class="pre">end_date</span></code> range overlaps the first day of a month (here <code class="docutils literal notranslate"><span class="pre">01-01</span></code>), you also get the month-of-year summary.</p>
+<p>To return only one type, filter the <code class="docutils literal notranslate"><span class="pre">time_of_year_type</span></code> column (here, month-of-year only):</p>
 <div class="nbinput docutils container">
 <div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[3]:
 </pre></div>
@@ -282,7 +282,7 @@ No API key detected — register for higher rate limits at https://api.waterdata
 </div>
 <section id="Percentile-band-plot">
 <h3>Percentile band plot<a class="headerlink" href="#Percentile-band-plot" title="Link to this heading"></a></h3>
-<p>Now an example that shows the power of the statistics API: we pull <em>all</em> day-of-year discharge percentiles for the site. Computing these without the API would mean downloading the entire daily period of record and computing percentiles by hand.</p>
+<p>Next we pull <em>all</em> day-of-year discharge percentiles for the site. Computing these without the API would mean downloading the entire daily period of record and computing percentiles yourself.</p>
 <p>By default <code class="docutils literal notranslate"><span class="pre">get_stats_por</span></code> sets <code class="docutils literal notranslate"><span class="pre">expand_percentiles=True</span></code>, returning one row per percentile with the value in <code class="docutils literal notranslate"><span class="pre">value</span></code> and the threshold in <code class="docutils literal notranslate"><span class="pre">percentile</span></code> (minimum is reported as percentile 0, maximum as 100).</p>
 <div class="nbinput docutils container">
 <div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[4]:
@@ -409,7 +409,7 @@ Retrieving: observationNormals · 1 page · 1,134 rows
 </table>
 </div></div>
 </div>
-<p>Pivoting the day-of-year rows so each percentile is a column lets us draw the percentile “ribbons” — each band spans two adjacent percentiles (min–5th, 5th–10th, …):</p>
+<p>Pivoting the day-of-year rows so each percentile is a column lets us draw the percentile bands. Each band spans two adjacent percentiles (min to 5th, 5th to 10th, …):</p>
 <div class="nbinput docutils container">
 <div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[5]:
 </pre></div>
@@ -457,7 +457,7 @@ Retrieving: observationNormals · 1 page · 1,134 rows
 <img alt="../_images/examples_USGS_WaterData_DailyStatistics_Examples_9_0.png" src="../_images/examples_USGS_WaterData_DailyStatistics_Examples_9_0.png" />
 </div>
 </div>
-<p>Finally, overlay the actual daily mean discharge so we can see where recent conditions fall relative to the historical bands — exactly the view on the <a class="reference external" href="https://waterdata.usgs.gov/monitoring-location/USGS-02037500/statistical-graphs/">Water Data for the Nation (WDFN) statistical graphs</a>. We pull two water years of daily means and join them to the bands by month-day.</p>
+<p>Finally, overlay the actual daily mean discharge so we can see where recent conditions fall relative to the historical bands. This matches the view on the <a class="reference external" href="https://waterdata.usgs.gov/monitoring-location/USGS-02037500/statistical-graphs/">Water Data for the Nation (WDFN) statistical graphs</a>. We pull two water years of daily means and join them to the bands by month-day.</p>
 <div class="nbinput docutils container">
 <div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[6]:
 </pre></div>
@@ -512,7 +512,7 @@ Retrieving: daily · 1 page · 731 rows
 </section>
 <section id="Fetching-monthly-and-annual-statistics-within-a-date-range">
 <h2>Fetching monthly and annual statistics within a date range<a class="headerlink" href="#Fetching-monthly-and-annual-statistics-within-a-date-range" title="Link to this heading"></a></h2>
-<p>Unlike the day-/month-of-year normals, <code class="docutils literal notranslate"><span class="pre">get_stats_date_range</span></code> summarizes specific months and years inside a requested window. Here we ask for the average discharge for January 2024 — note the <code class="docutils literal notranslate"><span class="pre">YYYY-MM-DD</span></code> date format:</p>
+<p>Unlike the day-/month-of-year normals, <code class="docutils literal notranslate"><span class="pre">get_stats_date_range</span></code> summarizes specific months and years inside a requested window. Here we ask for the average discharge for January 2024 (dates use the <code class="docutils literal notranslate"><span class="pre">YYYY-MM-DD</span></code> format):</p>
 <div class="nbinput docutils container">
 <div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[7]:
 </pre></div>
@@ -712,7 +712,7 @@ Retrieving: observationIntervals · 1 page · 9 rows
 </table>
 </div></div>
 </div>
-<p>Filter the <code class="docutils literal notranslate"><span class="pre">interval_type</span></code> column (values <code class="docutils literal notranslate"><span class="pre">month</span></code>, <code class="docutils literal notranslate"><span class="pre">calendar_year</span></code>, <code class="docutils literal notranslate"><span class="pre">water_year</span></code>) to keep only certain intervals — here, the annual rows:</p>
+<p>Filter the <code class="docutils literal notranslate"><span class="pre">interval_type</span></code> column (values <code class="docutils literal notranslate"><span class="pre">month</span></code>, <code class="docutils literal notranslate"><span class="pre">calendar_year</span></code>, <code class="docutils literal notranslate"><span class="pre">water_year</span></code>) to keep only certain intervals (here, the annual rows):</p>
 <div class="nbinput docutils container">
 <div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[9]:
 </pre></div>
@@ -939,13 +939,13 @@ Retrieving: observationIntervals · 1 page · 1,277 rows
 <p>The statistics API does <strong>not</strong> follow the OGC standards used by the <code class="docutils literal notranslate"><span class="pre">api.waterdata.usgs.gov/ogcapi/v1/</span></code> endpoints. A few things to keep in mind:</p>
 <ul class="simple">
 <li><p><strong>Higher rate limits.</strong> At the time of writing the statistics API allows ~4000 requests/hour per IP (per token if a token is supplied).</p></li>
-<li><p><strong>All columns, always.</strong> There is no <code class="docutils literal notranslate"><span class="pre">skip_geometry</span></code> or <code class="docutils literal notranslate"><span class="pre">properties</span></code> argument — the API returns the full column set.</p></li>
-<li><p><strong>Month-of-year normals.</strong> To get month-of-year statistics from <code class="docutils literal notranslate"><span class="pre">get_stats_por</span></code>, make the <code class="docutils literal notranslate"><span class="pre">start_date</span></code>–<code class="docutils literal notranslate"><span class="pre">end_date</span></code> range overlap the first of the month (e.g. <code class="docutils literal notranslate"><span class="pre">01-01</span></code>–<code class="docutils literal notranslate"><span class="pre">03-01</span></code> returns the January, February, and March month-of-year stats in addition to each day-of-year).</p></li>
+<li><p><strong>All columns, always.</strong> There is no <code class="docutils literal notranslate"><span class="pre">skip_geometry</span></code> or <code class="docutils literal notranslate"><span class="pre">properties</span></code> argument; the API returns the full column set.</p></li>
+<li><p><strong>Month-of-year normals.</strong> To get month-of-year statistics from <code class="docutils literal notranslate"><span class="pre">get_stats_por</span></code>, make the <code class="docutils literal notranslate"><span class="pre">start_date</span></code> to <code class="docutils literal notranslate"><span class="pre">end_date</span></code> range overlap the first of the month (e.g. <code class="docutils literal notranslate"><span class="pre">01-01</span></code> to <code class="docutils literal notranslate"><span class="pre">03-01</span></code> returns the January, February, and March month-of-year stats in addition to each day-of-year).</p></li>
 <li><p><strong>Monthly/annual intervals.</strong> <code class="docutils literal notranslate"><span class="pre">get_stats_date_range</span></code> returns a summary for every calendar month, calendar year, and water year that intersects the range.</p></li>
 <li><p><strong>Median = the 50th percentile.</strong> Requesting both <code class="docutils literal notranslate"><span class="pre">median</span></code> and <code class="docutils literal notranslate"><span class="pre">percentile</span></code> duplicates the median; you rarely need both.</p></li>
 <li><p><strong>Min/max are not percentiles.</strong> Use <code class="docutils literal notranslate"><span class="pre">computation_type=[&quot;minimum&quot;,</span> <span class="pre">&quot;maximum&quot;,</span> <span class="pre">&quot;percentile&quot;]</span></code> for a complete set of order statistics (as we did for the band plot).</p></li>
-<li><p><strong>Fixed percentiles.</strong> <code class="docutils literal notranslate"><span class="pre">percentile</span></code> only ever returns the 5th, 10th, 25th, 50th, 75th, 90th, and 95th. For other percentiles, pull the daily record with <code class="docutils literal notranslate"><span class="pre">get_daily</span></code> and compute them yourself.</p></li>
-<li><p><strong>Watch ``sample_count``.</strong> It’s the number of observations behind a statistic; there is no minimum, so a monthly/annual value can rest on a single daily observation.</p></li>
+<li><p><strong>Fixed percentiles.</strong> <code class="docutils literal notranslate"><span class="pre">percentile</span></code> returns only the 5th, 10th, 25th, 50th, 75th, 90th, and 95th. For other percentiles, pull the daily record with <code class="docutils literal notranslate"><span class="pre">get_daily</span></code> and compute them yourself.</p></li>
+<li><p><strong>Watch ``sample_count``.</strong> It’s the number of observations behind a statistic; there is no minimum, so a monthly/annual value can come from a single daily observation.</p></li>
 </ul>
 </section>
 <section id="More-help">

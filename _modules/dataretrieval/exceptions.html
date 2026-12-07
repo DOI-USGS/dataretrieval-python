@@ -5,14 +5,14 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dataretrieval.exceptions &mdash; dataretrieval 0.1.dev1+g664b7344b documentation</title>
+  <title>dataretrieval.exceptions &mdash; dataretrieval 0.1.dev1+g14afa95b8 documentation</title>
       <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../_static/documentation_options.js?v=380f497f"></script>
+      <script src="../../_static/documentation_options.js?v=b6ab456f"></script>
       <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -80,19 +80,19 @@
 <span class="sd">Every service module raises a subclass of :class:`DataRetrievalError` when a request</span>
 <span class="sd">fails, so one ``except dataretrieval.DataRetrievalError`` catches them all. That</span>
 <span class="sd">includes connection-level failures (timeouts, DNS, refused connections), which</span>
-<span class="sd">remain inside this taxonomy rather than leaking ``httpx`` exceptions. A</span>
-<span class="sd">deterministic failure is :class:`NetworkError`; a recoverable failure that</span>
+<span class="sd">remain inside this taxonomy; no ``httpx`` exception reaches the caller. A</span>
+<span class="sd">permanent failure is :class:`NetworkError`; a recoverable failure that</span>
 <span class="sd">exhausts retries during fan-out is a resumable ``ServiceInterrupted``.</span>
 
-<span class="sd">Most failures are an :class:`HTTPError` holding the response ``.status_code``,</span>
+<span class="sd">Most failures are an :class:`HTTPError` with the response's ``.status_code``,</span>
 <span class="sd">of which :class:`TransientError` (429 / 5xx) is the retryable subset. The rest</span>
 <span class="sd">aren't a plain status: :class:`RequestTooLarge` (with :class:`URLTooLong` /</span>
 <span class="sd">:class:`Unchunkable`), :class:`NetworkError` (a failed connection, per above),</span>
 <span class="sd">and :class:`ConfigurationError` for an unusable setting.</span>
 <span class="sd">:func:`error_for_status` maps a status to its type. ``ConfigurationError`` is</span>
-<span class="sd">the one member that is not a request failure at all: it reports an unusable</span>
-<span class="sd">setting or config file, raised from wherever a setting is first resolved --</span>
-<span class="sd">which, because resolution is lazy, is inside whichever getter runs first. The</span>
+<span class="sd">the only member that is not a request failure. It reports an unusable</span>
+<span class="sd">setting or config file, raised from wherever a setting is first resolved, which,</span>
+<span class="sd">because resolution is lazy, is inside whichever getter runs first. The</span>
 <span class="sd">*warning* side of the taxonomy is defined here too: :class:`SkippedItemWarning`</span>
 <span class="sd">(specialized by :class:`SkippedRatingWarning`) for a per-item skip inside a</span>
 <span class="sd">batched retrieval, and :class:`DataCurrencyWarning` for an upstream dataset</span>
@@ -133,7 +133,7 @@
 <span class="k">class</span><span class="w"> </span><span class="nc">DataRetrievalError</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Base class for every ``dataretrieval`` error.</span>
 
-<span class="sd">    Almost every member is a failed request, and the read-anywhere fields below describe</span>
+<span class="sd">    Almost every member is a failed request, and the fields below describe</span>
 <span class="sd">    one. The exception is :class:`ConfigurationError`, which reports a configuration the</span>
 <span class="sd">    library cannot use; it appears here because configuration is resolved lazily on the</span>
 <span class="sd">    request path, so it is raised from inside a getter and one ``except</span>
@@ -141,7 +141,7 @@
 <span class="sd">    the branching idiom below routes it to the final ``raise``.</span>
 
 <span class="sd">    Catch it to handle any USGS or EPA service failure uniformly, and branch on</span>
-<span class="sd">    the read-anywhere fields below without needing the concrete subclass::</span>
+<span class="sd">    the fields below without needing the concrete subclass::</span>
 
 <span class="sd">        try:</span>
 <span class="sd">            df, md = dataretrieval.waterdata.get_daily(...)</span>
@@ -155,7 +155,7 @@
 <span class="sd">                raise</span>
 
 <span class="sd">    Connection-level failures (timeouts, DNS) remain subclasses of this base:</span>
-<span class="sd">    :class:`NetworkError` when deterministic, or a resumable</span>
+<span class="sd">    :class:`NetworkError` when permanent, or a resumable</span>
 <span class="sd">    ``ServiceInterrupted`` when recoverable fan-out retries are exhausted.</span>
 <span class="sd">    """</span>
 
@@ -165,7 +165,7 @@
     <span class="c1">#: Seconds the server specified to wait before retrying (its ``Retry-After``</span>
     <span class="c1">#: header), or ``None`` when it sent none. Set by :class:`TransientError`.</span>
     <span class="n">retry_after</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="c1">#: Whether re-issuing the same request might succeed -- ``True`` for the</span>
+    <span class="c1">#: Whether re-issuing the same request might succeed: ``True`` for the</span>
     <span class="c1">#: transient HTTP statuses (429 / 5xx, :class:`TransientError`) and for</span>
     <span class="c1">#: connection failures (:class:`NetworkError`); ``False`` otherwise.</span>
     <span class="n">retryable</span><span class="p">:</span> <span class="n">ClassVar</span><span class="p">[</span><span class="nb">bool</span><span class="p">]</span> <span class="o">=</span> <span class="kc">False</span>
@@ -173,8 +173,8 @@
     <span class="c1"># These errors get pickled back across process boundaries (a lithops /</span>
     <span class="c1"># multiprocessing worker returns whatever it raises). Default ``BaseException``</span>
     <span class="c1"># pickling rebuilds via ``cls(*args)``, which these subclasses cannot be rebuilt by</span>
-    <span class="c1"># -- keyword-only constructor fields, and ``ChunkInterrupted`` builds its message</span>
-    <span class="c1"># internally. So reconstruct via ``__new__`` + the standard getstate/setstate</span>
+    <span class="c1"># (keyword-only constructor fields, and ``ChunkInterrupted`` builds its message</span>
+    <span class="c1"># internally). So reconstruct via ``__new__`` + the standard getstate/setstate</span>
     <span class="c1"># protocol, bypassing ``__init__``; a subclass drops unpicklable state by overriding</span>
     <span class="c1"># ``__getstate__`` (see ``ChunkInterrupted``).</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">__reduce__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="o">...</span><span class="p">]:</span>
@@ -208,11 +208,11 @@
 
 <span class="sd">    The numeric status is on :attr:`status_code`; branch on it, e.g.</span>
 <span class="sd">    ``except HTTPError as e: ... if e.status_code == 404``. :class:`TransientError`</span>
-<span class="sd">    (429 / 5xx) is the retryable subset, and is itself an ``HTTPError``. The one</span>
-<span class="sd">    exception to "a status is an ``HTTPError``" is a request the service rejects</span>
-<span class="sd">    as too long: it is raised as :class:`URLTooLong` (a :class:`RequestTooLarge`),</span>
-<span class="sd">    *not* an ``HTTPError``. Catch :class:`DataRetrievalError` to be certain of</span>
-<span class="sd">    spanning every failure. See :func:`error_for_status` for the full mapping.</span>
+<span class="sd">    (429 / 5xx) is the retryable subset, and is itself an ``HTTPError``. The only</span>
+<span class="sd">    exception to "a status is an ``HTTPError``" is a request the service rejects as</span>
+<span class="sd">    too long, which is raised as :class:`URLTooLong` (a :class:`RequestTooLarge`),</span>
+<span class="sd">    *not* an ``HTTPError``. Catch :class:`DataRetrievalError` to be certain</span>
+<span class="sd">    of spanning every failure. See :func:`error_for_status` for the full mapping.</span>
 
 <span class="sd">    Parameters</span>
 <span class="sd">    ----------</span>
@@ -296,7 +296,7 @@
 
 <span class="sd">    Raised by both the single-shot ``query`` path and the Water Data path, so a 5xx</span>
 <span class="sd">    is raised as one type whichever subsystem issued the request. ``.status_code``</span>
-<span class="sd">    holds the actual 5xx; it falls back to 503 only on a bare hand-construction.</span>
+<span class="sd">    is the actual 5xx; it falls back to 503 only on a bare hand-construction.</span>
 <span class="sd">    """</span>
 
     <span class="n">_DEFAULT_STATUS</span> <span class="o">=</span> <span class="mi">503</span></div>
@@ -372,8 +372,8 @@
 <div class="viewcode-block" id="ConfigurationError">
 <a class="viewcode-back" href="../../reference/exceptions.html#dataretrieval.exceptions.ConfigurationError">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">ConfigurationError</span><span class="p">(</span><span class="n">DataRetrievalError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""A ``dataretrieval`` setting holds a value that can't be used, so no</span>
-<span class="sd">    request was issued -- an environment variable, a policy field, a malformed</span>
+<span class="w">    </span><span class="sd">"""A ``dataretrieval`` setting has a value that can't be used, so no</span>
+<span class="sd">    request was issued: an environment variable, a policy field, a malformed</span>
 <span class="sd">    ``config.toml``, or a profile the file does not define.</span>
 
 <span class="sd">    Both bases matter: ``except DataRetrievalError`` around a retrieval</span>
@@ -397,9 +397,9 @@
 <span class="sd">    has stopped being updated, and only the caller can decide whether that matters.</span>
 
 <span class="sd">    It is a ``UserWarning`` for that reason. Emitting it as a</span>
-<span class="sd">    ``DeprecationWarning`` meant a downstream project running</span>
-<span class="sd">    ``-W error::DeprecationWarning`` could not call</span>
-<span class="sd">    the affected getters with their default arguments at all.</span>
+<span class="sd">    ``DeprecationWarning`` would mean a downstream project running</span>
+<span class="sd">    ``-W error::DeprecationWarning`` could not call the affected getters with</span>
+<span class="sd">    their default arguments.</span>
 <span class="sd">    """</span></div>
 
 
@@ -412,22 +412,21 @@
 <span class="k">class</span><span class="w"> </span><span class="nc">SkippedItemWarning</span><span class="p">(</span><span class="ne">UserWarning</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""One item of a batched retrieval was skipped; the rest were returned.</span>
 
-<span class="sd">    The policy for batch getters whose items are independent documents: an</span>
-<span class="sd">    item that fails *deterministically* -- so retrying would reproduce the</span>
-<span class="sd">    failure -- is dropped from the result under a warning naming it, because</span>
-<span class="sd">    aborting would discard every other item's data over one failing entry.</span>
-<span class="sd">    Transient failures (429 / 5xx / timeouts / connection drops) are never</span>
-<span class="sd">    skipped -- they are retried and, if retries run out, raised as a</span>
-<span class="sd">    resumable interruption. Rate limiting in particular is systematic, so</span>
-<span class="sd">    skipping there would drop most of a batch undetected; that undetected loss is</span>
-<span class="sd">    what this policy exists to prevent.</span>
+<span class="sd">    The policy for batch getters whose items are independent documents: an item</span>
+<span class="sd">    that fails *permanently* (so retrying would reproduce the failure) is</span>
+<span class="sd">    dropped from the result under a warning naming it, because aborting would</span>
+<span class="sd">    discard every other item's data over one failing entry. Transient failures</span>
+<span class="sd">    (429 / 5xx / timeouts / connection drops) are never skipped. They are</span>
+<span class="sd">    retried and, if retries run out, raised as a resumable interruption. Rate</span>
+<span class="sd">    limiting in particular is systematic, so skipping there would drop most of a</span>
+<span class="sd">    batch undetected, which this policy prevents.</span>
 
-<span class="sd">    A warning rather than a log line so it is visible by default. To make</span>
-<span class="sd">    any skip fatal (strict all-or-nothing behavior)::</span>
+<span class="sd">    A warning rather than a log line, so it is visible by default. To make any</span>
+<span class="sd">    skip fatal (strict all-or-nothing behavior)::</span>
 
 <span class="sd">        warnings.filterwarnings("error", category=SkippedItemWarning)</span>
 
-<span class="sd">    Getters emit a subclass naming their surface (e.g.</span>
+<span class="sd">    Each getter emits its own subclass (e.g.</span>
 <span class="sd">    :class:`SkippedRatingWarning`), so a filter can also target one getter.</span>
 <span class="sd">    """</span></div>
 
@@ -439,11 +438,11 @@
 <span class="w">    </span><span class="sd">"""A rating feature was skipped by</span>
 <span class="sd">    :func:`dataretrieval.waterdata.get_ratings`.</span>
 
-<span class="sd">    Emitted when a single STAC feature fails deterministically -- a stale</span>
-<span class="sd">    catalog entry (404 on its data asset), a feature with no data asset,</span>
-<span class="sd">    a malformed RDB file. The failed feature's id is absent from the returned</span>
-<span class="sd">    dict. See :class:`SkippedItemWarning` for the policy and how to escalate</span>
-<span class="sd">    a skip to an error.</span>
+<span class="sd">    Emitted when a single STAC feature fails permanently: a stale catalog</span>
+<span class="sd">    entry (404 on its data asset), a feature with no data asset, a malformed RDB</span>
+<span class="sd">    file. The failed feature's id is absent from the returned dict. See</span>
+<span class="sd">    :class:`SkippedItemWarning` for the policy and how to escalate a skip to an</span>
+<span class="sd">    error.</span>
 <span class="sd">    """</span></div>
 
 
@@ -455,7 +454,7 @@
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">DataRetrievalError</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return the typed :class:`DataRetrievalError` for an HTTP error *status*.</span>
 
-<span class="sd">    The one status-to-type mapping every request path shares (the single-shot</span>
+<span class="sd">    The only status-to-type mapping, shared by every request path (the single-shot</span>
 <span class="sd">    ``query`` path, ``waterdata``, ``streamstats``), so a given status</span>
 <span class="sd">    becomes the same type everywhere:</span>
 
@@ -468,7 +467,7 @@
 
 <span class="sd">    ``message`` is used verbatim; ``retry_after`` is attached only to the</span>
 <span class="sd">    transient (:class:`TransientError`) types. *status* must be an error status</span>
-<span class="sd">    (``&gt;= 400``) -- classifying a success or redirect is a usage error and raises</span>
+<span class="sd">    (``&gt;= 400``); classifying a success or redirect is a usage error and raises</span>
 <span class="sd">    :class:`ValueError`.</span>
 <span class="sd">    """</span>
     <span class="k">if</span> <span class="n">status</span> <span class="o">&lt;</span> <span class="mi">400</span><span class="p">:</span>
@@ -491,25 +490,24 @@
 <span class="w">    </span><span class="sd">"""Parse a ``Retry-After`` header into seconds, or ``None`` for no usable value.</span>
 
 <span class="sd">    Both header forms mean the same thing and are treated the same way: the</span>
-<span class="sd">    seconds are returned as given, however large. A value past what a caller will</span>
-<span class="sd">    wait out inline stops the retry and raises a transient with the value on</span>
-<span class="sd">    ``.retry_after``, so a long wait becomes the caller's decision (and, for a</span>
-<span class="sd">    chunked call, a resumable interruption) instead of being ignored.</span>
+<span class="sd">    seconds are returned as given, however large. A value past what a caller</span>
+<span class="sd">    will wait out inline stops the retry and raises a transient with the value</span>
+<span class="sd">    on ``.retry_after``, so a long wait becomes the caller's decision (and, for</span>
+<span class="sd">    a chunked call, a resumable interruption).</span>
 
-<span class="sd">    An over-long value is kept rather than discarded. Dropping it would make</span>
-<span class="sd">    the client retry sooner against a service that just named a long delay,</span>
-<span class="sd">    and would deny the caller the number it needs on ``.retry_after``. Clock</span>
-<span class="sd">    skew can inflate a date-form value, but accepting one leads to a recoverable</span>
-<span class="sd">    escalation while ignoring it leads to re-sending to a service that has</span>
-<span class="sd">    already named a delay.</span>
+<span class="sd">    An over-long value is kept. Dropping it would make the client retry sooner</span>
+<span class="sd">    against a service that just specified a long delay, and would deny the caller</span>
+<span class="sd">    the number it needs on ``.retry_after``. Clock skew can inflate a date-form</span>
+<span class="sd">    value, but accepting one leads to a recoverable escalation while ignoring it</span>
+<span class="sd">    leads to re-sending to a service that has already specified a delay.</span>
 
-<span class="sd">    A date that has *already* passed yields no value at all rather than</span>
-<span class="sd">    ``0.0``. Read literally it says "retry now", but the likelier reading is</span>
-<span class="sd">    that the client clock is ahead of the server's -- and acting on it would</span>
-<span class="sd">    re-send almost immediately against a service that just named a delay.</span>
-<span class="sd">    Falling back to the client's own bounded backoff is right under either</span>
-<span class="sd">    reading. (Delta-seconds is clock-independent, so a literal</span>
-<span class="sd">    ``Retry-After: 0`` is still applied as the instruction it is, floored by</span>
+<span class="sd">    A date that has *already* passed yields no value rather than ``0.0``. Read</span>
+<span class="sd">    literally it means "retry now", but the likelier reading is that the client</span>
+<span class="sd">    clock is ahead of the server's, and acting on it would re-send almost</span>
+<span class="sd">    immediately against a service that just specified a delay. Falling back to the</span>
+<span class="sd">    client's own bounded backoff is right under either reading. (Delta-seconds is</span>
+<span class="sd">    clock-independent, so a literal ``Retry-After: 0`` is still applied as the</span>
+<span class="sd">    instruction it is, floored by</span>
 <span class="sd">    :meth:`~dataretrieval.transport.retry.RetryPolicy.backoff`'s jitter.)</span>
 <span class="sd">    """</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">value</span><span class="p">:</span>
@@ -522,7 +520,7 @@
     <span class="k">else</span><span class="p">:</span>
         <span class="c1"># ``inf``/``nan`` parse without error but make every later comparison</span>
         <span class="c1"># meaningless: an infinite value would prevent retry forever and reach the</span>
-        <span class="c1"># caller on ``.retry_after``. Treat them as no value at all.</span>
+        <span class="c1"># caller on ``.retry_after``. Treat them as no value.</span>
         <span class="k">return</span> <span class="nb">max</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">seconds</span><span class="p">)</span> <span class="k">if</span> <span class="n">math</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">seconds</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="n">retry_at</span> <span class="o">=</span> <span class="n">parsedate_to_datetime</span><span class="p">(</span><span class="n">raw</span><span class="p">)</span>

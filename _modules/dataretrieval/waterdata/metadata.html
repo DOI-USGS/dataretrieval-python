@@ -5,14 +5,14 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dataretrieval.waterdata.metadata &mdash; dataretrieval 0.1.dev1+g664b7344b documentation</title>
+  <title>dataretrieval.waterdata.metadata &mdash; dataretrieval 0.1.dev1+g14afa95b8 documentation</title>
       <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../../_static/documentation_options.js?v=380f497f"></script>
+      <script src="../../../_static/documentation_options.js?v=b6ab456f"></script>
       <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -300,7 +300,7 @@
 <span class="sd">    construction_date : string or iterable of strings, optional</span>
 <span class="sd">        Date the well was completed. The service records it at day, month, or</span>
 <span class="sd">        year precision (``"19950812"``, ``"199508"``, ``"2005"``), so the</span>
-<span class="sd">        returned column holds these strings as sent.</span>
+<span class="sd">        returned column contains these strings as sent.</span>
 <span class="sd">    aquifer_code : string or iterable of strings, optional</span>
 <span class="sd">        Local aquifers in the USGS water resources data base are identified by a</span>
 <span class="sd">        geohydrologic unit code (a three-digit number related to the age of the</span>
@@ -610,7 +610,7 @@
 <span class="sd">    begin : string or iterable of strings, optional</span>
 <span class="sd">        The datetime of the earliest observation in the time series, in UTC</span>
 <span class="sd">        with a time zone. Together with end, this field represents the period</span>
-<span class="sd">        of record of a time series. Note that some time series may have large</span>
+<span class="sd">        of record of a time series. Some time series may have large</span>
 <span class="sd">        gaps in their collection record. You can query this field using</span>
 <span class="sd">        date-times or intervals, adhering to RFC 3339, or using ISO 8601</span>
 <span class="sd">        duration objects. Intervals may be bounded or half-bounded (double-dots</span>
@@ -651,10 +651,10 @@
 <span class="sd">                "PT36H" for the last 36 hours</span>
 
 <span class="sd">    begin_utc : string or iterable of strings, optional</span>
-<span class="sd">        Deprecated, as ``hydrologic_unit_code`` is: in v1, ``begin`` holds this</span>
+<span class="sd">        Deprecated, as ``hydrologic_unit_code`` is: in v1, ``begin`` contains this</span>
 <span class="sd">        value.</span>
 <span class="sd">    end_utc : string or iterable of strings, optional</span>
-<span class="sd">        Deprecated, as ``hydrologic_unit_code`` is: in v1, ``end`` holds this</span>
+<span class="sd">        Deprecated, as ``hydrologic_unit_code`` is: in v1, ``end`` contains this</span>
 <span class="sd">        value.</span>
 <span class="sd">    unit_of_measure : string or iterable of strings, optional</span>
 <span class="sd">        A human-readable description of the units of measurement associated</span>
@@ -1065,10 +1065,9 @@
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">,</span> <span class="n">BaseMetadata</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Get field-measurement metadata: one row per (location, parameter) series.</span>
 
-<span class="sd">    Each row describes a single field-measurement series — what parameter is</span>
+<span class="sd">    Each row describes a single field-measurement series: what parameter is</span>
 <span class="sd">    measured at the location, the period of record (``begin`` / ``end``), the</span>
-<span class="sd">    units, and so on — without returning the underlying observations</span>
-<span class="sd">    themselves. Use :func:`get_field_measurements` to fetch the values.</span>
+<span class="sd">    units, and so on. Use :func:`get_field_measurements` to fetch the values.</span>
 
 <span class="sd">    This is the discrete-measurement analogue to</span>
 <span class="sd">    :func:`get_time_series_metadata` (which describes daily and continuous</span>

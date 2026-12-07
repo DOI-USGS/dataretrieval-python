@@ -5,14 +5,14 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dataretrieval.waterdata.ratings &mdash; dataretrieval 0.1.dev1+g664b7344b documentation</title>
+  <title>dataretrieval.waterdata.ratings &mdash; dataretrieval 0.1.dev1+g14afa95b8 documentation</title>
       <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../../_static/documentation_options.js?v=380f497f"></script>
+      <script src="../../../_static/documentation_options.js?v=b6ab456f"></script>
       <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -79,7 +79,7 @@
 
 <span class="sd">Wraps ``https://api.waterdata.usgs.gov/stac/v0/search`` and the per-feature</span>
 <span class="sd">RDB downloads that follow. The STAC endpoint hosts standard NWIS rating</span>
-<span class="sd">files (``exsa``, ``base``, ``corr``) for active streamgages — see the</span>
+<span class="sd">files (``exsa``, ``base``, ``corr``) for active streamgages; see the</span>
 <span class="sd">service overview at https://api.waterdata.usgs.gov/docs/stac/ and the</span>
 <span class="sd">WDFN announcement at https://waterdata.usgs.gov/blog/wdfn-rating-curves/.</span>
 <span class="sd">"""</span>
@@ -135,12 +135,12 @@
 <span class="sd">    Returns the current rating tables for one or more active USGS streamgages.</span>
 <span class="sd">    The catalog hosts three file types:</span>
 
-<span class="sd">    - ``"exsa"`` — expanded shift-adjusted rating (default). Adds a ``SHIFT``</span>
+<span class="sd">    - ``"exsa"``: expanded shift-adjusted rating (default). Adds a ``SHIFT``</span>
 <span class="sd">      column to ``"base"`` indicating the current shift for each ``INDEP``.</span>
-<span class="sd">    - ``"base"`` — three columns: ``INDEP`` (typically gage height, ft);</span>
+<span class="sd">    - ``"base"`` has three columns: ``INDEP`` (typically gage height, ft);</span>
 <span class="sd">      ``DEP`` (typically discharge, ft^3/s); ``STOR`` ("``*``" marks fixed</span>
 <span class="sd">      points of the rating).</span>
-<span class="sd">    - ``"corr"`` — three columns: ``INDEP``; ``CORR`` (correction for that</span>
+<span class="sd">    - ``"corr"`` has three columns: ``INDEP``; ``CORR`` (correction for that</span>
 <span class="sd">      value); ``CORRINDEP`` (corrected INDEP).</span>
 
 <span class="sd">    See https://api.waterdata.usgs.gov/docs/stac/ for the upstream service</span>
@@ -161,7 +161,7 @@
 <span class="sd">        persisting the bytes to disk; ``df.attrs["url"]`` still records</span>
 <span class="sd">        where each rating came from.</span>
 <span class="sd">    time : string, date, datetime, or pandas.Timestamp, or a list of them, optional</span>
-<span class="sd">        STAC ``datetime`` filter — a single date / datetime, an interval</span>
+<span class="sd">        STAC ``datetime`` filter: a single date / datetime, an interval</span>
 <span class="sd">        (``"start/end"``, optionally half-bounded with ``..``), or a list of</span>
 <span class="sd">        two values with ``None`` for an open end (``["2026-04-29", None]``).</span>
 <span class="sd">        An interval string is read like the list form: each side is</span>
@@ -213,12 +213,12 @@
 <span class="sd">    Warns</span>
 <span class="sd">    -----</span>
 <span class="sd">    SkippedRatingWarning</span>
-<span class="sd">        One feature of the batch failed *deterministically* -- a stale catalog entry</span>
-<span class="sd">        (404 on its data asset), a feature with no data asset, a malformed RDB file.</span>
+<span class="sd">        One feature of the batch failed *permanently*: a stale catalog entry</span>
+<span class="sd">        (404 on its data asset), a feature with no data asset, or a malformed RDB file.</span>
 <span class="sd">        That feature is skipped and its id is absent from the returned dict; the rest of</span>
 <span class="sd">        the batch is unaffected. A monitoring location with no published rating never</span>
-<span class="sd">        produces a warning -- it matches no feature in the search, so there is nothing</span>
-<span class="sd">        to skip. See</span>
+<span class="sd">        produces a warning, because it matches no feature in the search and there is</span>
+<span class="sd">        nothing to skip. See</span>
 <span class="sd">        :class:`~dataretrieval.exceptions.SkippedItemWarning` for the policy</span>
 <span class="sd">        (transients never skip) and the ``filterwarnings`` call that makes a skip fatal.</span>
 
@@ -363,8 +363,8 @@
 <span class="sd">    STAC ``next`` link is followed until exhausted so a result set larger than</span>
 <span class="sd">    one page is not truncated.</span>
 
-<span class="sd">    The page walk is :func:`~dataretrieval.transport.pagination.run_paginated`</span>
-<span class="sd">    with STAC strategies. Pages hold features rather than rows, so each page</span>
+<span class="sd">    Pagination is :func:`~dataretrieval.transport.pagination.run_paginated`</span>
+<span class="sd">    with STAC strategies. Pages contain features rather than rows, so each page</span>
 <span class="sd">    frame wraps the raw feature dicts in a single ``feature`` column.</span>
 <span class="sd">    """</span>
     <span class="c1"># ``/search`` spans every catalog collection. Unscoped, a search for one</span>
@@ -388,8 +388,8 @@
         <span class="n">page</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">({</span><span class="s2">"feature"</span><span class="p">:</span> <span class="n">body</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"features"</span><span class="p">,</span> <span class="p">[])})</span>
         <span class="c1"># The STAC ``next`` link is a complete GET href that includes the</span>
         <span class="c1"># limit/filter/bbox and a continuation token, so it becomes the</span>
-        <span class="c1"># cursor verbatim -- except for the shared safety policy: the href is</span>
-        <span class="c1"># response data, so it is checked before it becomes a request. A link</span>
+        <span class="c1"># cursor verbatim. The href is response data, so the shared safety</span>
+        <span class="c1"># policy checks it before it becomes a request. A link</span>
         <span class="c1"># to another host would send this request's API key to a host</span>
         <span class="c1"># other than the authorized one, and one with ``user:pass@`` would</span>
         <span class="c1"># produce an ``Authorization: Basic`` header the caller never configured.</span>
@@ -431,8 +431,8 @@
 <span class="w">    </span><span class="sd">"""A body-less stand-in the executor can aggregate.</span>
 
 <span class="sd">    The executor keeps every completed item's response until the run ends,</span>
-<span class="sd">    but its aggregation reads only status, headers, and URL -- never the</span>
-<span class="sd">    body. Passing it a stand-in keeps a large batch from holding every</span>
+<span class="sd">    but its aggregation reads only status, headers, and URL.</span>
+<span class="sd">    Passing it a stand-in keeps a large batch from retaining every</span>
 <span class="sd">    downloaded file in memory for the whole run. ``elapsed`` is left</span>
 <span class="sd">    unset; the aggregate's ``_safe_elapsed`` treats that as zero.</span>
 <span class="sd">    """</span>
@@ -450,9 +450,9 @@
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">,</span> <span class="n">httpx</span><span class="o">.</span><span class="n">Response</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Fetch one feature's data asset, parse RDB, optionally persist to disk.</span>
 
-<span class="sd">    Headers are evaluated against each asset href -- assets can be on a different host</span>
-<span class="sd">    than the catalog, and must not receive its credentials. Runs inside a fan-out run:</span>
-<span class="sd">    the executor sets the shared client before any fetch starts.</span>
+<span class="sd">    Headers are evaluated against each asset href, because assets can be on a</span>
+<span class="sd">    different host than the catalog and must not receive its credentials. Runs inside</span>
+<span class="sd">    a fan-out run: the executor sets the shared client before any fetch starts.</span>
 <span class="sd">    """</span>
     <span class="n">fid</span> <span class="o">=</span> <span class="n">feature</span><span class="p">[</span><span class="s2">"id"</span><span class="p">]</span>
     <span class="n">href</span> <span class="o">=</span> <span class="n">_asset_href</span><span class="p">(</span><span class="n">feature</span><span class="p">)</span>
@@ -487,26 +487,26 @@
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Download every feature's rating over the shared fan-out executor.</span>
 
-<span class="sd">    The plan is the feature list itself -- ``FanOut`` requires a plan only to be</span>
-<span class="sd">    sized and iterable -- so the downloads get bounded concurrency,</span>
+<span class="sd">    The plan is the feature list itself (``FanOut`` requires a plan only to be</span>
+<span class="sd">    sized and iterable), so the downloads get bounded concurrency,</span>
 <span class="sd">    per-attempt retry, the progress line, and the resumable interruption</span>
 <span class="sd">    taxonomy.</span>
 
 <span class="sd">    Failure policy (rationale on</span>
 <span class="sd">    :class:`~dataretrieval.exceptions.SkippedItemWarning`): a *transient*</span>
 <span class="sd">    failure (429 / 5xx / timeout / connection drop) re-raises so the executor</span>
-<span class="sd">    retries and then raises resumable; a *deterministic* per-feature failure</span>
+<span class="sd">    retries and then raises resumable; a *permanent* per-feature failure</span>
 <span class="sd">    warns with :class:`~dataretrieval.exceptions.SkippedRatingWarning` and</span>
-<span class="sd">    skips the feature. ``OSError`` writing ``file_path`` propagates -- a</span>
+<span class="sd">    skips the feature. ``OSError`` writing ``file_path`` propagates, because a</span>
 <span class="sd">    local disk problem is not a per-feature condition. Raw ``httpx`` errors</span>
 <span class="sd">    pass through unchanged so the executor can classify and retry them.</span>
 
 <span class="sd">    The public result is a dict keyed by feature id, so the fetch closure</span>
 <span class="sd">    accumulates it; the executor's combined frame is not the return shape and</span>
 <span class="sd">    is discarded. Both outcomes return to the executor a body-less</span>
-<span class="sd">    :func:`_inert_response` -- a skip so the item counts as complete (a later</span>
-<span class="sd">    ``resume()`` continues past it rather than re-attempting), a success so</span>
-<span class="sd">    the run does not hold every downloaded file in memory while keeping the</span>
+<span class="sd">    :func:`_inert_response`: a skip so the item counts as complete (a later</span>
+<span class="sd">    ``resume()`` continues past it), a success so</span>
+<span class="sd">    the run does not retain every downloaded file in memory while keeping the</span>
 <span class="sd">    response's status and quota headers for aggregation.</span>
 <span class="sd">    """</span>
     <span class="n">out</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
@@ -539,7 +539,7 @@
         <span class="n">fetch</span><span class="p">,</span>
         <span class="n">RetryPolicy</span><span class="o">.</span><span class="n">from_configuration</span><span class="p">(</span><span class="n">adapter</span><span class="o">=</span><span class="s2">"waterdata"</span><span class="p">),</span>
         <span class="n">client_options</span><span class="o">=</span><span class="p">{</span><span class="s2">"verify"</span><span class="p">:</span> <span class="n">ssl_check</span><span class="p">},</span>
-        <span class="c1"># No single URL expresses "all of these assets" -- the aggregate</span>
+        <span class="c1"># No single URL expresses "all of these assets", so the aggregate</span>
         <span class="c1"># reports the first, matching what a single-feature call would show.</span>
         <span class="n">canonical_url</span><span class="o">=</span><span class="n">_asset_href</span><span class="p">(</span><span class="n">features</span><span class="p">[</span><span class="mi">0</span><span class="p">]),</span>
         <span class="n">service</span><span class="o">=</span><span class="s2">"ratings"</span><span class="p">,</span>

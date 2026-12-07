@@ -6,14 +6,14 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Retrieving site information &mdash; dataretrieval 0.1.dev1+g664b7344b documentation</title>
+  <title>Retrieving site information &mdash; dataretrieval 0.1.dev1+g14afa95b8 documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=380f497f"></script>
+      <script src="../_static/documentation_options.js?v=b6ab456f"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -55,7 +55,7 @@
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="index.html#example-notebooks-from-hydroshare">Example Notebooks from Hydroshare</a></li>
-<li class="toctree-l2"><a class="reference internal" href="index.html#using-dataretrieval-to-obtain-nation-trends-in-peak-annual-streamflow">Using <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> to obtain nation trends in peak annual streamflow</a></li>
+<li class="toctree-l2"><a class="reference internal" href="index.html#using-dataretrieval-to-obtain-national-trends-in-peak-annual-streamflow">Using <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> to obtain national trends in peak annual streamflow</a></li>
 <li class="toctree-l2"><a class="reference internal" href="index.html#duplicating-the-r-dataretrieval-vignettes-functionality">Duplicating the R <code class="docutils literal notranslate"><span class="pre">dataRetrieval</span></code> vignettes functionality</a></li>
 </ul>
 </li>
@@ -94,7 +94,7 @@
 <h1>Retrieving site information<a class="headerlink" href="#retrieving-site-information" title="Link to this heading"></a></h1>
 <p>The <code class="docutils literal notranslate"><span class="pre">waterdata</span></code> module distinguishes a monitoring location’s <em>descriptive</em>
 metadata from the <em>catalog</em> of data available at it.</p>
-<p>Use <code class="docutils literal notranslate"><span class="pre">get_monitoring_locations</span></code> for descriptive metadata — name, location,
+<p>Use <code class="docutils literal notranslate"><span class="pre">get_monitoring_locations</span></code> for descriptive metadata: name, location,
 site type, drainage area, hydrologic unit, and so on.</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">dataretrieval</span><span class="w"> </span><span class="kn">import</span> <span class="n">waterdata</span>
 
@@ -111,8 +111,8 @@ site type, drainage area, hydrologic unit, and so on.</p>
 <span class="go">hydrologic_unit_code                     070900020504</span>
 </pre></div>
 </div>
-<p>To discover <em>what data are available</em> at a location — the period-of-record
-catalog that the legacy <code class="docutils literal notranslate"><span class="pre">seriesCatalogOutput</span></code> switch used to provide — use
+<p>To discover <em>what data are available</em> at a location (the period-of-record
+catalog that the legacy <code class="docutils literal notranslate"><span class="pre">seriesCatalogOutput</span></code> switch used to provide), use
 <code class="docutils literal notranslate"><span class="pre">get_time_series_metadata</span></code>. Each row is one time series; the <code class="docutils literal notranslate"><span class="pre">begin</span></code> and
 <code class="docutils literal notranslate"><span class="pre">end</span></code> columns give its period of record.</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">series</span><span class="p">,</span> <span class="n">md</span> <span class="o">=</span> <span class="n">waterdata</span><span class="o">.</span><span class="n">get_time_series_metadata</span><span class="p">(</span>

@@ -6,14 +6,14 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dataretrieval.nldi &mdash; dataretrieval 0.1.dev1+g664b7344b documentation</title>
+  <title>dataretrieval.nldi &mdash; dataretrieval 0.1.dev1+g14afa95b8 documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=380f497f"></script>
+      <script src="../_static/documentation_options.js?v=b6ab456f"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -109,8 +109,8 @@
   <section id="module-dataretrieval.nldi">
 <span id="dataretrieval-nldi"></span><span id="nldi"></span><h1>dataretrieval.nldi<a class="headerlink" href="#module-dataretrieval.nldi" title="Link to this heading"></a></h1>
 <p>Retrieve hydrologic network features from the Network Linked Data Index (NLDI).</p>
-<p>The getters below navigate the hydrologic network from an origin – a feature
-source and id, a <code class="docutils literal notranslate"><span class="pre">comid</span></code>, or a lat/long point – and return flowlines, basins,
+<p>The getters below navigate the hydrologic network from an origin (a feature
+source and id, a <code class="docutils literal notranslate"><span class="pre">comid</span></code>, or a lat/long point) and return flowlines, basins,
 or registered features as a <code class="docutils literal notranslate"><span class="pre">geopandas.GeoDataFrame</span></code>, or as raw JSON when
 <code class="docutils literal notranslate"><span class="pre">as_json=True</span></code>. This module requires geopandas.</p>
 <p>See <a class="reference external" href="https://api.water.usgs.gov/nldi/linked-data">https://api.water.usgs.gov/nldi/linked-data</a> for the API reference.</p>
@@ -120,21 +120,20 @@ or registered features as a <code class="docutils literal notranslate"><span cla
 <dd><p>Settings for NLDI calls alone.</p>
 <p>No fan-out settings: an NLDI query is served by a single request.</p>
 <p>This adapter is imported on demand for the geopandas extra, so this
-class registers itself later than the rest – which is why
+class registers itself later than the rest, which is why
 the adapter roster is <code class="xref py py-data docutils literal notranslate"><span class="pre">ADAPTERS</span></code>
 rather than being derived from what has been imported.</p>
-<p>Declared here rather than in <a class="reference internal" href="config.html#module-dataretrieval.configuration" title="dataretrieval.configuration"><code class="xref py py-mod docutils literal notranslate"><span class="pre">dataretrieval.configuration</span></code></a>
-(ADR 0011).</p>
+<p>Declared here, in the module that reads it (ADR 0011).</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>retries</strong> (<em>int</em><em>, </em><em>optional</em>) – Retries attempted after a transient failure; <code class="docutils literal notranslate"><span class="pre">0</span></code> disables retrying.</p></li>
 <li><p><strong>stall_timeout</strong> (<em>float</em><em>, </em><em>optional</em>) – Seconds a call may go without receiving any data before retrying
 stops.</p></li>
-<li><p><strong>base_url</strong> (<em>str</em><em>, </em><em>optional</em>) – Linked-data base to send NLDI requests to, instead of the
-service’s own (<code class="docutils literal notranslate"><span class="pre">NLDI_API_BASE_URL</span></code>). Every navigation, basin
+<li><p><strong>base_url</strong> (<em>str</em><em>, </em><em>optional</em>) – Linked-data base to send NLDI requests to, replacing
+<code class="docutils literal notranslate"><span class="pre">NLDI_API_BASE_URL</span></code>. Every navigation, basin
 and catalog request is built on it. Code only: the file and the
-environment refuse it.</p></li>
+environment reject it.</p></li>
 </ul>
 </dd>
 </dl>
@@ -178,9 +177,9 @@ environment refuse it.</p></li>
 <span class="sig-name descname"><span class="pre">adapter</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">ClassVar</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'nldi'</span></span><a class="headerlink" href="#dataretrieval.nldi.NldiConfiguration.adapter" title="Link to this definition"></a></dt>
 <dd><p>The adapter this configuration targets, by the name of the module a
 caller imports. <code class="docutils literal notranslate"><span class="pre">None</span></code> on the package-wide <code class="xref py py-class docutils literal notranslate"><span class="pre">Configuration</span></code>,
-which every adapter reads. A <code class="docutils literal notranslate"><span class="pre">ClassVar</span></code>, not a field: the adapter is a
-property of the class, which is what stops the caller restating it at
-every call site and stops the roster being listed twice.</p>
+which every adapter reads. A <code class="docutils literal notranslate"><span class="pre">ClassVar</span></code>, not a field. The adapter is a
+property of the class, so the caller does not restate it at every call
+site and the roster is listed once.</p>
 </dd></dl>
 
 </dd></dl>
@@ -221,8 +220,8 @@ containing a polygon geometry.</p>
 <dt class="sig sig-object py" id="dataretrieval.nldi.get_features">
 <span class="sig-prename descclassname"><span class="pre">dataretrieval.nldi.</span></span><span class="sig-name descname"><span class="pre">get_features</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">data_source</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">navigation_mode</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">distance</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">50</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">feature_source</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">feature_id</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">comid</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">lat</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">long</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stop_comid</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">as_json</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">GeoDataFrame</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../_modules/dataretrieval/nldi.html#get_features"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#dataretrieval.nldi.get_features" title="Link to this definition"></a></dt>
 <dd><p>Get all features along a navigation, either by comid or by feature source.</p>
-<p>Features are returned as points in WGS84 lat/long coordinates - a
-GeoDataFrame containing a point geometry.</p>
+<p>Features are returned as a GeoDataFrame of point geometries in WGS84
+lat/long coordinates.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -278,8 +277,8 @@ GeoDataFrame containing a point geometry.</p>
 <dt class="sig sig-object py" id="dataretrieval.nldi.get_features_by_data_source">
 <span class="sig-prename descclassname"><span class="pre">dataretrieval.nldi.</span></span><span class="sig-name descname"><span class="pre">get_features_by_data_source</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">data_source</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">GeoDataFrame</span></span></span><a class="reference internal" href="../_modules/dataretrieval/nldi.html#get_features_by_data_source"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#dataretrieval.nldi.get_features_by_data_source" title="Link to this definition"></a></dt>
 <dd><p>Get all features for the specified data source.</p>
-<p>Features are returned as points in WGS84 lat/long coordinates as a
-GeoDataFrame containing a point geometry.</p>
+<p>Features are returned as a GeoDataFrame of point geometries in WGS84
+lat/long coordinates.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><p><strong>data_source</strong> (<em>string</em><em>, </em><em>data source</em>)</p>

@@ -6,7 +6,7 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>National Ground-Water Monitoring Network (NGWMN) &mdash; dataretrieval 0.1.dev1+g664b7344b documentation</title>
+  <title>National Ground-Water Monitoring Network (NGWMN) &mdash; dataretrieval 0.1.dev1+g14afa95b8 documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../_static/nbsphinx-code-cells.css?v=2aa19091" />
@@ -14,7 +14,7 @@
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=380f497f"></script>
+      <script src="../_static/documentation_options.js?v=b6ab456f"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -69,7 +69,7 @@
 </li>
 <li class="toctree-l2"><a class="reference internal" href="index.html#simple-uses-of-the-dataretrieval-package">Simple uses of the <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> package</a></li>
 <li class="toctree-l2"><a class="reference internal" href="index.html#example-notebooks-from-hydroshare">Example Notebooks from Hydroshare</a></li>
-<li class="toctree-l2"><a class="reference internal" href="index.html#using-dataretrieval-to-obtain-nation-trends-in-peak-annual-streamflow">Using <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> to obtain nation trends in peak annual streamflow</a></li>
+<li class="toctree-l2"><a class="reference internal" href="index.html#using-dataretrieval-to-obtain-national-trends-in-peak-annual-streamflow">Using <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> to obtain national trends in peak annual streamflow</a></li>
 <li class="toctree-l2"><a class="reference internal" href="index.html#duplicating-the-r-dataretrieval-vignettes-functionality">Duplicating the R <code class="docutils literal notranslate"><span class="pre">dataRetrieval</span></code> vignettes functionality</a></li>
 </ul>
 </li>
@@ -106,7 +106,7 @@
              
   <section id="National-Ground-Water-Monitoring-Network-(NGWMN)">
 <h1>National Ground-Water Monitoring Network (NGWMN)<a class="headerlink" href="#National-Ground-Water-Monitoring-Network-(NGWMN)" title="Link to this heading"></a></h1>
-<p>The <a class="reference external" href="https://cida.usgs.gov/ngwmn/">National Ground-Water Monitoring Network</a> (NGWMN) brings groundwater data from many state, federal, and local agencies into a single location. USGS exposes it through a dedicated OGC API (<code class="docutils literal notranslate"><span class="pre">https://api.waterdata.usgs.gov/ngwmn/ogcapi</span></code>), which <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> wraps in the <code class="docutils literal notranslate"><span class="pre">dataretrieval.ngwmn</span></code> module — a sibling of <code class="docutils literal notranslate"><span class="pre">dataretrieval.waterdata</span></code> built on the same shared OGC engine, so chunking, pagination, and result shaping behave the same.</p>
+<p>The <a class="reference external" href="https://cida.usgs.gov/ngwmn/">National Ground-Water Monitoring Network</a> (NGWMN) brings groundwater data from many state, federal, and local agencies into a single location. USGS exposes it through a dedicated OGC API (<code class="docutils literal notranslate"><span class="pre">https://api.waterdata.usgs.gov/ngwmn/ogcapi</span></code>), which <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> wraps in the <code class="docutils literal notranslate"><span class="pre">dataretrieval.ngwmn</span></code> module. It is built on the same OGC engine as <code class="docutils literal notranslate"><span class="pre">dataretrieval.waterdata</span></code>, so chunking, pagination, and result shaping behave the same.</p>
 <p>There are five getters:</p>
 <table class="docutils align-default">
 <thead>
@@ -254,7 +254,7 @@ Retrieving: providers · 1 page · 37 rows
 </section>
 <section id="Sites">
 <h2>Sites<a class="headerlink" href="#Sites" title="Link to this heading"></a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">get_sites</span></code> returns well metadata. Sites carry geometry by default, so the result is a <code class="docutils literal notranslate"><span class="pre">GeoDataFrame</span></code>; pass <code class="docutils literal notranslate"><span class="pre">skip_geometry=True</span></code> to drop it.</p>
+<p><code class="docutils literal notranslate"><span class="pre">get_sites</span></code> returns well metadata. Sites include geometry by default, so the result is a <code class="docutils literal notranslate"><span class="pre">GeoDataFrame</span></code>; pass <code class="docutils literal notranslate"><span class="pre">skip_geometry=True</span></code> to drop it.</p>
 <div class="nbinput docutils container">
 <div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[3]:
 </pre></div>

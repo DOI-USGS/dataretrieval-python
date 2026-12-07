@@ -6,14 +6,14 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Configuration &mdash; dataretrieval 0.1.dev1+g664b7344b documentation</title>
+  <title>Configuration &mdash; dataretrieval 0.1.dev1+g14afa95b8 documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=380f497f"></script>
+      <script src="../_static/documentation_options.js?v=b6ab456f"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -105,12 +105,12 @@
   <section id="configuration">
 <span id="id1"></span><h1>Configuration<a class="headerlink" href="#configuration" title="Link to this heading"></a></h1>
 <p><code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> retrieves from several services, and most of what you would
-want to adjust — a concurrency cap, a retry budget, where requests go — belongs
-to <em>one</em> of them. So a <strong>configuration profile</strong> is a named set of settings for
-one adapter, written in code or stored in your configuration file, and a
-<code class="docutils literal notranslate"><span class="pre">configure</span></code> block puts one profile per adapter into effect for the calls
-inside it. The Water Data API key is the one exception: it
-authenticates to a gateway rather than to an adapter, so it stays package-wide.</p>
+want to adjust (a concurrency cap, a retry budget, where requests go) applies
+to only <em>one</em> of them. So a <strong>configuration profile</strong> is a named set of
+settings for one adapter, written in code or stored in your configuration file,
+and a <code class="docutils literal notranslate"><span class="pre">configure</span></code> block puts one profile per adapter into effect for the
+calls inside it. The Water Data API key is the one exception: it authenticates
+to a gateway that two adapters share, so it stays package-wide.</p>
 <nav class="contents local" id="contents">
 <ul class="simple">
 <li><p><a class="reference internal" href="#one-block-several-services" id="id2">One block, several services</a></p></li>
@@ -129,10 +129,10 @@ authenticates to a gateway rather than to an adapter, so it stays package-wide.<
 </nav>
 <section id="one-block-several-services">
 <span id="configuration-one-block"></span><h2><a class="toc-backref" href="#id2" role="doc-backlink">One block, several services</a><a class="headerlink" href="#one-block-several-services" title="Link to this heading"></a></h2>
-<p>This is the case the mechanism exists for. Suppose the file holds what you would
-write once and keep — the key, a retry budget, and Water Data’s usual
-concurrency — plus two named profiles for the settings you only sometimes
-want:</p>
+<p>This example shows the main use of a <code class="docutils literal notranslate"><span class="pre">configure</span></code> block. Suppose the file
+contains what you would write once and keep (the key, a retry budget, and Water
+Data’s usual concurrency) plus two named profiles for the settings you only
+sometimes want:</p>
 <div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="n">api_key</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"your_api_key_here"</span><span class="w">   </span><span class="c1"># package-wide: every adapter that reads it</span>
 <span class="n">retries</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">6</span>
 
@@ -167,21 +167,20 @@ name and building the third in code:</p>
 </div>
 <p>Inside the block Water Data runs unbounded and requests eight chunks from the
 planner, NGWMN runs two requests at a time, and WQP retries twice. Everything a
-configuration does <em>not</em> name still comes from below it, per setting: Water
-Data and NGWMN both retry six times and both send the <code class="docutils literal notranslate"><span class="pre">api_key</span></code>, written once
-at the top of the file, because a configuration contributes what it names and
-inherits the rest. Only WQP named <code class="docutils literal notranslate"><span class="pre">retries</span></code>, so only WQP differs from the
-file’s six.</p>
+configuration does <em>not</em> name still comes from the lower-precedence sources,
+per setting: Water Data and NGWMN both retry six times and both send the
+<code class="docutils literal notranslate"><span class="pre">api_key</span></code>, written once at the top of the file, because a configuration
+contributes what it names and inherits the rest. Only WQP named <code class="docutils literal notranslate"><span class="pre">retries</span></code>, so
+only WQP differs from the file’s six.</p>
 <p>Outside the block nothing has changed, and putting those two profiles in the
-file changed nothing on its own — a named profile is inert until a caller
-selects it, which is what makes one safe to add to a file other people’s jobs
-also read.</p>
+file changed nothing on its own. A named profile has no effect until a caller
+selects it, so one is safe to add to a file that other people’s jobs also read.</p>
 <p>Two rules keep a block like that unambiguous. A configuration records which
-adapter it targets — that is a property of its class — so you never restate it,
-and <code class="docutils literal notranslate"><span class="pre">Configuration</span></code> targets none of them, which is what makes it
+adapter it targets (a property of its class), so you never restate it,
+and <code class="docutils literal notranslate"><span class="pre">Configuration</span></code> targets none of them, which makes it
 package-wide. And there is at most one configuration per adapter: naming two
-raises rather than picking one, because there would be no defined order between
-them — combine them into one instead.</p>
+raises, because there would be no defined order between them. Combine them
+into one.</p>
 </section>
 <section id="settings">
 <h2><a class="toc-backref" href="#id3" role="doc-backlink">Settings</a><a class="headerlink" href="#settings" title="Link to this heading"></a></h2>
@@ -209,10 +208,10 @@ them — combine them into one instead.</p>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">concurrency</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">32</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">API_USGS_CONCURRENT</span></code></p></td>
-<td><p>Cap on sub-requests in flight at once for a chunked query. A positive
+<td><p>Maximum number of chunks in flight for a chunked query. A positive
 integer, <code class="docutils literal notranslate"><span class="pre">1</span></code> to run them one at a time, or <code class="docutils literal notranslate"><span class="pre">&quot;unbounded&quot;</span></code> to remove
-the cap. Does not change how many requests are made, only how many run
-simultaneously.</p></td>
+the cap. Limits how many requests run concurrently and leaves the
+number of requests unchanged.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">retries</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">4</span></code></p></td>
@@ -227,7 +226,7 @@ Jupyter kernel, off for redirected output and CI.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">parallel_chunks</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">1</span></code></p></td>
-<td><p><em>(none — see below)</em></p></td>
+<td><p><em>(none; see below)</em></p></td>
 <td><p>Default fan-out for multi-value queries. <code class="docutils literal notranslate"><span class="pre">1</span></code> means split only as far
 as the URL byte limit forces.</p></td>
 </tr>
@@ -235,13 +234,13 @@ as the URL byte limit forces.</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">60</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">API_USGS_STALL_TIMEOUT</span></code></p></td>
 <td><p>Seconds a call may go without receiving <em>any</em> data before retrying
-stops and the failure is raised. Bounds the wall-clock cost of a dead
-connection, which <code class="docutils literal notranslate"><span class="pre">retries</span></code> alone does not — it counts attempts, not
-seconds. Progress resets the timer; <code class="docutils literal notranslate"><span class="pre">0</span></code> disables the bound.</p></td>
+stops and the call raises the failure. Bounds the wall-clock cost of a
+dead connection, which <code class="docutils literal notranslate"><span class="pre">retries</span></code> alone does not, because it counts
+attempts. Progress resets the timer; <code class="docutils literal notranslate"><span class="pre">0</span></code> disables the bound.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">base_url</span></code></p></td>
 <td><p>the service’s own</p></td>
-<td><p><em>(none — code only)</em></p></td>
+<td><p><em>(none; code only)</em></p></td>
 <td><p>Where to send one service’s requests. Per adapter, and settable only in
 a <code class="docutils literal notranslate"><span class="pre">configure</span></code> block: a file that redirected the library to
 another host would be a supply-chain hazard. See
@@ -249,7 +248,7 @@ another host would be a supply-chain hazard. See
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">api_version</span></code></p></td>
 <td><p>the version the release targets</p></td>
-<td><p><em>(none — code or file)</em></p></td>
+<td><p><em>(none; code or file)</em></p></td>
 <td><p>Which version of one service’s API to request, as the segment of its
 path (<code class="docutils literal notranslate"><span class="pre">&quot;v1&quot;</span></code>). Per adapter; Water Data reads it for its OGC
 collections. See <a class="reference internal" href="#configuration-api-version"><span class="std std-ref">Pinning the Water Data API version</span></a>.</p></td>
@@ -262,38 +261,39 @@ collections. See <a class="reference internal" href="#configuration-api-version"
 <p>Highest precedence first:</p>
 <ol class="arabic simple">
 <li><p>A configuration passed to an active <code class="docutils literal notranslate"><span class="pre">dataretrieval.configure(...)</span></code> block.</p></li>
-<li><p>A named profile you selected in that block —
+<li><p>A named profile you selected in that block, such as
 <code class="docutils literal notranslate"><span class="pre">WaterdataConfiguration.load(&quot;bulk&quot;)</span></code>.</p></li>
 <li><p>The environment variable for that setting.</p></li>
 <li><p>The adapter’s default profile in the configuration file: the
 <code class="docutils literal notranslate"><span class="pre">[&lt;adapter&gt;]</span></code> table.</p></li>
-<li><p>The package-wide keys at the top of the configuration file —
-<code class="docutils literal notranslate"><span class="pre">~/.dataretrieval/config.toml</span></code>, or the path in <code class="docutils literal notranslate"><span class="pre">DATARETRIEVAL_CONFIG</span></code>.</p></li>
-<li><p>The adapter’s own built-in preference, where it has one — NWDC defaults to
+<li><p>The package-wide keys at the top of the configuration file
+(<code class="docutils literal notranslate"><span class="pre">~/.dataretrieval/config.toml</span></code>, or the path in <code class="docutils literal notranslate"><span class="pre">DATARETRIEVAL_CONFIG</span></code>).</p></li>
+<li><p>The adapter’s own built-in default, where it has one. NWDC defaults to
 a <code class="docutils literal notranslate"><span class="pre">concurrency</span></code> of 4, because that is as far as the service is
-stress-tested. It is a default, not a cap: anything you set above outranks
-it.</p></li>
+stress-tested. It is a default, not a cap, and anything you set above
+outranks it.</p></li>
 <li><p>The package built-in default, which for <code class="docutils literal notranslate"><span class="pre">concurrency</span></code> is 32.</p></li>
 </ol>
-<p>The top two rungs both name a single adapter, and naming two configurations
+<p>The top two levels both name a single adapter, and naming two configurations
 for one adapter raises, so they cannot disagree inside one block. Between
-nested blocks the innermost decides, as it does for everything else.</p>
+nested blocks the innermost takes precedence, as it does for everything else.</p>
 <p>Precedence applies <strong>per setting</strong>. An environment that sets only
-<code class="docutils literal notranslate"><span class="pre">API_USGS_PAT</span></code> leaves a file-provided <code class="docutils literal notranslate"><span class="pre">concurrency</span></code> in effect —
-sources are merged, not replaced.</p>
+<code class="docutils literal notranslate"><span class="pre">API_USGS_PAT</span></code> leaves a file-provided <code class="docutils literal notranslate"><span class="pre">concurrency</span></code> in effect. Sources are
+merged, not replaced.</p>
 <p>A variable that is <em>set but empty</em> (<code class="docutils literal notranslate"><span class="pre">export</span> <span class="pre">API_USGS_PAT=</span></code>, or a CI secret
 that resolves to nothing) does not count as configured, so an empty variable
 your tooling happened to create cannot discard the key in your config
 file. The one exception is <code class="docutils literal notranslate"><span class="pre">API_USGS_PROGRESS</span></code>, where blank has always meant
-“off” and so is treated as a set value.</p>
+“off” and so counts as a set value.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>The environment ranks above the file, matching common deployment tools and
 preserving the existing <code class="docutils literal notranslate"><span class="pre">API_USGS_*</span></code> variables as authoritative runtime
 overrides. The reasoning is in <a class="reference internal" href="../architecture/decisions/0009-layered-configuration.html"><span class="doc">ADR 0009</span></a>.</p>
-<p>The one exception is rung 2 above rung 3 — a profile you name in code. That
-is a more deliberate act than a variable inherited from whatever started
-your process, and having that variable override it would look like a bug.
+<p>The only exception puts level 2, a profile you name in code, above level 3.
+Naming one is a more deliberate act than a variable inherited from whatever
+started your process, and having that variable override it would look like
+a bug.
 The inversion covers what the profile names and nothing else: every setting
 you did <em>not</em> name still follows the environment-above-file rule, in the
 same block. See <a class="reference internal" href="../architecture/decisions/0011-configuration-profiles.html"><span class="doc">ADR 0011</span></a>.</p>
@@ -312,12 +312,12 @@ name, so one export serves both.</p>
 <section id="a-configuration-file">
 <h2><a class="toc-backref" href="#id6" role="doc-backlink">A configuration file</a><a class="headerlink" href="#a-configuration-file" title="Link to this heading"></a></h2>
 <p>Better when you would rather not have a credential in your shell environment,
-where it is inherited by every process you start. Create
+where every process you start inherits it. Create
 <code class="docutils literal notranslate"><span class="pre">~/.dataretrieval/config.toml</span></code>:</p>
 <div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="n">api_key</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"your_api_key_here"</span>
 </pre></div>
 </div>
-<p>Restrict it so other users on the machine cannot read it — <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code>
+<p>Restrict it so other users on the machine cannot read it. <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code>
 warns once if a file containing a key is group- or world-readable:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>chmod<span class="w"> </span><span class="m">600</span><span class="w"> </span>~/.dataretrieval/config.toml
 </pre></div>
@@ -328,11 +328,12 @@ warns once if a file containing a key is group- or world-readable:</p>
 <span class="n">retries</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8</span>
 </pre></div>
 </div>
-<p>Set <code class="docutils literal notranslate"><span class="pre">DATARETRIEVAL_CONFIG</span></code> to a different path to override the location —
-useful for a container or a job scheduler that mounts secrets elsewhere.</p>
+<p>Set <code class="docutils literal notranslate"><span class="pre">DATARETRIEVAL_CONFIG</span></code> to a different path to override the location,
+which is useful for a container or a job scheduler that mounts secrets
+elsewhere.</p>
 <section id="per-adapter-settings">
 <h3>Per-adapter settings<a class="headerlink" href="#per-adapter-settings" title="Link to this heading"></a></h3>
-<p>To tune one service and leave the rest unchanged, name the adapter — the same
+<p>To tune one service and leave the rest unchanged, name the adapter, using the
 name you import:</p>
 <div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="n">concurrency</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">16</span><span class="w">          </span><span class="c1"># every adapter</span>
 
@@ -361,9 +362,10 @@ same source, so <code class="docutils literal notranslate"><span class="pre">API
 configuration outranks a package-wide value set by the <em>same</em> block, while
 anything set by a block nested inside it overrides both. So a
 <code class="docutils literal notranslate"><span class="pre">configure(Configuration(concurrency=1))</span></code> can still throttle a call an
-enclosing block had scoped to one adapter, and the innermost block decides.</p>
+enclosing block had scoped to one adapter, and the innermost block takes
+precedence.</p>
 <p>Each adapter accepts only the settings it reads, and they are the fields of its
-configuration class — <code class="docutils literal notranslate"><span class="pre">concurrency</span></code> and <code class="docutils literal notranslate"><span class="pre">parallel_chunks</span></code> are meaningless to
+configuration class. <code class="docutils literal notranslate"><span class="pre">concurrency</span></code> and <code class="docutils literal notranslate"><span class="pre">parallel_chunks</span></code> are meaningless to
 an adapter that issues a single request, so <code class="docutils literal notranslate"><span class="pre">StreamstatsConfiguration</span></code> has no
 such field and <code class="docutils literal notranslate"><span class="pre">[streamstats]</span> <span class="pre">parallel_chunks</span> <span class="pre">=</span> <span class="pre">8</span></code> is an error rather than a
 line that does nothing:</p>
@@ -398,18 +400,18 @@ line that does nothing:</p>
 </tbody>
 </table>
 <p>Each class is defined in the module whose code reads those settings, so a
-setting’s definition is next to its use rather than in a service-neutral file.</p>
-<p><code class="docutils literal notranslate"><span class="pre">api_key</span></code> is deliberately not per-adapter. It authenticates to the <em>gateway</em>
-in front of a host, and Water Data and NGWMN are served from the same host —
-one key, one hourly quota shared between them — so a per-adapter key would
-describe a distinction the service does not have. <code class="docutils literal notranslate"><span class="pre">progress</span></code> is likewise
+setting’s definition is next to its use.</p>
+<p><code class="docutils literal notranslate"><span class="pre">api_key</span></code> is package-wide. It authenticates to the <em>gateway</em>
+for a host, and the same host serves Water Data and NGWMN
+(one key, one hourly quota shared between them), so a per-adapter key would
+imply a distinction the service does not make. <code class="docutils literal notranslate"><span class="pre">progress</span></code> is likewise
 package-wide: there is one progress line per call.</p>
 </section>
 <section id="named-profiles">
 <h3>Named profiles<a class="headerlink" href="#named-profiles" title="Link to this heading"></a></h3>
 <p>An adapter can have more than one profile at a time. The <code class="docutils literal notranslate"><span class="pre">[&lt;adapter&gt;]</span></code> table
-is that adapter’s <strong>default profile</strong> — always in effect, as above — while a
-<code class="docutils literal notranslate"><span class="pre">[&lt;adapter&gt;.&lt;name&gt;]</span></code> table is a <strong>named profile</strong>, inert until you select it:</p>
+is that adapter’s <strong>default profile</strong>, always in effect as above, while a
+<code class="docutils literal notranslate"><span class="pre">[&lt;adapter&gt;.&lt;name&gt;]</span></code> table is a <strong>named profile</strong>, unused until you select it:</p>
 <div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[waterdata]</span>
 <span class="n">concurrency</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">16</span><span class="w">          </span><span class="c1"># the default profile: always in effect</span>
 
@@ -418,21 +420,21 @@ is that adapter’s <strong>default profile</strong> — always in effect, as ab
 <span class="n">parallel_chunks</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8</span>
 </pre></div>
 </div>
-<p>So one file can hold an overnight bulk profile beside a low-rate daytime one,
-and name as many of each as an adapter has uses for.</p>
-<p>A named profile states only what differs: everything it does not name still
-comes from the adapter’s default profile, the package-wide keys, and the rungs
-below — per setting.</p>
+<p>So one file can contain an overnight bulk profile beside a low-rate daytime one,
+and define as many profiles as an adapter needs.</p>
+<p>A named profile contains only the settings that differ: everything it does not
+name still comes from the adapter’s default profile, the package-wide keys, and
+the levels below, per setting.</p>
 <p><code class="docutils literal notranslate"><span class="pre">load</span></code> reads the table and returns a configuration object, so a name the
-file does not define raises immediately, listing the names it does define —
-a profile you just typed is more likely a typo than a request to fall through
-to settings you did not ask for. What comes back is inert until you pass it to
+file does not define raises immediately, listing the names it does define.
+A profile you just typed is more likely a typo than a request to fall through
+to settings you did not ask for. What comes back has no effect until you pass it to
 <code class="docutils literal notranslate"><span class="pre">configure</span></code>; that is what puts a selected profile above the environment,
 since selecting one is something your code did.</p>
-<p>A profile holds settings and nothing else: <code class="docutils literal notranslate"><span class="pre">[waterdata.bulk-pull.ngwmn]</span></code> is
-not a Water Data profile containing NGWMN detail, and selecting it raises
-rather than ignoring the nested table. Two adapters means two profiles,
-selected in the same block, as in <a class="reference internal" href="#configuration-one-block"><span class="std std-ref">the example above</span></a>.</p>
+<p>A profile contains only settings, so <code class="docutils literal notranslate"><span class="pre">[waterdata.bulk-pull.ngwmn]</span></code> is not a
+Water Data profile containing NGWMN detail, and selecting it raises. Two
+adapters means two profiles, selected in the same block, as in
+<a class="reference internal" href="#configuration-one-block"><span class="std std-ref">the example above</span></a>.</p>
 </section>
 </section>
 <section id="a-configure-block">
@@ -452,22 +454,22 @@ selected in the same block, as in <a class="reference internal" href="#configura
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">configure</span></code> takes configuration objects positionally, and nothing else. The
 adapter a configuration targets is a property of its class, so you never
-restate it — and <code class="docutils literal notranslate"><span class="pre">Configuration</span></code> targets none of them in particular, which is
-what makes it package-wide.</p>
+restate it, and <code class="docutils literal notranslate"><span class="pre">Configuration</span></code> targets none of them in particular, which
+makes it package-wide.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>Settings are not keywords on <code class="docutils literal notranslate"><span class="pre">configure</span></code>. <code class="docutils literal notranslate"><span class="pre">configure(api_key=...)</span></code> and
 the per-adapter mappings <code class="docutils literal notranslate"><span class="pre">configure(ngwmn={&quot;concurrency&quot;:</span> <span class="pre">4})</span></code> were an
-earlier form and are no longer accepted; write
+earlier form that <code class="docutils literal notranslate"><span class="pre">configure</span></code> no longer accepts; write
 <code class="docutils literal notranslate"><span class="pre">Configuration(api_key=...)</span></code> and <code class="docutils literal notranslate"><span class="pre">NgwmnConfiguration(concurrency=4)</span></code>
-instead. Passing anything that is not
-a configuration raises and names the replacement, so an old script fails with a message
-that states what to write.</p>
+instead. Passing anything that is not a configuration raises and names
+the replacement, so an old script fails with a message that states what
+to write.</p>
 </div>
-<p>Because it is backed by a <code class="xref py py-class docutils literal notranslate"><span class="pre">ContextVar</span></code>, the value applies
-to the current thread and to asyncio tasks started inside the block, and
-cannot leak into another thread or task. That is what makes it usable from a
-web service or a notebook working with more than one account:</p>
+<p>Because <code class="docutils literal notranslate"><span class="pre">configure</span></code> stores the value in a <code class="xref py py-class docutils literal notranslate"><span class="pre">ContextVar</span></code>,
+the value applies to the current thread and to asyncio tasks started inside
+the block, and cannot leak into another thread or task. That makes it usable
+from a web service or a notebook working with more than one account:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># each thread keeps its own key; no os.environ mutation, no race</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">fetch_for</span><span class="p">(</span><span class="n">user</span><span class="p">):</span>
     <span class="k">with</span> <span class="n">dataretrieval</span><span class="o">.</span><span class="n">configure</span><span class="p">(</span><span class="n">Configuration</span><span class="p">(</span><span class="n">api_key</span><span class="o">=</span><span class="n">vault</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="n">user</span><span class="o">.</span><span class="n">key_path</span><span class="p">))):</span>
@@ -483,8 +485,8 @@ keeps the rest:</p>
         <span class="o">...</span>
 </pre></div>
 </div>
-<p>Values are validated when the configuration is <em>constructed</em>, so a typo raises
-on the line you wrote it on rather than inside a later request.</p>
+<p>A configuration validates its values when it is <em>constructed</em>, so a typo
+raises on the line you wrote it on.</p>
 <p>Omitted settings inherit from an outer block or a lower-precedence source.
 Passing <code class="docutils literal notranslate"><span class="pre">None</span></code> explicitly suppresses those sources and restores built-in
 behavior for that block. <code class="docutils literal notranslate"><span class="pre">Configuration(api_key=None)</span></code>, for example, makes an
@@ -492,15 +494,15 @@ anonymous call even if <code class="docutils literal notranslate"><span class="p
 <div class="admonition tip">
 <p class="admonition-title">Tip</p>
 <p>Prefer reading the key from a secret store, environment, or config file
-over writing a literal into a script — a literal is what ends up committed
+over writing a literal into a script, where it is likely to be committed
 or pasted into a shared notebook.</p>
 </div>
 </section>
 <section id="checking-what-is-in-effect">
 <h2><a class="toc-backref" href="#id8" role="doc-backlink">Checking what is in effect</a><a class="headerlink" href="#checking-what-is-in-effect" title="Link to this heading"></a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">show_configuration()</span></code> reports each setting’s effective value and where it came
-from. It never prints the key itself. The report below is what a file holding a
-key, a package-wide <code class="docutils literal notranslate"><span class="pre">concurrency</span></code>, an <code class="docutils literal notranslate"><span class="pre">[ngwmn]</span></code> table and a
+from. It never prints the key itself. The report below is what a file
+containing a key, a package-wide <code class="docutils literal notranslate"><span class="pre">concurrency</span></code>, an <code class="docutils literal notranslate"><span class="pre">[ngwmn]</span></code> table and a
 <code class="docutils literal notranslate"><span class="pre">[waterdata.bulk]</span></code> profile produces, with <code class="docutils literal notranslate"><span class="pre">API_USGS_RETRIES</span></code> exported and
 the <code class="docutils literal notranslate"><span class="pre">bulk</span></code> profile selected for the block:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="k">with</span> <span class="n">dataretrieval</span><span class="o">.</span><span class="n">configure</span><span class="p">(</span><span class="n">WaterdataConfiguration</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="s2">"bulk"</span><span class="p">)):</span>
@@ -529,47 +531,46 @@ the <code class="docutils literal notranslate"><span class="pre">bulk</span></co
 </div>
 <p>Each line names the exact origin, including which table inside the file, which
 is usually enough to find why a call is still using an old key. A value that
-came from a profile names the profile — <code class="docutils literal notranslate"><span class="pre">configure()</span> <span class="pre">block</span>
-<span class="pre">[waterdata.bulk]</span></code>, not only “a block” — so a report taken from inside a
+came from a profile names the profile (<code class="docutils literal notranslate"><span class="pre">configure()</span> <span class="pre">block</span>
+<span class="pre">[waterdata.bulk]</span></code>), so a report taken from inside a
 <code class="docutils literal notranslate"><span class="pre">with</span></code> block says which selection produced it. Only settings
-overridden for an adapter get a row in the second section; everything else is
-inherited from the rows above it.</p>
+overridden for an adapter get a row in the second section; the adapter
+inherits everything else from the rows above it.</p>
 <p>The profile section lists what the <em>file</em> defines, whether or not this run
 selected any of it. A named profile does nothing until a caller selects it, so
 seeing <code class="docutils literal notranslate"><span class="pre">[waterdata.bulk]</span></code> there while no row above mentions it explains
 why adding a profile changed nothing.</p>
-<p>The last line is the cost of validating an adapter’s settings lazily:
+<p>The last line results from validating an adapter’s settings lazily:
 <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> cannot say what <code class="docutils literal notranslate"><span class="pre">nldi</span></code> accepts until something imports it,
-so it reports that rather than omitting the service. It is named rather
-than left out, because an omitted service would imply that nothing is configured
-for it, which is a different claim.</p>
-<p>It never raises. A malformed file or a value that fails its grammar is reported
-in place — on the <code class="docutils literal notranslate"><span class="pre">config</span> <span class="pre">file</span></code> line for a whole-file problem, or in that
-setting’s own row — because a broken configuration is when you need
-this.</p>
+so it reports that. It names the service because an omitted service would
+imply that nothing is configured for it, which is a different claim.</p>
+<p>It never raises. It reports a malformed file or a value that fails its grammar
+in place (on the <code class="docutils literal notranslate"><span class="pre">config</span> <span class="pre">file</span></code> line for a whole-file problem, or in that
+setting’s own row), because the report is most useful when the
+configuration is broken.</p>
 </section>
 <section id="why-parallel-chunks-has-no-environment-variable">
 <h2><a class="toc-backref" href="#id9" role="doc-backlink">Why <code class="docutils literal notranslate"><span class="pre">parallel_chunks</span></code> has no environment variable</a><a class="headerlink" href="#why-parallel-chunks-has-no-environment-variable" title="Link to this heading"></a></h2>
 <p>Every other setting can be set from the environment. <code class="docutils literal notranslate"><span class="pre">parallel_chunks</span></code>
 cannot, on purpose.</p>
-<p>Raising it splits a query into more sub-requests, and <em>each sub-request spends
-rate-limit quota</em>. Whether that is worthwhile depends on the size of the
-query — which the library cannot know in advance. The setting therefore does
-not add another process-global environment variable that could be exported once
-and inherited by every subprocess.</p>
+<p>Raising it splits a query into more chunks, and <em>each chunk uses rate-limit
+quota</em>. Whether that is worthwhile depends on the size of the
+query, which the library cannot know in advance. The setting therefore has no
+environment variable, because an exported variable would apply to every
+subprocess.</p>
 <p>Set it per call, which is almost always what you want:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">with</span> <span class="n">waterdata</span><span class="o">.</span><span class="n">parallel_chunks</span><span class="p">(</span><span class="mi">8</span><span class="p">):</span>
     <span class="n">df</span><span class="p">,</span> <span class="n">md</span> <span class="o">=</span> <span class="n">waterdata</span><span class="o">.</span><span class="n">get_daily</span><span class="p">(</span><span class="n">monitoring_location_id</span><span class="o">=</span><span class="n">many_sites</span><span class="p">)</span>
 </pre></div>
 </div>
-<p>or as a baseline in the config file — deliberately written, and visible in
-<code class="docutils literal notranslate"><span class="pre">show_configuration()</span></code>. Put it in a <code class="docutils literal notranslate"><span class="pre">[&lt;adapter&gt;.&lt;name&gt;]</span></code> table rather than
+<p>or as a baseline in the config file, where <code class="docutils literal notranslate"><span class="pre">show_configuration()</span></code> reports
+it. Put it in a <code class="docutils literal notranslate"><span class="pre">[&lt;adapter&gt;.&lt;name&gt;]</span></code> table rather than
 at the top level: a named profile applies only to runs that select it, while a
 top-level value applies to every query in every process that reads the file,
 which is how a setting added for one bulk pull exhausts an hourly quota
 months later. <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> warns if it finds one at the top level.</p>
 <p>The value limits optional refinement only. URL-byte safety can require more
-sub-requests than the configured value, and an input with nothing to split
+chunks than the configured value, and an input with nothing to split
 stays a single request.</p>
 <p><code class="docutils literal notranslate"><span class="pre">parallel_chunks(n)</span></code> is shorthand for
 <code class="docutils literal notranslate"><span class="pre">configure(Configuration(parallel_chunks=n))</span></code>: one scoping mechanism, so the
@@ -578,8 +579,8 @@ innermost block takes precedence whichever form set it, and
 </section>
 <section id="redirecting-an-adapter-to-another-host">
 <span id="configuration-redirect"></span><h2><a class="toc-backref" href="#id10" role="doc-backlink">Redirecting an adapter to another host</a><a class="headerlink" href="#redirecting-an-adapter-to-another-host" title="Link to this heading"></a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">base_url</span></code> sends one adapter’s requests somewhere else — a staging instance,
-a mirror, or a recording proxy — for the duration of a block:</p>
+<p><code class="docutils literal notranslate"><span class="pre">base_url</span></code> sends one adapter’s requests somewhere else (a staging instance,
+a mirror, or a recording proxy) for the duration of a block:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">dataretrieval</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataretrieval</span><span class="w"> </span><span class="kn">import</span> <span class="n">waterdata</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataretrieval.waterdata</span><span class="w"> </span><span class="kn">import</span> <span class="n">WaterdataConfiguration</span>
@@ -590,13 +591,13 @@ a mirror, or a recording proxy — for the duration of a block:</p>
     <span class="n">df</span><span class="p">,</span> <span class="n">md</span> <span class="o">=</span> <span class="n">waterdata</span><span class="o">.</span><span class="n">get_daily</span><span class="p">(</span><span class="n">monitoring_location_id</span><span class="o">=</span><span class="s2">"USGS-05114000"</span><span class="p">)</span>
 </pre></div>
 </div>
-<p>It names one adapter, so nothing else changes: NGWMN is served from the same
-host as Water Data, and a <code class="docutils literal notranslate"><span class="pre">WaterdataConfiguration</span></code> does not affect it. What
-the value replaces is that adapter’s own base, and the package appends its
-usual paths to it — for Water Data that is the root shared by all four of its
+<p>It names one adapter, so nothing else changes: the same host serves NGWMN
+and Water Data, and a <code class="docutils literal notranslate"><span class="pre">WaterdataConfiguration</span></code> does not affect NGWMN. The
+value replaces that adapter’s own base, and the package appends its
+usual paths to it. For Water Data that is the root shared by all four of its
 APIs, so one value redirects the OGC collections, the Samples database, the
 statistics service and the STAC catalog together.</p>
-<p><strong>Code only.</strong> The configuration file and the environment both refuse it. A
+<p><strong>Code only.</strong> The configuration file and the environment both reject it. A
 <code class="docutils literal notranslate"><span class="pre">base_url</span></code> key anywhere in the file, and an exported <code class="docutils literal notranslate"><span class="pre">API_USGS_BASE_URL</span></code>,
 each raise a <code class="docutils literal notranslate"><span class="pre">ConfigurationError</span></code> saying the setting <em>may only be set in
 code, in a configure() block</em> and naming the configuration to pass it on
@@ -605,14 +606,13 @@ instead.</p>
 another host would be a supply-chain hazard: nothing at the call site would
 show it, and a script that reads correctly would be sending requests to
 someone else’s service. A <code class="docutils literal notranslate"><span class="pre">with</span></code> block keeps the redirect where a reader of
-the script sees it. The refusal raises an error rather than ignoring the value,
-for the same reason — a variable that was ignored would leave you
-believing you had redirected something.</p>
-<p><strong>The API key is not sent to the new host.</strong> It is scoped to the one host that
-accepts it (<a class="reference internal" href="#configuration-secret-store"><span class="std std-ref">below</span></a>), so a redirected call
-goes out without it. That is deliberate: the host you redirected to is not the
-host you gave a credential to. If the mirror needs its own credential, it needs
-its own mechanism.</p>
+the script sees it. The rejection is an error because an ignored variable would
+leave you believing you had redirected something.</p>
+<p><strong>The package does not send the API key to the new host.</strong> The key is scoped to
+the only host that accepts it (<a class="reference internal" href="#configuration-secret-store"><span class="std std-ref">below</span></a>), so a
+redirected call goes out without it. The host you redirected to is not the host
+you gave a credential to. If the mirror needs its own credential, it needs its
+own mechanism.</p>
 </section>
 <section id="pinning-the-water-data-api-version">
 <span id="configuration-api-version"></span><h2><a class="toc-backref" href="#id11" role="doc-backlink">Pinning the Water Data API version</a><a class="headerlink" href="#pinning-the-water-data-api-version" title="Link to this heading"></a></h2>
@@ -651,7 +651,7 @@ It has no environment variable.</p>
 </section>
 <section id="keeping-a-key-out-of-your-environment-entirely">
 <span id="configuration-secret-store"></span><h2><a class="toc-backref" href="#id12" role="doc-backlink">Keeping a key out of your environment entirely</a><a class="headerlink" href="#keeping-a-key-out-of-your-environment-entirely" title="Link to this heading"></a></h2>
-<p>If your credentials are stored in a secret manager, nothing needs to modify
+<p>If a secret manager stores your credentials, nothing needs to modify
 <code class="docutils literal notranslate"><span class="pre">os.environ</span></code>:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">dataretrieval</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">boto3</span>
@@ -664,8 +664,9 @@ It has no environment variable.</p>
     <span class="n">df</span><span class="p">,</span> <span class="n">md</span> <span class="o">=</span> <span class="n">waterdata</span><span class="o">.</span><span class="n">get_continuous</span><span class="p">(</span><span class="n">monitoring_location_id</span><span class="o">=</span><span class="s2">"USGS-05114000"</span><span class="p">)</span>
 </pre></div>
 </div>
-<p>Wherever the key comes from, it is sent only to <code class="docutils literal notranslate"><span class="pre">api.waterdata.usgs.gov</span></code> and
-is stripped from any cross-host redirect, so it cannot leak to another host.</p>
+<p>Wherever the key comes from, the package sends it only to
+<code class="docutils literal notranslate"><span class="pre">api.waterdata.usgs.gov</span></code> and strips it from any cross-host redirect, so it
+cannot leak to another host.</p>
 </section>
 <section id="behind-a-tls-intercepting-proxy">
 <h2><a class="toc-backref" href="#id13" role="doc-backlink">Behind a TLS-intercepting proxy</a><a class="headerlink" href="#behind-a-tls-intercepting-proxy" title="Link to this heading"></a></h2>
@@ -678,17 +679,16 @@ organization’s CA bundle:</p>
 </pre></div>
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">httpx</span></code> reads these natively, so they apply to <strong>every</strong> getter in the
-package — including the OGC collection getters (<code class="docutils literal notranslate"><span class="pre">get_daily</span></code>,
+package, including the OGC collection getters (<code class="docutils literal notranslate"><span class="pre">get_daily</span></code>,
 <code class="docutils literal notranslate"><span class="pre">get_continuous</span></code>, and the rest), which take no SSL parameter of their own.</p>
 <p>Prefer this to <code class="docutils literal notranslate"><span class="pre">ssl_check=False</span></code>. That argument exists on some of the older
-getters and switches certificate verification <em>off</em> rather than trusting your
-CA, so it accepts any certificate a network path presents — and it is not
-available on the OGC getters at all. A CA bundle keeps verification on and
-works everywhere.</p>
+getters and switches certificate verification <em>off</em>, so it accepts any
+certificate a network path presents, and the OGC getters do not have it. A CA
+bundle keeps verification on and works with every getter.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p><code class="docutils literal notranslate"><span class="pre">SSL_CERT_FILE</span></code> is read by OpenSSL, not by <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code>, so it does
-not appear in <code class="xref py py-func docutils literal notranslate"><span class="pre">show_configuration()</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> does not read <code class="docutils literal notranslate"><span class="pre">SSL_CERT_FILE</span></code> (OpenSSL does), so it
+does not appear in <code class="xref py py-func docutils literal notranslate"><span class="pre">show_configuration()</span></code>.</p>
 </div>
 </section>
 </section>

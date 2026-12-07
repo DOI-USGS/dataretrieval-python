@@ -3,7 +3,7 @@ Architecture Decision Records
 
 Architecture Decision Records (ADRs) capture why a significant structural or
 cross-cutting choice was made, the trade-offs it accepts, and how compliance is
-checked. They complement code and API documentation rather than repeating
+checked. They complement code and API documentation and do not repeat
 implementation details.
 
 Statuses are ``Proposed``, ``Accepted``, ``Superseded``, or ``Rejected``. Do not
@@ -12,7 +12,7 @@ links back to the old record. Keep records concise and commit them with the
 change that makes the decision effective.
 
 Use :doc:`template` when proposing a decision. Number accepted and proposed
-records sequentially. :doc:`0000-documenting-decisions` says which explanations
+records sequentially. :doc:`0000-documenting-decisions` states which explanations
 belong here rather than in a docstring, an inline comment, or a commit message.
 
 .. toctree::

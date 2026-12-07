@@ -6,14 +6,14 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Handling errors &mdash; dataretrieval 0.1.dev1+g664b7344b documentation</title>
+  <title>Handling errors &mdash; dataretrieval 0.1.dev1+g14afa95b8 documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=380f497f"></script>
+      <script src="../_static/documentation_options.js?v=b6ab456f"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -111,16 +111,16 @@ clause handles any failure regardless of which service you called:</p>
 </pre></div>
 </div>
 <p>Connection-level failures (timeouts, DNS, refused connections) remain inside
-the package taxonomy, so the clause above covers them – you never have to catch
-an <code class="docutils literal notranslate"><span class="pre">httpx</span></code> exception. A deterministic connection failure is a
+the package taxonomy, so the clause above covers them. You never have to catch
+an <code class="docutils literal notranslate"><span class="pre">httpx</span></code> exception. A permanent connection failure is a
 <a class="reference internal" href="../reference/exceptions.html#dataretrieval.exceptions.NetworkError" title="dataretrieval.exceptions.NetworkError"><code class="xref py py-class docutils literal notranslate"><span class="pre">NetworkError</span></code></a>; a recoverable one that exhausts
 inline retries during fan-out is a resumable <code class="docutils literal notranslate"><span class="pre">ServiceInterrupted</span></code>. A <em>no-data</em>
 result is <strong>not</strong> an error: the modern getters return an empty <code class="docutils literal notranslate"><span class="pre">DataFrame</span></code> when
-nothing matches, so check <code class="docutils literal notranslate"><span class="pre">df.empty</span></code> rather than catching anything.</p>
+nothing matches, so check <code class="docutils literal notranslate"><span class="pre">df.empty</span></code>.</p>
 <section id="branch-without-knowing-the-concrete-type">
 <h2>Branch without knowing the concrete type<a class="headerlink" href="#branch-without-knowing-the-concrete-type" title="Link to this heading"></a></h2>
 <p>Every <a class="reference internal" href="../reference/exceptions.html#dataretrieval.exceptions.DataRetrievalError" title="dataretrieval.exceptions.DataRetrievalError"><code class="xref py py-class docutils literal notranslate"><span class="pre">DataRetrievalError</span></code></a> exposes three
-read-anywhere fields, so you rarely need to import the specific subclasses:</p>
+attributes, so you rarely need to import the specific subclasses:</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">.status_code</span></code> – the HTTP status, or <code class="docutils literal notranslate"><span class="pre">None</span></code> when the failure included no
 response (a connection error, an over-long URL, …).</p></li>
@@ -165,9 +165,9 @@ and uses the server’s <code class="docutils literal notranslate"><span class="
 <p>Some requests become several: the Water Data and NGWMN getters split an
 over-large request into chunks, and a Water Use call with several locations
 becomes one request per location. When a transient failure interrupts one
-partway, the work already completed is preserved: catch
-<code class="docutils literal notranslate"><span class="pre">FanOutInterrupted</span></code> and call <code class="docutils literal notranslate"><span class="pre">exc.call.resume()</span></code> once the condition clears
-– only the unfinished chunks are re-issued.</p>
+partway, the package preserves the completed work. Catch
+<code class="docutils literal notranslate"><span class="pre">FanOutInterrupted</span></code> and call <code class="docutils literal notranslate"><span class="pre">exc.call.resume()</span></code> once the condition clears;
+<code class="docutils literal notranslate"><span class="pre">resume()</span></code> re-issues only the unfinished chunks.</p>
 <p>(<code class="docutils literal notranslate"><span class="pre">ChunkInterrupted</span></code> is the same class under its original name; either works.)</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataretrieval</span><span class="w"> </span><span class="kn">import</span> <span class="n">FanOutInterrupted</span>
@@ -190,8 +190,8 @@ counties, or HUCs.</p>
 </section>
 <section id="chunk-a-large-request-more-finely">
 <h2>Chunk a large request more finely<a class="headerlink" href="#chunk-a-large-request-more-finely" title="Link to this heading"></a></h2>
-<p>By default the getters split an over-large request only as much as the
-server’s ~8 KB URL limit forces – the fewest chunks. Because each
+<p>By default the getters split an over-large request into the fewest chunks the
+server’s ~8 KB URL limit allows. Because each
 chunk paginates, splitting a large result further costs little or no
 extra quota <em>as long as each chunk still spans many pages</em>. (Ten states
 pulled as one request then page nearly as many times as ten per-state requests
@@ -210,19 +210,19 @@ quota:</p>
     <span class="p">)</span>
 </pre></div>
 </div>
-<p><code class="docutils literal notranslate"><span class="pre">n</span></code> is a positive integer (e.g. <code class="docutils literal notranslate"><span class="pre">2</span></code>, <code class="docutils literal notranslate"><span class="pre">8</span></code>, <code class="docutils literal notranslate"><span class="pre">32</span></code>) – the number of
+<p><code class="docutils literal notranslate"><span class="pre">n</span></code> is a positive integer (e.g. <code class="docutils literal notranslate"><span class="pre">2</span></code>, <code class="docutils literal notranslate"><span class="pre">8</span></code>, <code class="docutils literal notranslate"><span class="pre">32</span></code>), the number of
 chunks to fan the call out into; a non-integer or non-positive value
 raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> at the <code class="docutils literal notranslate"><span class="pre">with</span></code>. <code class="docutils literal notranslate"><span class="pre">n</span></code> caps the <em>total</em> chunk count
-across every multi-value argument combined (not per argument), bounded below by
+across every multi-value argument combined, bounded below by
 what the byte limit already forces and above by how many values there are to
 split. Several multi-value arguments therefore can’t multiply past it, and
-<code class="docutils literal notranslate"><span class="pre">n=1</span></code> requests no extra fan-out. Each chunk costs a request against your
-hourly rate limit. How many run <em>at once</em> is capped separately by
-<code class="docutils literal notranslate"><span class="pre">API_USGS_CONCURRENT</span></code> (default 32), so an <code class="docutils literal notranslate"><span class="pre">n</span></code> beyond that adds quota without
-adding parallelism – the useful range is roughly <code class="docutils literal notranslate"><span class="pre">2</span></code> up to
-<code class="docutils literal notranslate"><span class="pre">API_USGS_CONCURRENT</span></code>. There is no “off” level: don’t enter the block
-unless you already expect a large, multi-page result – on a query that would
-have fit in a single page, extra chunks only spend quota.</p>
+<code class="docutils literal notranslate"><span class="pre">n=1</span></code> requests no extra fan-out. Each chunk counts as one request against
+your hourly rate limit. <code class="docutils literal notranslate"><span class="pre">API_USGS_CONCURRENT</span></code> (default 32) separately caps
+how many run concurrently, so an <code class="docutils literal notranslate"><span class="pre">n</span></code> beyond that uses more quota without adding
+concurrency. The useful range is roughly <code class="docutils literal notranslate"><span class="pre">2</span></code> up to <code class="docutils literal notranslate"><span class="pre">API_USGS_CONCURRENT</span></code>.
+There is no “off” level: don’t enter the block unless you already expect a
+large, multi-page result. On a query that would have fit in a single page,
+extra chunks only use quota.</p>
 </section>
 <section id="the-full-taxonomy">
 <h2>The full taxonomy<a class="headerlink" href="#the-full-taxonomy" title="Link to this heading"></a></h2>

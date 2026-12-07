@@ -5,14 +5,14 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dataretrieval.nldi &mdash; dataretrieval 0.1.dev1+g664b7344b documentation</title>
+  <title>dataretrieval.nldi &mdash; dataretrieval 0.1.dev1+g14afa95b8 documentation</title>
       <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../_static/documentation_options.js?v=380f497f"></script>
+      <script src="../../_static/documentation_options.js?v=b6ab456f"></script>
       <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -77,8 +77,8 @@
   <h1>Source code for dataretrieval.nldi</h1><div class="highlight"><pre>
 <span></span><span class="sd">"""Retrieve hydrologic network features from the Network Linked Data Index (NLDI).</span>
 
-<span class="sd">The getters below navigate the hydrologic network from an origin -- a feature</span>
-<span class="sd">source and id, a ``comid``, or a lat/long point -- and return flowlines, basins,</span>
+<span class="sd">The getters below navigate the hydrologic network from an origin (a feature</span>
+<span class="sd">source and id, a ``comid``, or a lat/long point) and return flowlines, basins,</span>
 <span class="sd">or registered features as a ``geopandas.GeoDataFrame``, or as raw JSON when</span>
 <span class="sd">``as_json=True``. This module requires geopandas.</span>
 
@@ -146,8 +146,7 @@
 <span class="k">def</span><span class="w"> </span><span class="nf">_api_base</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""The NLDI base this call targets: a block's redirect, or the service's.</span>
 
-<span class="sd">    Every URL below is built from this rather than from</span>
-<span class="sd">    :data:`NLDI_API_BASE_URL` directly, so a ``NldiConfiguration(base_url=...)``</span>
+<span class="sd">    Every URL below is built from this, so a ``NldiConfiguration(base_url=...)``</span>
 <span class="sd">    applies to every navigation, basin, and catalog request alike (ADR 0011).</span>
 <span class="sd">    """</span>
     <span class="k">return</span> <span class="n">_configuration</span><span class="o">.</span><span class="n">base_url</span><span class="p">(</span><span class="n">adapter</span><span class="o">=</span><span class="s2">"nldi"</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="n">NLDI_API_BASE_URL</span><span class="p">)</span>
@@ -178,8 +177,7 @@
 <span class="sd">    NLDI can validly return no features (e.g. a feature with nothing upstream), and</span>
 <span class="sd">    :func:`_query_nldi` returns ``{}`` when a 200 response has no JSON body.</span>
 <span class="sd">    ``GeoDataFrame.from_features`` raises on both cases (there's no geometry column to</span>
-<span class="sd">    attach the CRS to), so return an empty GeoDataFrame with ``_CRS`` set instead of</span>
-<span class="sd">    raising.</span>
+<span class="sd">    attach the CRS to), so return an empty GeoDataFrame with ``_CRS`` set.</span>
 <span class="sd">    """</span>
     <span class="n">features</span> <span class="o">=</span> <span class="n">feature_collection</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"features"</span><span class="p">)</span> <span class="k">if</span> <span class="n">feature_collection</span> <span class="k">else</span> <span class="kc">None</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">features</span><span class="p">:</span>
@@ -309,10 +307,8 @@
     <span class="n">require_argument</span><span class="p">(</span>
         <span class="s2">"feature_id"</span><span class="p">,</span>
         <span class="n">feature_id</span> <span class="ow">or</span> <span class="kc">None</span><span class="p">,</span>
-        <span class="n">context</span><span class="o">=</span><span class="sa">f</span><span class="s2">"to say which </span><span class="si">{</span><span class="n">feature_source</span><span class="si">}</span><span class="s2"> feature the basin drains to"</span><span class="p">,</span>
-        <span class="n">remedy</span><span class="o">=</span><span class="p">(</span>
-            <span class="s2">"Pass the id as its source spells it, e.g. feature_id='USGS-01031500'."</span>
-        <span class="p">),</span>
+        <span class="n">context</span><span class="o">=</span><span class="sa">f</span><span class="s2">"to identify the </span><span class="si">{</span><span class="n">feature_source</span><span class="si">}</span><span class="s2"> feature the basin drains to"</span><span class="p">,</span>
+        <span class="n">remedy</span><span class="o">=</span><span class="p">(</span><span class="s2">"Pass the id in its source's format, e.g. feature_id='USGS-01031500'."</span><span class="p">),</span>
     <span class="p">)</span>
 
     <span class="n">url</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">_api_base</span><span class="p">()</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">feature_source</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">feature_id</span><span class="si">}</span><span class="s2">/basin"</span>
@@ -342,8 +338,8 @@
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">gpd</span><span class="o">.</span><span class="n">GeoDataFrame</span> <span class="o">|</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Get all features along a navigation, either by comid or by feature source.</span>
 
-<span class="sd">    Features are returned as points in WGS84 lat/long coordinates - a</span>
-<span class="sd">    GeoDataFrame containing a point geometry.</span>
+<span class="sd">    Features are returned as a GeoDataFrame of point geometries in WGS84</span>
+<span class="sd">    lat/long coordinates.</span>
 
 <span class="sd">    Parameters</span>
 <span class="sd">    ----------</span>
@@ -423,8 +419,8 @@
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]]:</span>
 <span class="w">    </span><span class="sd">"""URL and query params for an NLDI navigation from a validated origin.</span>
 
-<span class="sd">    The one definition of the navigation path grammar — ``{origin}/navigation/</span>
-<span class="sd">    {mode}/{tail}`` — and its ``distance`` parameter. Callers add the</span>
+<span class="sd">    The only definition of the navigation path grammar (``{origin}/navigation/</span>
+<span class="sd">    {mode}/{tail}``) and its ``distance`` parameter. Callers add the</span>
 <span class="sd">    parameters specific to their endpoint (``trimStart``, ``stopComid``)</span>
 <span class="sd">    afterwards, so the query string keeps its documented parameter order.</span>
 <span class="sd">    """</span>
@@ -487,7 +483,7 @@
         <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">_api_base</span><span class="p">()</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">feature_source</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">feature_id</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="p">{}</span>
 
     <span class="c1"># Before the data_source check below: a caller who mistyped the mode should</span>
-    <span class="c1"># be told about the mode, not told to fix a second argument first.</span>
+    <span class="c1"># be told about the mode first.</span>
     <span class="n">navigation_mode</span> <span class="o">=</span> <span class="n">_validate_navigation_mode</span><span class="p">(</span><span class="n">navigation_mode</span><span class="p">)</span>
     <span class="c1"># The navigation's tail is the data source, so a missing one is written as</span>
     <span class="c1"># "None" into the path and the service returns 200 with zero features.</span>
@@ -516,15 +512,15 @@
     <span class="k">return</span> <span class="n">url</span><span class="p">,</span> <span class="n">query_params</span>
 
 
-<span class="c1"># TODO: This function can cause a timeout error for some data sources</span>
-<span class="c1">#  - maybe we shouldn't provide this function?</span>
+<span class="c1"># TODO: This function can cause a timeout error for some data sources;</span>
+<span class="c1">#  maybe we shouldn't provide this function?</span>
 <div class="viewcode-block" id="get_features_by_data_source">
 <a class="viewcode-back" href="../../reference/nldi.html#dataretrieval.nldi.get_features_by_data_source">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">get_features_by_data_source</span><span class="p">(</span><span class="n">data_source</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">gpd</span><span class="o">.</span><span class="n">GeoDataFrame</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Get all features for the specified data source.</span>
 
-<span class="sd">    Features are returned as points in WGS84 lat/long coordinates as a</span>
-<span class="sd">    GeoDataFrame containing a point geometry.</span>
+<span class="sd">    Features are returned as a GeoDataFrame of point geometries in WGS84</span>
+<span class="sd">    lat/long coordinates.</span>
 
 <span class="sd">    Parameters</span>
 <span class="sd">    ----------</span>
@@ -738,7 +734,7 @@
 
     <span class="k">global</span> <span class="n">_AVAILABLE_DATA_SOURCES</span>
 
-    <span class="c1"># get the available data/feature sources - if not already cached</span>
+    <span class="c1"># get the available data/feature sources, if not already cached</span>
     <span class="k">if</span> <span class="n">_AVAILABLE_DATA_SOURCES</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">url</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">_api_base</span><span class="p">()</span><span class="si">}</span><span class="s2">/"</span>
         <span class="n">available_data_sources</span> <span class="o">=</span> <span class="n">_query_nldi</span><span class="p">(</span><span class="n">url</span><span class="p">,</span> <span class="p">{})</span>
@@ -774,9 +770,9 @@
     <span class="n">feature_source</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="n">feature_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="n">comid</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
     <span class="k">if</span> <span class="n">comid</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="c1"># Half a feature pair with a comid is a conflict, not a missing argument:</span>
-        <span class="c1"># advising the caller to complete the pair would only raise the conflict</span>
-        <span class="c1"># next.</span>
+        <span class="c1"># Half a feature pair with a comid is a conflict, not a missing argument,</span>
+        <span class="c1"># because advising the caller to complete the pair would only raise the</span>
+        <span class="c1"># conflict next.</span>
         <span class="n">reject_together</span><span class="p">(</span>
             <span class="p">{</span>
                 <span class="s2">"comid"</span><span class="p">:</span> <span class="n">comid</span><span class="p">,</span>
@@ -807,12 +803,11 @@
 <span class="sd">    No fan-out settings: an NLDI query is served by a single request.</span>
 
 <span class="sd">    This adapter is imported on demand for the geopandas extra, so this</span>
-<span class="sd">    class registers itself later than the rest -- which is why</span>
+<span class="sd">    class registers itself later than the rest, which is why</span>
 <span class="sd">    the adapter roster is :data:`~dataretrieval.configuration.ADAPTERS`</span>
 <span class="sd">    rather than being derived from what has been imported.</span>
 
-<span class="sd">    Declared here rather than in :mod:`dataretrieval.configuration`</span>
-<span class="sd">    (ADR 0011).</span>
+<span class="sd">    Declared here, in the module that reads it (ADR 0011).</span>
 
 <span class="sd">    Parameters</span>
 <span class="sd">    ----------</span>
@@ -822,10 +817,10 @@
 <span class="sd">        Seconds a call may go without receiving any data before retrying</span>
 <span class="sd">        stops.</span>
 <span class="sd">    base_url : str, optional</span>
-<span class="sd">        Linked-data base to send NLDI requests to, instead of the</span>
-<span class="sd">        service's own (``NLDI_API_BASE_URL``). Every navigation, basin</span>
+<span class="sd">        Linked-data base to send NLDI requests to, replacing</span>
+<span class="sd">        ``NLDI_API_BASE_URL``. Every navigation, basin</span>
 <span class="sd">        and catalog request is built on it. Code only: the file and the</span>
-<span class="sd">        environment refuse it.</span>
+<span class="sd">        environment reject it.</span>
 <span class="sd">    """</span>
 
     <span class="n">adapter</span><span class="p">:</span> <span class="n">ClassVar</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"nldi"</span></div>
