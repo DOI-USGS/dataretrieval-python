@@ -150,17 +150,17 @@ print(f"Retrieved {len(df)} continuous gage height measurements")
 
 #### Speeding up large downloads with `parallel_chunks`
 
-By default the getters split a multi-value query into as few chunks (the
-requests a query is split into) as fit in about 8 KB per request. The service
-rejects URLs longer than that (HTTP 414), so the getters cap each request's URL
-and body together at 8,000 bytes. Each chunk pages through its own results in sequence, so for a **large, paginated**
-download, dividing the query into more, smaller chunks lets the getter fetch those
-pages **concurrently**. `parallel_chunks(n)` opts a single call into that finer
-split: up to `n` chunks. The finer split helps only when the
-result is large enough to span many pages *and* the query has a multi-value
-argument to divide, such as a list of monitoring locations. On a small query, or
-one with nothing to split, it only adds requests, so `parallel_chunks` applies
-only to the calls inside its `with` block.
+By default the getters split a multi-value query into as few chunks
+(sub-requests) as fit in about 8 KB per request. The service rejects URLs
+longer than that (HTTP 414), so the getters cap each request's URL and body
+together at 8,000 bytes. Each chunk pages through its own results in sequence,
+so for a **large, paginated** download, dividing the query into more, smaller
+chunks lets the getter fetch those pages **concurrently**. `parallel_chunks(n)`
+opts a single call into that finer split: up to `n` chunks. The finer split
+helps only when the result is large enough to span many pages *and* the query
+has a multi-value argument to divide, such as a list of monitoring locations.
+On a small query, or one with nothing to split, it only adds requests, so
+`parallel_chunks` applies only to the calls inside its `with` block.
 
 ```python
 from dataretrieval import waterdata
