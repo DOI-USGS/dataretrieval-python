@@ -1,8 +1,8 @@
 """Date and datetime marshalling for OGC time parameters.
 
-Pure helpers that render the OGC getters' time-shaped arguments — single
+Pure helpers that render the OGC getters' time-shaped arguments (single
 instants, two-element ``[start, end]`` ranges, ISO-8601 durations, and open
-``..`` bounds — into the wire form the API expects. No I/O, no engine state.
+``..`` bounds) into the form the API expects. No I/O, no engine state.
 """
 
 from __future__ import annotations
@@ -56,15 +56,15 @@ def _parse_datetime(value: str) -> datetime | None:
     candidate = value[:-1] + "+00:00" if value.endswith("Z") else value
     for fmt in _DATETIME_FORMATS:
         try:
-            # DTZ007: naive is the documented outcome for a naive input --
-            # ``_DATETIME_FORMATS`` carries both the ``%z`` and the bare forms.
+            # DTZ007: naive is the documented outcome for a naive input, because
+            # ``_DATETIME_FORMATS`` includes both the ``%z`` and the bare forms.
             return datetime.strptime(candidate, fmt)  # noqa: DTZ007
         except ValueError:
             continue
     return None
 
 
-# The OGC API spelling of an open interval bound, as in ``"2024-01-01/.."``.
+# The OGC API notation for an open interval bound, as in ``"2024-01-01/.."``.
 _OPEN_BOUND = ".."
 
 
@@ -77,7 +77,7 @@ _DateLike = str | _date | None
 def _is_blank(dt: _DateLike) -> bool:
     """True for a None, NaN, empty-string, or ``..`` element.
 
-    Each is a spelling of an open bound, so ``["2024-01-01", ".."]`` means the
+    Each is a notation for an open bound, so ``["2024-01-01", ".."]`` means the
     same range as ``["2024-01-01", None]`` and the string ``"2024-01-01/.."``.
     """
     return dt is None or bool(pd.isna(dt)) or dt in ("", _OPEN_BOUND)
@@ -92,7 +92,7 @@ def _to_datetime(dt: str | _date, *, name: str) -> datetime:
     """
     if isinstance(dt, pd.Timestamp):
         # ``Timestamp.astimezone`` is ``tz_convert`` and requires a zone, so
-        # hand ``_format_one`` a plain ``datetime``.
+        # pass ``_format_one`` a plain ``datetime``.
         converted: datetime = dt.to_pydatetime(warn=False)
         return converted
     if isinstance(dt, datetime):
@@ -196,7 +196,7 @@ def _format_api_dates(
     datetime_input : Union[str, date, List[Optional[Union[str, date]]], None]
         A single date/datetime or a list of one or two of them. Each may be a
         ``datetime.date``, ``datetime.datetime`` or ``pandas.Timestamp`` (a
-        naive one is read in the local time zone, as a naive string is), or a
+        naive one is read as UTC, as a naive string is), or a
         string. Strings accept formats like "%Y-%m-%d %H:%M:%S", ISO 8601 (with or
         without ``Z``/numeric offset), or relative periods (e.g., "P7D" /
         "PT36H"). Range endpoints may be ``None``/``NaN``/empty or ``".."``
@@ -205,13 +205,13 @@ def _format_api_dates(
         If True, uses only the date portion ("YYYY-MM-DD"). If False (default),
         returns full datetime in UTC ISO 8601 format ("YYYY-MM-DDTHH:MM:SSZ").
     name : str, optional
-        The caller's own spelling of this argument, used as the subject of
+        The caller's own name for this argument, used as the subject of
         every message raised here. Defaults to a generic "date input"; pass
         the real parameter name (``"time"``, ``"last_modified"``) so a caller
         correcting the error edits an argument their getter accepts.
     single_value_hint : str, optional
         How the "too many values" message describes an acceptable single
-        value. Wording only -- a getter that rejects some of the default's
+        value. It changes only the wording. A getter that rejects some of the default's
         forms (``get_ratings`` rejects durations) enforces that itself and
         passes a hint naming only what it accepts, so the remedy does not
         direct a caller to a value that is rejected.

@@ -1,8 +1,8 @@
 """Component tests for the time-zone table, ``dataretrieval.codes.timezones``.
 
 The table turns the abbreviation a service writes beside a local time into a UTC
-offset, so an entry is right when it agrees with the code list that service
-draws from: the WQX TimeZone domain (Water Quality Portal) and the USGS NWIS
+offset, so an entry is right when it matches the code list that service
+uses: the WQX TimeZone domain (Water Quality Portal) and the USGS NWIS
 time-zone list (Samples). Snapshots of both are in ``tests/data``; the offline
 tests check the table against them, and the live tests check the snapshots
 against the published lists.

@@ -2,7 +2,7 @@
 
 USGS is decommissioning the legacy waterservices endpoints this module called
 (https://waterdata.usgs.gov/blog/api-waterservices-decom/). The module is kept
-only so that every spelling of the import -- ``import dataretrieval.nwis``,
+only so that every form of the import -- ``import dataretrieval.nwis``,
 ``from dataretrieval import nwis``, ``from dataretrieval.nwis import get_dv`` --
 fails with a message that names the replacement, rather than a bare
 ``ModuleNotFoundError``. Attribute access after ``import dataretrieval``

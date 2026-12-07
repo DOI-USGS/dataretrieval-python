@@ -1,6 +1,6 @@
 """Callback-driven cursor pagination independent of any service protocol.
 
-:func:`paginate` is the page walk itself; :func:`run_paginated` composes
+:func:`paginate` is the pagination loop itself; :func:`run_paginated` composes
 it with the shared executor, so an adapter supplies only its strategies.
 """
 
@@ -62,7 +62,7 @@ def paginated_failure_message(
     cause: BaseException,
     url: str | httpx.URL | None = None,
 ) -> str:
-    """Build a message that names the recovery action for an interrupted page walk."""
+    """Build a message that names the recovery action for interrupted pagination."""
     cause_str = str(cause).removesuffix(".")
     if not cause_str.strip():
         cause_str = type(cause).__name__
@@ -92,7 +92,7 @@ async def paginate(
     """Fetch and combine pages until the injected parser returns no cursor.
 
     The service adapter supplies response parsing, cursor following, and status
-    mapping. This loop owns client lifecycle, repeated-cursor protection,
+    mapping. This loop manages client lifecycle, repeated-cursor protection,
     optional row capping, progress updates, failure wrapping, and response
     metadata aggregation.
     """
@@ -100,7 +100,7 @@ async def paginate(
     reporter = _progress.current()
 
     def report_page(page: httpx.Response, frame: pd.DataFrame) -> None:
-        note_progress()  # a walk still receiving pages is not stalled
+        note_progress()  # pagination still receiving pages is not stalled
         if reporter is not None:
             reporter.set_rate_remaining(
                 page.headers.get(_QUOTA_HEADER),
@@ -174,16 +174,17 @@ def run_paginated(
     canonical_url: str | None = None,
     adapter: str | None = None,
 ) -> tuple[pd.DataFrame, Any]:
-    """Run one full page walk per request through the shared executor.
+    """Paginate each request to its last page through the shared executor.
 
     The adapter supplies its strategies (``parse_response``, ``follow_up``,
-    ``raise_for_status``, and optionally ``finalize``); this driver owns the composition
-    -- each request paginated on the client the executor sets on ``_active_client``
-    unless ``client`` is injected, the retry policy, bounded concurrency, and the
-    canonical URL the aggregate reports (the first request's, unless overridden).
+    ``raise_for_status``, and optionally ``finalize``); this driver supplies the
+    rest: each request paginated on the client the executor sets on
+    ``_active_client`` unless ``client`` is injected, the retry policy, bounded
+    concurrency, and the canonical URL the aggregate reports (the first request's,
+    unless overridden).
 
     Raw transport errors need no mapping in the strategies: the executor
-    retries them and normalizes a deterministic one into the typed
+    retries them and normalizes a permanent one into the typed
     :class:`~dataretrieval.exceptions.NetworkError`. ``adapter`` names the
     adapter for the settings chain, so a ``[waterdata] retries = 2`` table
     scopes to that adapter alone.

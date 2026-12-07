@@ -3,8 +3,8 @@
 ``state_codes`` maps each state name to its two-letter postal abbreviation
 (e.g. ``"Alabama": "al"``); ``fips_codes`` maps the same names to their
 two-digit FIPS codes (e.g. ``"Alabama": "01"``). :func:`to_state` normalizes
-a state identifier -- a full name, postal code, or two-digit /
-``US:``-prefixed FIPS code (or an iterable of them) -- to a chosen
+a state identifier (a full name, postal code, or two-digit /
+``US:``-prefixed FIPS code, or an iterable of them) to a chosen
 representation. An unrecognized value raises ``ValueError``. Coverage is the
 50 states, the District of Columbia, and the five US territories.
 """
@@ -167,8 +167,7 @@ def to_state(
 
     Coverage is the 50 states, DC, and the five US territories, each under its
     real ANSI/FIPS code. A ``value`` that isn't recognized in one of those
-    encodings raises ``ValueError``, so a typo raises rather than
-    matching nothing.
+    encodings, such as a typo, raises ``ValueError``.
     """
     if isinstance(value, str):
         return _to_state_one(value, to)
@@ -222,20 +221,19 @@ def apply_state(
 
     Pops ``state`` from ``local_vars`` (a no-op when absent), normalizes it via
     :func:`to_state` to the ``to`` representation, and stores the result under
-    ``into`` -- the API query parameter the endpoint filters on. ``reject`` names
+    ``into``, the API query parameter the endpoint filters on. ``reject`` names
     native state parameters that must not be combined with ``state``; passing
     ``state`` alongside any of them raises ``ValueError``. Returns the (mutated)
     ``local_vars``.
 
     An unrecognized ``state`` is re-raised naming the parameters in ``reject``, and only
-    those. They are the endpoint's own state parameters as the public getter spells
+    those. They are the endpoint's own state parameters as the public getter names
     them: the mutual-exclusion check below shows the getter accepts them as keyword
     arguments. ``into`` is deliberately not offered, because an API query parameter need
-    not exist on the getter's signature -- NGWMN's ``get_sites`` filters on
-    ``state_name`` but accepts only ``state``, so naming ``into`` there produced a
+    not exist on the getter's signature. NGWMN's ``get_sites``, for example, filters
+    on ``state_name`` but accepts only ``state``, so naming ``into`` there produced a
     remedy that raises ``TypeError`` when followed. An endpoint with an empty ``reject``
-    has no alternative spelling to offer, so it appends nothing rather than naming the
-    argument that just failed.
+    has no alternative name to offer, so it appends nothing.
     """
     state = local_vars.pop("state", None)
     if state is None:
@@ -248,9 +246,9 @@ def apply_state(
         local_vars[into] = to_state(state, to)
     except ValueError as err:
         if not reject:
-            # No native spelling of the getter's own to offer instead.
+            # No native parameter name of the getter's own to offer instead.
             raise
-        # Only ``reject`` proves the getter accepts a spelling; ``into`` is the
+        # Only ``reject`` proves the getter accepts a parameter name; ``into`` is the
         # API query parameter, so it is listed only when it appears there too.
         offered = dict.fromkeys(n for n in (into, *reject) if n in reject)
         raise ValueError(

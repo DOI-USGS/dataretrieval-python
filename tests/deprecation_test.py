@@ -1,4 +1,4 @@
-"""The behavioural claim: a downstream ``-W error::DeprecationWarning``
+"""The behavioral claim: a downstream ``-W error::DeprecationWarning``
 filter must not break the library."""
 
 import warnings
@@ -58,7 +58,7 @@ def test_legacy_only_url_does_not_advise_setting_a_flag_already_set():
 
 
 def test_detail_is_appended_not_interpolated():
-    """A multi-sentence ``detail`` must not be spliced inside the advisory."""
+    """A multi-sentence ``detail`` must not be inserted inside the advisory."""
     with warnings.catch_warnings(record=True) as rec:
         warnings.simplefilter("always")
         warn_deprecated(
