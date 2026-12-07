@@ -6,7 +6,7 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>USGS Reference Lists &mdash; dataretrieval 0.1.dev1+g14afa95b8 documentation</title>
+  <title>USGS Reference Lists &mdash; dataretrieval 0.1.dev1+ga4681f34f documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../_static/nbsphinx-code-cells.css?v=2aa19091" />
@@ -14,7 +14,7 @@
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=b6ab456f"></script>
+      <script src="../_static/documentation_options.js?v=f6900f8f"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -58,6 +58,7 @@
 <li class="toctree-l3"><a class="reference internal" href="USGS_WaterData_ContinuousData_Examples.html">Continuous Data</a></li>
 <li class="toctree-l3 current"><a class="current reference internal" href="#">USGS Reference Lists</a><ul>
 <li class="toctree-l4"><a class="reference internal" href="#A-single-reference-table">A single reference table</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#Method-and-citation-tables">Method and citation tables</a></li>
 <li class="toctree-l4"><a class="reference internal" href="#All-reference-tables">All reference tables</a></li>
 <li class="toctree-l4"><a class="reference internal" href="#More-help">More help</a></li>
 </ul>
@@ -133,6 +134,8 @@
  &#39;altitude-datums&#39;,
  &#39;aquifer-codes&#39;,
  &#39;aquifer-types&#39;,
+ &#39;citations&#39;,
+ &#39;combined-method-citations&#39;,
  &#39;coordinate-accuracy-codes&#39;,
  &#39;coordinate-datum-codes&#39;,
  &#39;coordinate-method-codes&#39;,
@@ -140,6 +143,9 @@
  &#39;countries&#39;,
  &#39;hydrologic-unit-codes&#39;,
  &#39;medium-codes&#39;,
+ &#39;method-categories&#39;,
+ &#39;method-citations&#39;,
+ &#39;methods&#39;,
  &#39;national-aquifer-codes&#39;,
  &#39;parameter-codes&#39;,
  &#39;reliability-codes&#39;,
@@ -152,7 +158,7 @@
 </div>
 <section id="A-single-reference-table">
 <h2>A single reference table<a class="headerlink" href="#A-single-reference-table" title="Link to this heading"></a></h2>
-<p>Fetch one table by name. The first column is the table’s primary code (the collection name, singularized, with hyphens turned into underscores, e.g. <code class="docutils literal notranslate"><span class="pre">site-types</span></code> -&gt; <code class="docutils literal notranslate"><span class="pre">site_type</span></code>):</p>
+<p>Fetch one table by name. The first column is the table’s ID column. For most tables its name is the collection name, singularized, with hyphens turned into underscores (e.g. <code class="docutils literal notranslate"><span class="pre">site-types</span></code> -&gt; <code class="docutils literal notranslate"><span class="pre">site_type</span></code>). The method and citation tables are the exception; see <a class="reference internal" href="#Method-and-citation-tables"><span class="std std-ref">Method and citation tables</span></a> below.</p>
 <div class="nbinput docutils container">
 <div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[2]:
 </pre></div>
@@ -320,12 +326,218 @@ Retrieving: parameter-codes · 1 page · 3 rows
 </table>
 </div></div>
 </div>
+<p>A <code class="docutils literal notranslate"><span class="pre">query</span></code> value can also be a list, and any column of the table can be filtered on. For example, three time zones by their description:</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[4]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">time_zones</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">waterdata</span><span class="o">.</span><span class="n">get_reference_table</span><span class="p">(</span>
+    <span class="n">collection</span><span class="o">=</span><span class="s2">"time-zone-codes"</span><span class="p">,</span>
+    <span class="n">query</span><span class="o">=</span><span class="p">{</span><span class="s2">"time_zone_description"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"Alaska"</span><span class="p">,</span> <span class="s2">"Hawaii"</span><span class="p">,</span> <span class="s2">"Pacific North America"</span><span class="p">]},</span>
+<span class="p">)</span>
+<span class="n">time_zones</span><span class="p">[[</span><span class="s2">"time_zone_code"</span><span class="p">,</span> <span class="s2">"time_zone_name"</span><span class="p">,</span> <span class="s2">"time_zone_utc_offset"</span><span class="p">]]</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area stderr docutils container">
+<div class="highlight"><pre>
+Retrieving: time-zone-codes · 1 page · 3 rows
+No API key detected — register for higher rate limits at https://api.waterdata.usgs.gov/signup/
+</pre></div></div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[4]:
+</pre></div>
+</div>
+<div class="output_area rendered_html docutils container">
+<div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>time_zone_code</th>
+      <th>time_zone_name</th>
+      <th>time_zone_utc_offset</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>0</th>
+      <td>AKST</td>
+      <td>Alaska Standard Time</td>
+      <td>-09:00</td>
+    </tr>
+    <tr>
+      <th>1</th>
+      <td>HST</td>
+      <td>Hawaii Standard Time</td>
+      <td>-10:00</td>
+    </tr>
+    <tr>
+      <th>2</th>
+      <td>PST</td>
+      <td>Pacific Standard Time</td>
+      <td>-08:00</td>
+    </tr>
+  </tbody>
+</table>
+</div></div>
+</div>
+</section>
+<section id="Method-and-citation-tables">
+<h2>Method and citation tables<a class="headerlink" href="#Method-and-citation-tables" title="Link to this heading"></a></h2>
+<p>Five tables describe the field and laboratory methods used to produce USGS data: <code class="docutils literal notranslate"><span class="pre">methods</span></code>, <code class="docutils literal notranslate"><span class="pre">method-categories</span></code>, <code class="docutils literal notranslate"><span class="pre">method-citations</span></code>, <code class="docutils literal notranslate"><span class="pre">citations</span></code> and <code class="docutils literal notranslate"><span class="pre">combined-method-citations</span></code>. Their ID columns are named after the column that refers to them in another table, so the tables join on same-named columns without renaming:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>table</p></th>
+<th class="head"><p>ID column</p></th>
+<th class="head"><p>referenced by</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">methods</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">method_id</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">method-citations</span></code>, <code class="docutils literal notranslate"><span class="pre">combined-method-citations</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">method-categories</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">method_category</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">methods</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">method-citations</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">citation_method_id</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">combined-method-citations</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">citations</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">citation_name</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">method-citations</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">combined-method-citations</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">combined_method_citation_id</span></code></p></td>
+<td><p>none</p></td>
+</tr>
+</tbody>
+</table>
+<p>Each method belongs to one category:</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[5]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">methods</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">waterdata</span><span class="o">.</span><span class="n">get_reference_table</span><span class="p">(</span><span class="n">collection</span><span class="o">=</span><span class="s2">"methods"</span><span class="p">)</span>
+<span class="n">categories</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">waterdata</span><span class="o">.</span><span class="n">get_reference_table</span><span class="p">(</span><span class="n">collection</span><span class="o">=</span><span class="s2">"method-categories"</span><span class="p">)</span>
+
+<span class="n">methods</span> <span class="o">=</span> <span class="n">methods</span><span class="o">.</span><span class="n">merge</span><span class="p">(</span><span class="n">categories</span><span class="p">,</span> <span class="n">on</span><span class="o">=</span><span class="s2">"method_category"</span><span class="p">,</span> <span class="n">how</span><span class="o">=</span><span class="s2">"left"</span><span class="p">)</span>
+<span class="n">methods</span><span class="p">[</span><span class="s2">"method_category_name"</span><span class="p">]</span><span class="o">.</span><span class="n">value_counts</span><span class="p">()</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area stderr docutils container">
+<div class="highlight"><pre>
+Retrieving: methods · 1 page · 4,082 rows
+Retrieving: method-categories · 1 page · 4 rows
+</pre></div></div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[5]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+method_category_name
+Standardized    2824
+Unknown         1229
+Limited Use       28
+Experimental       1
+Name: count, dtype: int64
+</pre></div></div>
+</div>
+<p>A method can cite one or more published references. To find the references for the thermistor method <code class="docutils literal notranslate"><span class="pre">THM01</span></code>, join <code class="docutils literal notranslate"><span class="pre">method-citations</span></code> to <code class="docutils literal notranslate"><span class="pre">citations</span></code>:</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[6]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">method_citations</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">waterdata</span><span class="o">.</span><span class="n">get_reference_table</span><span class="p">(</span><span class="n">collection</span><span class="o">=</span><span class="s2">"method-citations"</span><span class="p">)</span>
+<span class="n">citations</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">waterdata</span><span class="o">.</span><span class="n">get_reference_table</span><span class="p">(</span><span class="n">collection</span><span class="o">=</span><span class="s2">"citations"</span><span class="p">)</span>
+
+<span class="n">thm01</span> <span class="o">=</span> <span class="n">method_citations</span><span class="p">[</span><span class="n">method_citations</span><span class="p">[</span><span class="s2">"method_id"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"THM01"</span><span class="p">]</span>
+<span class="n">thm01</span><span class="o">.</span><span class="n">merge</span><span class="p">(</span><span class="n">citations</span><span class="p">,</span> <span class="n">on</span><span class="o">=</span><span class="s2">"citation_name"</span><span class="p">,</span> <span class="n">how</span><span class="o">=</span><span class="s2">"left"</span><span class="p">)[</span>
+    <span class="p">[</span><span class="s2">"method_id"</span><span class="p">,</span> <span class="s2">"citation_name"</span><span class="p">,</span> <span class="s2">"citation_description"</span><span class="p">]</span>
+<span class="p">]</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area stderr docutils container">
+<div class="highlight"><pre>
+Retrieving: method-citations · 1 page · 3,149 rows
+Retrieving: citations · 1 page · 945 rows
+</pre></div></div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[6]:
+</pre></div>
+</div>
+<div class="output_area rendered_html docutils container">
+<div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>method_id</th>
+      <th>citation_name</th>
+      <th>citation_description</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>0</th>
+      <td>THM01</td>
+      <td>USGS National Field Manual, Chapter A6.1</td>
+      <td>U.S. Geological Survey, [variously dated], Tem...</td>
+    </tr>
+  </tbody>
+</table>
+</div></div>
+</div>
 </section>
 <section id="All-reference-tables">
 <h2>All reference tables<a class="headerlink" href="#All-reference-tables" title="Link to this heading"></a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">METADATA_COLLECTIONS</span></code> enumerates the full set of collections. Below we preview the first few rows of each. (Most are small lookup tables; a couple, notably <code class="docutils literal notranslate"><span class="pre">parameter-codes</span></code> and <code class="docutils literal notranslate"><span class="pre">hydrologic-unit-codes</span></code>, are large, so we only display the head.)</p>
 <div class="nbinput docutils container">
-<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[4]:
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[7]:
 </pre></div>
 </div>
 <div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="k">for</span> <span class="n">collection</span> <span class="ow">in</span> <span class="n">collections</span><span class="p">:</span>
@@ -587,6 +799,178 @@ Retrieving: aquifer-types · 1 page · 5 rows
       <th>2</th>
       <td>N</td>
       <td>Unconfined multiple aquifer</td>
+    </tr>
+  </tbody>
+</table>
+</div></div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area stderr docutils container">
+<div class="highlight"><pre>
+Retrieving: citations · 1 page · 945 rows
+</pre></div></div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<section id="citations">
+<h3><code class="docutils literal notranslate"><span class="pre">citations</span></code><a class="headerlink" href="#citations" title="Link to this heading"></a></h3>
+<p>945 rows</p>
+</section>
+</div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area rendered_html docutils container">
+<div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>citation_name</th>
+      <th>citation_description</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>0</th>
+      <td>ALSC SOPs, 2015</td>
+      <td>Adirondack Lakes Survey Corporation, 2015, Sta...</td>
+    </tr>
+    <tr>
+      <th>1</th>
+      <td>AQTESOLV for Windows User's Guide (2002), p. 114</td>
+      <td>AQTESOLV for Windows User's Guide (2002), page...</td>
+    </tr>
+    <tr>
+      <th>2</th>
+      <td>AQTESOLV for Windows User's Guide (2002), p. 97</td>
+      <td>AQTESOLV for Windows User's Guide (2002), page...</td>
+    </tr>
+  </tbody>
+</table>
+</div></div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area stderr docutils container">
+<div class="highlight"><pre>
+Retrieving: combined-method-citations · 1 page · 4,374 rows
+</pre></div></div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<section id="combined-method-citations">
+<h3><code class="docutils literal notranslate"><span class="pre">combined-method-citations</span></code><a class="headerlink" href="#combined-method-citations" title="Link to this heading"></a></h3>
+<p>4,374 rows</p>
+</section>
+</div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area rendered_html docutils container">
+<div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>combined_method_citation_id</th>
+      <th>method_id</th>
+      <th>method_type</th>
+      <th>method_name</th>
+      <th>method_description</th>
+      <th>method_category</th>
+      <th>method_category_name</th>
+      <th>method_category_description</th>
+      <th>citation_method_id</th>
+      <th>citation_name</th>
+      <th>citation_method_number</th>
+      <th>method_source</th>
+      <th>citation_description</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>0</th>
+      <td>00001.0</td>
+      <td>00001</td>
+      <td>QW</td>
+      <td>NH3+org-N, sus</td>
+      <td>AMMONIA+ORGANIC-N,SUS</td>
+      <td>UNKWN</td>
+      <td>Unknown</td>
+      <td>Data obtained by a method with an unknown cate...</td>
+      <td>NaN</td>
+      <td>NaN</td>
+      <td>NaN</td>
+      <td>NaN</td>
+      <td>NaN</td>
+    </tr>
+    <tr>
+      <th>1</th>
+      <td>00002.0</td>
+      <td>00002</td>
+      <td>QW</td>
+      <td>ATP in phytoplankton, wu</td>
+      <td>ATP Phytoplankton</td>
+      <td>UNKWN</td>
+      <td>Unknown</td>
+      <td>Data obtained by a method with an unknown cate...</td>
+      <td>NaN</td>
+      <td>NaN</td>
+      <td>NaN</td>
+      <td>NaN</td>
+      <td>NaN</td>
+    </tr>
+    <tr>
+      <th>2</th>
+      <td>00003.0</td>
+      <td>00003</td>
+      <td>QW</td>
+      <td>Radium-228, with 226, wf, RC, LF</td>
+      <td>Radium-228, with Ra-226, radiochemical separat...</td>
+      <td>UNKWN</td>
+      <td>Unknown</td>
+      <td>Data obtained by a method with an unknown cate...</td>
+      <td>NaN</td>
+      <td>NaN</td>
+      <td>NaN</td>
+      <td>NaN</td>
+      <td>NaN</td>
     </tr>
   </tbody>
 </table>
@@ -1059,6 +1443,226 @@ Retrieving: medium-codes · 1 page · 78 rows
       <td>Geologic Gases</td>
       <td>Gases originating from a geologic formation or...</td>
       <td>NaN</td>
+    </tr>
+  </tbody>
+</table>
+</div></div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area stderr docutils container">
+<div class="highlight"><pre>
+Retrieving: method-categories · 1 page · 4 rows
+</pre></div></div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<section id="method-categories">
+<h3><code class="docutils literal notranslate"><span class="pre">method-categories</span></code><a class="headerlink" href="#method-categories" title="Link to this heading"></a></h3>
+<p>4 rows</p>
+</section>
+</div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area rendered_html docutils container">
+<div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>method_category</th>
+      <th>method_category_name</th>
+      <th>method_category_description</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>0</th>
+      <td>EXPER</td>
+      <td>Experimental</td>
+      <td>Data obtained by Experimental methods are typi...</td>
+    </tr>
+    <tr>
+      <th>1</th>
+      <td>LMTUS</td>
+      <td>Limited Use</td>
+      <td>Data obtained by Limited Use methods are colle...</td>
+    </tr>
+    <tr>
+      <th>2</th>
+      <td>STNRD</td>
+      <td>Standardized</td>
+      <td>Data obtained by Standardized methods follow a...</td>
+    </tr>
+  </tbody>
+</table>
+</div></div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area stderr docutils container">
+<div class="highlight"><pre>
+Retrieving: method-citations · 1 page · 3,149 rows
+</pre></div></div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<section id="method-citations">
+<h3><code class="docutils literal notranslate"><span class="pre">method-citations</span></code><a class="headerlink" href="#method-citations" title="Link to this heading"></a></h3>
+<p>3,149 rows</p>
+</section>
+</div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area rendered_html docutils container">
+<div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>citation_method_id</th>
+      <th>method_id</th>
+      <th>citation_name</th>
+      <th>citation_method_number</th>
+      <th>method_source</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>0</th>
+      <td>1</td>
+      <td>00021</td>
+      <td>USGS TMR 5-B5</td>
+      <td>O-2080-08</td>
+      <td>USGS</td>
+    </tr>
+    <tr>
+      <th>1</th>
+      <td>2</td>
+      <td>00023</td>
+      <td>NaN</td>
+      <td>O-2439-13</td>
+      <td>USGS</td>
+    </tr>
+    <tr>
+      <th>2</th>
+      <td>3</td>
+      <td>00033</td>
+      <td>USGS OF 96-525</td>
+      <td>NaN</td>
+      <td>NaN</td>
+    </tr>
+  </tbody>
+</table>
+</div></div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area stderr docutils container">
+<div class="highlight"><pre>
+Retrieving: methods · 1 page · 4,082 rows
+</pre></div></div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<section id="methods">
+<h3><code class="docutils literal notranslate"><span class="pre">methods</span></code><a class="headerlink" href="#methods" title="Link to this heading"></a></h3>
+<p>4,082 rows</p>
+</section>
+</div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area rendered_html docutils container">
+<div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>method_id</th>
+      <th>method_type</th>
+      <th>method_category</th>
+      <th>method_name</th>
+      <th>method_description</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>0</th>
+      <td>00001</td>
+      <td>QW</td>
+      <td>UNKWN</td>
+      <td>NH3+org-N, sus</td>
+      <td>AMMONIA+ORGANIC-N,SUS</td>
+    </tr>
+    <tr>
+      <th>1</th>
+      <td>00002</td>
+      <td>QW</td>
+      <td>UNKWN</td>
+      <td>ATP in phytoplankton, wu</td>
+      <td>ATP Phytoplankton</td>
+    </tr>
+    <tr>
+      <th>2</th>
+      <td>00003</td>
+      <td>QW</td>
+      <td>UNKWN</td>
+      <td>Radium-228, with 226, wf, RC, LF</td>
+      <td>Radium-228, with Ra-226, radiochemical separat...</td>
     </tr>
   </tbody>
 </table>

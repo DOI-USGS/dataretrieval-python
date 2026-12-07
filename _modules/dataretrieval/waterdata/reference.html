@@ -5,14 +5,14 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dataretrieval.waterdata.reference &mdash; dataretrieval 0.1.dev1+g14afa95b8 documentation</title>
+  <title>dataretrieval.waterdata.reference &mdash; dataretrieval 0.1.dev1+ga4681f34f documentation</title>
       <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../../_static/documentation_options.js?v=b6ab456f"></script>
+      <script src="../../../_static/documentation_options.js?v=f6900f8f"></script>
       <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -101,10 +101,41 @@
     <span class="kn">from</span><span class="w"> </span><span class="nn">dataretrieval._response_metadata</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseMetadata</span>
 
 
+<span class="c1"># The ID column of each reference table. Most are the collection name, singularized.</span>
+<span class="c1"># For a method or citation table that another table refers to, it is the name of the</span>
+<span class="c1"># referring column, so the tables join on it.</span>
+<span class="n">_OUTPUT_ID_BY_REFERENCE_COLLECTION</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="s2">"agency-codes"</span><span class="p">:</span> <span class="s2">"agency_code"</span><span class="p">,</span>
+    <span class="s2">"altitude-datums"</span><span class="p">:</span> <span class="s2">"altitude_datum"</span><span class="p">,</span>
+    <span class="s2">"aquifer-codes"</span><span class="p">:</span> <span class="s2">"aquifer_code"</span><span class="p">,</span>
+    <span class="s2">"aquifer-types"</span><span class="p">:</span> <span class="s2">"aquifer_type"</span><span class="p">,</span>
+    <span class="s2">"citations"</span><span class="p">:</span> <span class="s2">"citation_name"</span><span class="p">,</span>
+    <span class="s2">"combined-method-citations"</span><span class="p">:</span> <span class="s2">"combined_method_citation_id"</span><span class="p">,</span>
+    <span class="s2">"coordinate-accuracy-codes"</span><span class="p">:</span> <span class="s2">"coordinate_accuracy_code"</span><span class="p">,</span>
+    <span class="s2">"coordinate-datum-codes"</span><span class="p">:</span> <span class="s2">"coordinate_datum_code"</span><span class="p">,</span>
+    <span class="s2">"coordinate-method-codes"</span><span class="p">:</span> <span class="s2">"coordinate_method_code"</span><span class="p">,</span>
+    <span class="s2">"counties"</span><span class="p">:</span> <span class="s2">"county"</span><span class="p">,</span>
+    <span class="s2">"countries"</span><span class="p">:</span> <span class="s2">"country"</span><span class="p">,</span>
+    <span class="s2">"hydrologic-unit-codes"</span><span class="p">:</span> <span class="s2">"hydrologic_unit_code"</span><span class="p">,</span>
+    <span class="s2">"medium-codes"</span><span class="p">:</span> <span class="s2">"medium_code"</span><span class="p">,</span>
+    <span class="s2">"method-categories"</span><span class="p">:</span> <span class="s2">"method_category"</span><span class="p">,</span>
+    <span class="s2">"method-citations"</span><span class="p">:</span> <span class="s2">"citation_method_id"</span><span class="p">,</span>
+    <span class="s2">"methods"</span><span class="p">:</span> <span class="s2">"method_id"</span><span class="p">,</span>
+    <span class="s2">"national-aquifer-codes"</span><span class="p">:</span> <span class="s2">"national_aquifer_code"</span><span class="p">,</span>
+    <span class="s2">"parameter-codes"</span><span class="p">:</span> <span class="s2">"parameter_code"</span><span class="p">,</span>
+    <span class="s2">"reliability-codes"</span><span class="p">:</span> <span class="s2">"reliability_code"</span><span class="p">,</span>
+    <span class="s2">"site-types"</span><span class="p">:</span> <span class="s2">"site_type"</span><span class="p">,</span>
+    <span class="s2">"states"</span><span class="p">:</span> <span class="s2">"state"</span><span class="p">,</span>
+    <span class="s2">"statistic-codes"</span><span class="p">:</span> <span class="s2">"statistic_code"</span><span class="p">,</span>
+    <span class="s2">"topographic-codes"</span><span class="p">:</span> <span class="s2">"topographic_code"</span><span class="p">,</span>
+    <span class="s2">"time-zone-codes"</span><span class="p">:</span> <span class="s2">"time_zone_code"</span><span class="p">,</span>
+<span class="p">}</span>
+
+
 <div class="viewcode-block" id="get_reference_table">
 <a class="viewcode-back" href="../../../reference/waterdata.html#dataretrieval.waterdata.get_reference_table">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">get_reference_table</span><span class="p">(</span>
-    <span class="n">collection</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">collection</span><span class="p">:</span> <span class="n">METADATA_COLLECTIONS</span><span class="p">,</span>
     <span class="n">limit</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">query</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">max_rows</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -118,9 +149,11 @@
 <span class="sd">    ----------</span>
 <span class="sd">    collection : string</span>
 <span class="sd">        One of the following options: "agency-codes", "altitude-datums",</span>
-<span class="sd">        "aquifer-codes", "aquifer-types", "coordinate-accuracy-codes",</span>
+<span class="sd">        "aquifer-codes", "aquifer-types", "citations",</span>
+<span class="sd">        "combined-method-citations", "coordinate-accuracy-codes",</span>
 <span class="sd">        "coordinate-datum-codes", "coordinate-method-codes", "counties",</span>
 <span class="sd">        "countries", "hydrologic-unit-codes", "medium-codes",</span>
+<span class="sd">        "method-categories", "method-citations", "methods",</span>
 <span class="sd">        "national-aquifer-codes", "parameter-codes", "reliability-codes",</span>
 <span class="sd">        "site-types", "states", "statistic-codes", "topographic-codes",</span>
 <span class="sd">        "time-zone-codes".</span>
@@ -142,11 +175,17 @@
 <span class="sd">    -------</span>
 <span class="sd">    df : ``pandas.DataFrame`` or ``geopandas.GeoDataFrame``</span>
 <span class="sd">        Formatted data returned from the API query. The primary metadata</span>
-<span class="sd">        of each reference table appears in the first column, where</span>
-<span class="sd">        the name of the column is the singular form of the collection name,</span>
-<span class="sd">        separated by underscores (e.g. the "medium-codes" reference table</span>
-<span class="sd">        has a column called "medium_code", which contains all possible</span>
-<span class="sd">        medium code values).</span>
+<span class="sd">        of each reference table appears in the first column. Its name is</span>
+<span class="sd">        the singular form of the collection name, separated by underscores</span>
+<span class="sd">        (e.g. the "medium-codes" reference table has a column called</span>
+<span class="sd">        "medium_code", which contains all possible medium code values).</span>
+<span class="sd">        For the method and citation tables that another table refers to, it</span>
+<span class="sd">        is the name of the referring column, so the tables join on it:</span>
+<span class="sd">        "methods" has ``method_id``, "method-categories" has</span>
+<span class="sd">        ``method_category``, "method-citations" has ``citation_method_id``,</span>
+<span class="sd">        and "citations" has ``citation_name``. "combined-method-citations"</span>
+<span class="sd">        has ``combined_method_citation_id``, a</span>
+<span class="sd">        ``&lt;method_id&gt;.&lt;citation_method_id&gt;`` key that no other table refers to.</span>
 <span class="sd">    md: :obj:`dataretrieval.utils.BaseMetadata`</span>
 <span class="sd">        A custom metadata object including the URL request and query time.</span>
 
@@ -174,20 +213,12 @@
 <span class="sd">    """</span>
     <span class="n">require_one_of</span><span class="p">(</span><span class="n">collection</span><span class="p">,</span> <span class="n">get_args</span><span class="p">(</span><span class="n">METADATA_COLLECTIONS</span><span class="p">),</span> <span class="n">name</span><span class="o">=</span><span class="s2">"collection"</span><span class="p">)</span>
 
-    <span class="c1"># Name the ID column after the collection, singularized and underscored.</span>
-    <span class="c1"># ``removesuffix`` returns a singular collection name unchanged if one</span>
-    <span class="c1"># appears.</span>
-    <span class="k">if</span> <span class="n">collection</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"counties"</span><span class="p">,</span> <span class="s2">"countries"</span><span class="p">):</span>
-        <span class="n">output_id</span> <span class="o">=</span> <span class="n">collection</span><span class="o">.</span><span class="n">removesuffix</span><span class="p">(</span><span class="s2">"ies"</span><span class="p">)</span> <span class="o">+</span> <span class="s2">"y"</span>
-    <span class="k">else</span><span class="p">:</span>
-        <span class="n">output_id</span> <span class="o">=</span> <span class="n">collection</span><span class="o">.</span><span class="n">removesuffix</span><span class="p">(</span><span class="s2">"s"</span><span class="p">)</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"-"</span><span class="p">,</span> <span class="s2">"_"</span><span class="p">)</span>
-
     <span class="n">query_args</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">query</span><span class="p">)</span> <span class="k">if</span> <span class="n">query</span> <span class="k">else</span> <span class="p">{}</span>
     <span class="k">if</span> <span class="n">limit</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">query_args</span><span class="p">[</span><span class="s2">"limit"</span><span class="p">]</span> <span class="o">=</span> <span class="n">limit</span>
     <span class="k">return</span> <span class="n">get_ogc_data</span><span class="p">(</span>
         <span class="n">args</span><span class="o">=</span><span class="n">query_args</span><span class="p">,</span>
-        <span class="n">output_id</span><span class="o">=</span><span class="n">output_id</span><span class="p">,</span>
+        <span class="n">output_id</span><span class="o">=</span><span class="n">_OUTPUT_ID_BY_REFERENCE_COLLECTION</span><span class="p">[</span><span class="n">collection</span><span class="p">],</span>
         <span class="n">collection</span><span class="o">=</span><span class="n">collection</span><span class="p">,</span>
         <span class="n">max_rows</span><span class="o">=</span><span class="n">max_rows</span><span class="p">,</span>
         <span class="n">spatial</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
