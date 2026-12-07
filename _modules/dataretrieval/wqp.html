@@ -5,14 +5,14 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dataretrieval.wqp &mdash; dataretrieval 0.1.dev1+ga4681f34f documentation</title>
+  <title>dataretrieval.wqp &mdash; dataretrieval 0.1.dev1+gdee0d409a documentation</title>
       <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../_static/documentation_options.js?v=f6900f8f"></script>
+      <script src="../../_static/documentation_options.js?v=48d668e3"></script>
       <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -87,6 +87,7 @@
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
+<span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">TYPE_CHECKING</span><span class="p">,</span> <span class="n">Any</span><span class="p">,</span> <span class="n">ClassVar</span><span class="p">,</span> <span class="n">NamedTuple</span>
@@ -104,7 +105,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataretrieval.credentials</span><span class="w"> </span><span class="kn">import</span> <span class="n">refuse_credential_keywords</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataretrieval.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">DataCurrencyWarning</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">._querying</span><span class="w"> </span><span class="kn">import</span> <span class="n">_materialize_query_iterables</span><span class="p">,</span> <span class="n">_query_with_retry</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">._querying</span><span class="w"> </span><span class="kn">import</span> <span class="n">_materialize_query_iterables</span><span class="p">,</span> <span class="n">_query_with_retry</span><span class="p">,</span> <span class="n">to_str</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">._wqx</span><span class="w"> </span><span class="kn">import</span> <span class="n">_attach_datetime_columns</span>
 
 <span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span>
@@ -232,7 +233,12 @@
         <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
     <span class="p">}</span>
     <span class="n">response</span> <span class="o">=</span> <span class="n">_query_with_retry</span><span class="p">(</span>
-        <span class="n">url</span><span class="p">,</span> <span class="n">payload</span><span class="o">=</span><span class="n">payload</span><span class="p">,</span> <span class="n">delimiter</span><span class="o">=</span><span class="n">delimiter</span><span class="p">,</span> <span class="n">ssl_check</span><span class="o">=</span><span class="n">ssl_check</span><span class="p">,</span> <span class="n">adapter</span><span class="o">=</span><span class="s2">"wqp"</span>
+        <span class="n">url</span><span class="p">,</span>
+        <span class="n">payload</span><span class="o">=</span><span class="n">payload</span><span class="p">,</span>
+        <span class="n">delimiter</span><span class="o">=</span><span class="n">delimiter</span><span class="p">,</span>
+        <span class="n">ssl_check</span><span class="o">=</span><span class="n">ssl_check</span><span class="p">,</span>
+        <span class="n">detail_from</span><span class="o">=</span><span class="n">_wqp_error_detail</span><span class="p">,</span>
+        <span class="n">adapter</span><span class="o">=</span><span class="s2">"wqp"</span><span class="p">,</span>
     <span class="p">)</span>
     <span class="n">df</span> <span class="o">=</span> <span class="n">read_code_csv</span><span class="p">(</span><span class="n">response</span><span class="o">.</span><span class="n">text</span><span class="p">)</span>
     <span class="c1"># Only get_results documents the appended DateTime columns and the</span>
@@ -280,13 +286,15 @@
 <span class="sd">        US county FIPS code.</span>
 <span class="sd">    huc : string or iterable of strings</span>
 <span class="sd">        Eight-digit hydrologic unit (HUC).</span>
-<span class="sd">    bBox : string</span>
-<span class="sd">        Search bounding box (Example: bBox=-92.8,44.2,-88.9,46.0).</span>
-<span class="sd">    lat : string</span>
+<span class="sd">    bBox : string or sequence of four numbers</span>
+<span class="sd">        Search bounding box as west, south, east and north, in WGS84 decimal</span>
+<span class="sd">        degrees (Example: bBox="-92.8,44.2,-88.9,46.0" or</span>
+<span class="sd">        bBox=[-92.8, 44.2, -88.9, 46.0]).</span>
+<span class="sd">    lat : string or number</span>
 <span class="sd">        Radial-search central latitude in WGS84 decimal degrees.</span>
-<span class="sd">    long : string</span>
+<span class="sd">    long : string or number</span>
 <span class="sd">        Radial-search central longitude in WGS84 decimal degrees.</span>
-<span class="sd">    within : string</span>
+<span class="sd">    within : string or number</span>
 <span class="sd">        Radial-search distance in decimal miles.</span>
 <span class="sd">    pCode : string or iterable of strings</span>
 <span class="sd">        Five-digit USGS parameter code. NWIS only.</span>
@@ -858,7 +866,11 @@
 <span class="sd">    and this is the adapter with the widest passthrough: ten getters, whose</span>
 <span class="sd">    filter names the portal rather than this package defines. The returned</span>
 <span class="sd">    payload materializes non-string iterables as lists so one-shot iterators</span>
-<span class="sd">    remain reusable by both request serialization and response metadata.</span>
+<span class="sd">    remain reusable by both request serialization and response metadata, except</span>
+<span class="sd">    ``bBox``, which is joined into one comma-separated value, the only form WQP</span>
+<span class="sd">    accepts. ``zip=True``, and ``zip="yes"`` in any case, raise</span>
+<span class="sd">    :class:`NotImplementedError`, because WQP then returns a zip archive and the</span>
+<span class="sd">    response is parsed as CSV.</span>
 <span class="sd">    """</span>
     <span class="n">refuse_credential_keywords</span><span class="p">(</span><span class="n">kwargs</span><span class="p">)</span>
 
@@ -880,7 +892,44 @@
     <span class="k">else</span><span class="p">:</span>
         <span class="n">kwargs</span><span class="p">[</span><span class="s2">"mimeType"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"csv"</span>
 
-    <span class="k">return</span> <span class="n">_materialize_query_iterables</span><span class="p">(</span><span class="n">kwargs</span><span class="p">)</span>
+    <span class="c1"># ``is True``, because zip=1 equals True and does not request an archive.</span>
+    <span class="c1"># WQX3 returns an archive for "yes" in any case.</span>
+    <span class="n">zip_flag</span> <span class="o">=</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"zip"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">zip_flag</span> <span class="ow">is</span> <span class="kc">True</span> <span class="ow">or</span> <span class="nb">str</span><span class="p">(</span><span class="n">zip_flag</span><span class="p">)</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="o">==</span> <span class="s2">"yes"</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"zip=</span><span class="si">{</span><span class="n">kwargs</span><span class="p">[</span><span class="s1">'zip'</span><span class="p">]</span><span class="si">!r}</span><span class="s2"> requests a zip archive, which this package "</span>
+            <span class="s2">"cannot parse. Omit zip, or pass zip='no', to receive the CSV."</span>
+        <span class="p">)</span>
+
+    <span class="n">kwargs</span> <span class="o">=</span> <span class="n">_materialize_query_iterables</span><span class="p">(</span><span class="n">kwargs</span><span class="p">)</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">kwargs</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"bBox"</span><span class="p">),</span> <span class="nb">list</span><span class="p">):</span>
+        <span class="c1"># Both interfaces accept a box only as one comma-separated value.</span>
+        <span class="n">kwargs</span><span class="p">[</span><span class="s2">"bBox"</span><span class="p">]</span> <span class="o">=</span> <span class="n">to_str</span><span class="p">(</span><span class="n">kwargs</span><span class="p">[</span><span class="s2">"bBox"</span><span class="p">])</span>
+    <span class="k">return</span> <span class="n">kwargs</span>
+
+
+<span class="c1"># WQP sends ``299 WQP "text"``, with a ``"`` in the text replaced by ``'`` and</span>
+<span class="c1"># no backslash escapes; httpx joins repeated headers with ", ". Warnings from</span>
+<span class="c1"># other agents, such as a proxy, are not WQP's reason.</span>
+<span class="n">_WARNING_TEXT</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s1">'299\s+WQP\s+"([^"]*)"'</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_wqp_error_detail</span><span class="p">(</span><span class="n">response</span><span class="p">:</span> <span class="n">httpx</span><span class="o">.</span><span class="n">Response</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Read WQP's reason for rejecting a query, if the response includes one.</span>
+
+<span class="sd">    The legacy interface sends it in a ``Warning`` header, such as</span>
+<span class="sd">    ``299 WQP "The value of sorted=true must match the format yes|no"``, with</span>
+<span class="sd">    an empty body. WQX3 sends it as the first line of a ``text/plain`` body.</span>
+<span class="sd">    Passed to :func:`~dataretrieval._querying._raise_for_status` as</span>
+<span class="sd">    ``detail_from``, so the raised message includes it.</span>
+<span class="sd">    """</span>
+    <span class="n">reasons</span> <span class="o">=</span> <span class="n">_WARNING_TEXT</span><span class="o">.</span><span class="n">findall</span><span class="p">(</span><span class="n">response</span><span class="o">.</span><span class="n">headers</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"warning"</span><span class="p">,</span> <span class="s2">""</span><span class="p">))</span>
+    <span class="k">if</span> <span class="n">reasons</span><span class="p">:</span>
+        <span class="k">return</span> <span class="s2">"; "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">reasons</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">response</span><span class="o">.</span><span class="n">headers</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"content-type"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"text/plain"</span><span class="p">):</span>
+        <span class="n">first_line</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">response</span><span class="o">.</span><span class="n">text</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">partition</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">first_line</span><span class="o">.</span><span class="n">rstrip</span><span class="p">()</span> <span class="ow">or</span> <span class="kc">None</span>
+    <span class="k">return</span> <span class="kc">None</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_warn_wqx3_use</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>

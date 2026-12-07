@@ -6,14 +6,14 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dataretrieval.utils &mdash; dataretrieval 0.1.dev1+ga4681f34f documentation</title>
+  <title>dataretrieval.utils &mdash; dataretrieval 0.1.dev1+gdee0d409a documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=f6900f8f"></script>
+      <script src="../_static/documentation_options.js?v=48d668e3"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -247,9 +247,11 @@ calling the instance. The previous value is restored on exit:</p>
 <dt class="sig sig-object py" id="dataretrieval.utils.query">
 <span class="sig-prename descclassname"><span class="pre">dataretrieval.utils.</span></span><span class="sig-name descname"><span class="pre">query</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">url</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">payload</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">delimiter</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">','</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ssl_check</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Response</span></span></span><a class="headerlink" href="#dataretrieval.utils.query" title="Link to this definition"></a></dt>
 <dd><p>Send a query.</p>
-<p>Wrapper for <code class="docutils literal notranslate"><span class="pre">httpx.get</span></code> that handles errors, converts listed query
-parameters to comma-separated strings, and returns the response. It sends
-one attempt and does not retry, regardless of <code class="docutils literal notranslate"><span class="pre">API_USGS_RETRIES</span></code>.</p>
+<p>Wrapper for <code class="docutils literal notranslate"><span class="pre">httpx.get</span></code> that handles errors, joins list-like query
+parameters with <code class="docutils literal notranslate"><span class="pre">delimiter</span></code>, and returns the response. Numbers and
+booleans are sent as <code class="docutils literal notranslate"><span class="pre">httpx</span></code> encodes them (<code class="docutils literal notranslate"><span class="pre">44.2</span></code>, <code class="docutils literal notranslate"><span class="pre">true</span></code>), and a
+<code class="docutils literal notranslate"><span class="pre">None</span></code> value is left out of the request. It sends one attempt and does
+not retry, regardless of <code class="docutils literal notranslate"><span class="pre">API_USGS_RETRIES</span></code>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
