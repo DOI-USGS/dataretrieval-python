@@ -96,11 +96,11 @@ def _raise_for_status(
     remediation as the client-side over-long-URL case below
     (both still raise :class:`~dataretrieval.exceptions.URLTooLong`).
 
-    ``detail_from``, when given, is called *only on an error response* to read an
-    API-specific detail string (e.g. a JSON error envelope's message) from the body; a
-    truthy result is appended to the raised message. This lets callers include their
-    API's error wording without re-implementing the status-to-type mapping and message
-    format.
+    ``detail_from``, when given, is called only for an error response. It returns
+    the API's reason for the error, read from the response body or a header, or
+    ``None``. A non-empty reason is added to the raised message after the status.
+    This lets callers include their API's error text without re-implementing the
+    status-to-type mapping and message format.
     """
     status = response.status_code
     if status < 400:
@@ -175,13 +175,17 @@ def _query_with_retry(
     delimiter: str | None = ",",
     ssl_check: bool = True,
     *,
+    detail_from: Callable[[httpx.Response], str | None] | None = None,
     retry_policy: RetryPolicy | None = None,
     adapter: str | None = None,
 ) -> httpx.Response:
     """Send a query with bounded transient retry by default.
 
     When ``delimiter`` is ``None``, iterable values are materialized for
-    ``httpx`` to encode as repeated query parameters. Strings remain scalar.
+    ``httpx`` to encode as repeated query parameters. Otherwise they are joined
+    with ``delimiter``. Strings and other scalars pass through for ``httpx`` to
+    encode, and a ``None`` value is dropped. A ``None`` inside an iterable is
+    sent.
     """
 
     if delimiter is None:
@@ -201,6 +205,7 @@ def _query_with_retry(
         params=payload,
         headers=user_agent,
         verify=ssl_check,
+        detail_from=detail_from,
         retry_policy=retry_policy,
         adapter=adapter,
         **HTTPX_DEFAULTS,
@@ -217,9 +222,11 @@ def query(
 ) -> httpx.Response:
     """Send a query.
 
-    Wrapper for ``httpx.get`` that handles errors, converts listed query
-    parameters to comma-separated strings, and returns the response. It sends
-    one attempt and does not retry, regardless of ``API_USGS_RETRIES``.
+    Wrapper for ``httpx.get`` that handles errors, joins list-like query
+    parameters with ``delimiter``, and returns the response. Numbers and
+    booleans are sent as ``httpx`` encodes them (``44.2``, ``true``), and a
+    ``None`` value is left out of the request. It sends one attempt and does
+    not retry, regardless of ``API_USGS_RETRIES``.
 
     Parameters
     ----------
