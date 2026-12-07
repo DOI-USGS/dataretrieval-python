@@ -1,9 +1,9 @@
-"""Getters for the Aquarius Samples API, and its wire-parameter policy.
+"""Getters for the Aquarius Samples API, and the parameter names it sends.
 
 Discrete water-quality results, which come from a different upstream service
-than the rest of Water Data -- with its own parameter spellings and its own
+than the rest of Water Data, with its own parameter names and its own
 error envelope. The translation between this package's argument names and that
-service's wire names is defined here, next to the getters that need it.
+service's parameter names is defined here, next to the getters that need it.
 """
 
 from __future__ import annotations
@@ -87,9 +87,8 @@ def _get_samples_csv(
 
     Shared final step for the Samples getters: sends the GET with the standard
     headers (including ``X-Api-Key``), raises a typed error on a non-200
-    (consistent with the OGC/stats path) instead of a bare
-    ``HTTPStatusError``, and reads the CSV. The caller wraps the response
-    as metadata and applies any per-getter post-step.
+    (consistent with the OGC/stats path), and reads the CSV. The caller wraps
+    the response as metadata and applies any per-getter post-step.
     """
     logger.debug("Request: %s", httpx.URL(url).copy_merge_params(params))
     response = _get(
@@ -105,7 +104,7 @@ def _get_samples_csv(
 
 
 # Map the public snake_case ``get_samples`` parameters to the camelCase query
-# parameter names the Samples API expects on the wire. ``characteristic`` is
+# parameter names the Samples API expects in a request. ``characteristic`` is
 # already snake_case-compatible (single word) and is sent unchanged. The
 # remaining snake_case params are control arguments (``service``/``profile``/
 # ``ssl_check``) and are never sent in the request.
@@ -133,7 +132,7 @@ _SAMPLES_PARAM_TO_API = {
     "record_identifier_user_supplied": "recordIdentifierUserSupplied",
 }
 
-# Deprecated camelCase keyword names (the Samples-API spelling) accepted for
+# Deprecated camelCase keyword names (the Samples-API names) accepted for
 # backward compatibility, mapped to the new snake_case parameter names. Derived
 # from ``_SAMPLES_PARAM_TO_API`` so the two never drift apart.
 _SAMPLES_LEGACY_KWARGS = {
@@ -313,7 +312,7 @@ def get_samples(
         ``<prefix>Date`` / ``<prefix>Time`` / ``<prefix>TimeZone`` triplet in
         the response (e.g. ``Activity_StartDate``, ``Activity_StartTime``,
         ``Activity_StartTimeZone``), an additional ``<prefix>DateTime`` column
-        is appended holding a UTC ``Timestamp`` derived from the three. The
+        is appended containing a UTC ``Timestamp`` derived from the three. The
         original Date/Time/TimeZone columns are left intact; rows whose
         timezone abbreviation is not recognized resolve to ``NaT``. Rows are
         sorted by ``Activity_StartDateTime`` when present (the API's default
@@ -383,7 +382,7 @@ def get_samples_summary(
     https://api.waterdata.usgs.gov/samples-data/docs. The service returns one
     row per (characteristic group, characteristic, user-supplied characteristic)
     combination with result and activity counts and the first / most recent
-    activity dates — useful for taking inventory of what discrete-sample data
+    activity dates. Use it to take inventory of what discrete-sample data
     exists at a monitoring location before pulling the underlying observations
     with :func:`get_samples`.
 

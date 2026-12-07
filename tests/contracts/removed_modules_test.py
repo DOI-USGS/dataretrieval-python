@@ -21,7 +21,7 @@ def test_nwis_import_names_the_replacement_and_the_pin(statement: str) -> None:
 
 
 # ``import dataretrieval`` never loads the ``nwis`` stub, so attribute access
-# is answered by the package ``__getattr__`` instead.
+# is handled by the package ``__getattr__`` instead.
 _NWIS_ATTRIBUTE_ACCESS = [
     "import dataretrieval\ndataretrieval.nwis.get_dv()",
     "import dataretrieval as dr\ndr.nwis",

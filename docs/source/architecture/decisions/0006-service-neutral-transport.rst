@@ -16,9 +16,9 @@ Context
 
 Several service adapters need the same low-level capabilities: guarded HTTP
 clients, cursor pagination, bounded retry, response aggregation, progress, and a
-sync-over-async bridge. Locating those capabilities inside a protocol package
+sync-over-async wrapper. Locating those capabilities inside a protocol package
 would make unrelated services depend on protocol-specific implementation
-details -- Water Use previously imported its page walker and sync bridge from
+details. Water Use previously imported its pagination loop and sync-over-async wrapper from
 ``ogc.engine``. Duplicating them would allow authentication, timeout, retry,
 and failure behavior to drift.
 
@@ -31,7 +31,7 @@ Decision
 --------
 
 ``dataretrieval.transport`` is the internal service-neutral execution layer. It
-owns:
+implements:
 
 - synchronous and asynchronous HTTP client lifecycle and timeout defaults;
 - attaching the API key and stripping it at redirect time, over the predicate
@@ -68,8 +68,8 @@ at import time without affecting the policy that reads it, so
 ``transport.retry`` is the single place they are read from.
 
 Automatic retry is enabled only on active, idempotent request paths, and only
-for failures that may not recur on a later attempt -- rate limiting, server
-errors, and transport failures that are not deterministic. Which server errors
+for failures that may not recur on a later attempt: rate limiting, server
+errors, and transport failures that are not permanent. Which server errors
 qualify is per adapter: a fanned-out call re-sends any 5xx, since a transient
 upstream failure may have ended, while a single-shot adapter re-sends only the
 gateway statuses, because its service responds to a *rejected query* with a
@@ -78,7 +78,7 @@ cannot succeed. Both sets are narrower than ``DataRetrievalError.retryable``,
 deliberately: that field indicates re-issuing might work, where spending
 someone's quota unasked needs a stricter criterion. A failed pagination or fan-out operation
 raises rather than returning successful siblings as an apparently complete
-result -- with one narrow exception for a fan-out over independent items,
+result, with one narrow exception for a fan-out over independent items,
 recorded in :doc:`0004-error-retry-resume`.
 
 Two independent bounds limit retry: an attempt count and a no-progress budget
@@ -88,7 +88,7 @@ alone would stop a slow but productive download early. Receiving a page restarts
 the budget, and an attempt already in flight is never interrupted.
 
 **Time spent waiting is not time without progress.** The budget bounds time
-the *service* left the caller with nothing, so time the package itself spent waiting
+the *service* sent no data, so time the package itself spent waiting
 is excluded by the measured amount: a wait the server named in
 ``Retry-After``, and time a chunk spent waiting for the concurrency semaphore.
 The first retry is exempt outright. Without these exemptions a policy that
@@ -101,20 +101,20 @@ semaphore is acquired *per attempt* inside the retry driver rather than held
 by the caller across one.
 
 **A server-supplied next-page link is untrusted response data.** One shared
-policy parses it, resolves it against the request, refuses a host the caller
+policy parses it, resolves it against the request, rejects a host the caller
 did not request, and strips embedded credentials (ADR 0009) before it becomes a
-request; a page walk injects only which hosts are acceptable. Three walks
-follow such links -- OGC ``links``, the ratings STAC search, and Water Use's
-``Link`` header -- and a link is the same attacker-influenced input in all
-three, so a fourth parse outside that policy is a defect rather than a
-variation.
+request; a pagination loop injects only which hosts are acceptable. Three pagination loops
+follow such links (OGC ``links``, the ratings STAC search, and Water Use's
+``Link`` header), and a link is the same attacker-influenced input in all
+three, so a fourth parse outside that policy is a defect.
 
-**Refusing credential-shaped keywords belongs to the credentials leaf.** ADR
-0009 owns the rule that a general ``**kwargs`` or ``**queryables`` passthrough
-refuses such names; what belongs here is where the predicate is defined. It is
-the fourth question that leaf answers, alongside which host accepts the key,
-whether a destination qualifies, and how the key is withheld -- one definition,
-so ten getters cannot drift into ten versions of the same check.
+**The credentials leaf defines the check that rejects credential-shaped
+keywords.** ADR 0009 states the rule that a general ``**kwargs`` or
+``**queryables`` passthrough rejects such names; this record states where the
+predicate is defined. It is
+the fourth rule that leaf defines, alongside which host accepts the key,
+whether a destination qualifies, and how the key is withheld. With one
+definition, ten getters cannot drift into ten versions of the same check.
 
 Consequences
 ------------
@@ -127,8 +127,9 @@ Consequences
 - Retry can increase latency and quota consumption, so attempt counts, waits,
   and total no-progress time remain bounded, and cancellation signals are never
   wrapped.
-- Guidance the progress reporter prints depends on the host it applies to, so the
-  advice to obtain one is not printed for a service that cannot use it.
+- Guidance the progress reporter prints depends on the host it applies to, so
+  the reporter does not print the advice to obtain an API key for a service
+  that cannot use one.
 - The transport package is internal infrastructure, not a new public API
   contract.
 - Keeping presentation and frame assembly out means transport is roughly 570
@@ -146,23 +147,23 @@ transport, and that only ``dataretrieval.credentials`` names the API-key host.
 Component and adapter tests cover cursor termination, row caps, response
 aggregation, retry exhaustion, ``Retry-After`` limits, the no-progress budget,
 which failures are re-sent, cancellation, no-partial fan-out behavior, and
-credential host scoping. The exemptions above are covered by the liveness and
-retry tests over excluded waits and the first-attempt case. Next-page link
-validation is covered by the shared link-policy tests over foreign hosts and
-embedded userinfo.
+credential host scoping. The liveness and retry tests over excluded waits and
+the first-attempt case cover the exemptions above. The shared link-policy
+tests over foreign hosts and embedded userinfo cover next-page link
+validation.
 
 Notes
 -----
 
 The waiting-time, next-page-link, and credentials-leaf clauses were added
 after the original decision, consolidating under ADR 0000 the rules the code
-was stating in prose -- the budget exemptions were argued in five places
+documented in prose. The budget exemptions were argued in five places
 across ``transport/retry.py``, ``transport/liveness.py``, and
 ``transport/fanout.py``.
 
 One sentence of the original Decision was also corrected rather than added to:
 it scoped automatic retry to "gateway 5xx", which was never true of a fanned-out
-call -- those re-send any 5xx, and only the single-shot adapters are limited to
+call. Those re-send any 5xx, and only the single-shot adapters are limited to
 the gateway statuses. The decision is unchanged; the sentence now describes it.
 
 The sentence saying deprecated NWIS calls retain their compatibility behavior

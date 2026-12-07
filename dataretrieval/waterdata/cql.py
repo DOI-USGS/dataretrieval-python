@@ -3,7 +3,7 @@
 The other families expose a fixed argument per filter, which covers the common
 cases and keeps them discoverable. This is the generic path: an arbitrary CQL2
 filter against any collection, for a query the typed getters do not cover.
-Prefer a typed getter when one fits -- it validates more and names its filters.
+Prefer a typed getter when one fits, because it validates more and names its filters.
 """
 
 from __future__ import annotations
@@ -54,16 +54,15 @@ def get_cql(
 
     Sends ``cql`` as a CQL2 filter against ``collection`` and returns the matching
     features, shaped like the typed getters (``get_daily``, ``get_continuous``,
-    …): the wire ``id`` renamed to the collection's id column, columns ordered and
+    …): the API's ``id`` renamed to the collection's id column, columns ordered and
     sorted, and dtypes coerced. Use it when you need a predicate the typed
-    getters can't express — a top-level ``or``, ``like`` with ``%`` wildcards,
+    getters can't express: a top-level ``or``, ``like`` with ``%`` wildcards,
     comparison operators, nested boolean trees, or a geometry predicate beyond a
-    bounding box; prefer a typed getter when one covers the query.
+    bounding box. Prefer a typed getter when one covers the query.
 
     The request is a single POST with the ``cql`` body sent verbatim, so there
     are no multi-value arguments to chunk: narrow a query whose URL or body
-    would exceed the server's size cap rather than relying on automatic
-    chunking.
+    would exceed the server's size cap.
 
     The CQL2 grammar is documented at
     https://api.waterdata.usgs.gov/docs/ogcapi/complex-queries/.
@@ -164,10 +163,11 @@ def get_cql(
     # config file) don't need to re-parse it.
     body = json.dumps(cql, separators=(",", ":")) if isinstance(cql, dict) else cql
 
-    # The engine handles the wire-properties id-switch, request construction,
-    # pagination, and finalization, through the same Water Data entry the typed getters
-    # use; ``cql_body`` selects the verbatim-CQL2 shape. ``output_id`` defaults from the
-    # collection map, which the check above has already confirmed covers ``collection``.
+    # The engine handles the id switch in the requested ``properties``, request
+    # construction, pagination, and finalization, through the same Water Data entry the
+    # typed getters use; ``cql_body`` selects the verbatim-CQL2 shape. ``output_id``
+    # defaults from the collection map, which the check above has already confirmed
+    # covers ``collection``.
     args = _get_args(
         {
             "properties": properties,

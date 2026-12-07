@@ -7,11 +7,11 @@ Estimates are served on a HUC12 (12-digit hydrologic unit) spatial grid and can
 be queried for any county, state, or hydrologic unit. This is the modern
 replacement for the defunct legacy NWIS water-use service.
 
-Unlike the main Water Data getters (:mod:`dataretrieval.waterdata`) and NGWMN
-(:mod:`dataretrieval.ngwmn`), the NWDC is a plain CSV REST service rather than
-an OGC API Features collection. This module supplies the NWDC-specific parts --
-request building, CSV parsing, the ``Link``-header cursor, and the ``{detail}``
-error envelope -- over the service-neutral transport layer (ADR 0006).
+The main Water Data getters (:mod:`dataretrieval.waterdata`) and NGWMN
+(:mod:`dataretrieval.ngwmn`) are OGC API Features collections; the NWDC is a
+plain CSV REST service. This module supplies the NWDC-specific parts
+(request building, CSV parsing, the ``Link``-header cursor, and the ``{detail}``
+error envelope) over the service-neutral transport layer (ADR 0006).
 
 See https://api.water.usgs.gov/docs/nwaa-data/ for the API reference and
 https://water.usgs.gov/nwaa-data/ for the catalog of available models and
@@ -73,7 +73,7 @@ __all__ = [
 WATERUSE_URL = "https://api.water.usgs.gov/nwaa-data/data"
 _WATERUSE_HOST = httpx.URL(WATERUSE_URL).host
 # Hosts a ``rel="next"`` cursor may name for this same service; each is
-# rewritten to :data:`_WATERUSE_HOST` rather than followed as given.
+# rewritten to :data:`_WATERUSE_HOST` before it is followed.
 _WATERUSE_HOST_ALIASES = frozenset({_WATERUSE_HOST, "water.usgs.gov"})
 
 #: Water-use models (categories) served by the NWDC. The catalog at
@@ -94,8 +94,8 @@ TIME_RESOLUTIONS = ("monthly", "annualcy", "annualwy")
 #: independently, so a rate-limit episode produces this number times the retry
 #: count of requests; the NWDC returns no rate-limit errors at this level (verified by
 #: stress test) and higher has not been tested. Any configured concurrency
-#: overrides it -- see :func:`dataretrieval.configuration.concurrency` for why the
-#: general setting outranks a module's default rather than the reverse.
+#: overrides it; see :func:`dataretrieval.configuration.concurrency` for why the
+#: general setting outranks a module's default.
 DEFAULT_CONCURRENT_REQUESTS = 4
 
 
@@ -123,9 +123,9 @@ def get_wateruse(
     them into one frame.
 
     Each selector also accepts a list of values. The NWDC queries one area per
-    request, so a list is fanned out into one request per value — up to the
-    effective ``concurrency`` setting in parallel, defaulting to
-    :data:`DEFAULT_CONCURRENT_REQUESTS` for this service — and the results are
+    request, so a list is fanned out into one request per value (up to the
+    effective ``concurrency`` setting concurrently, defaulting to
+    :data:`DEFAULT_CONCURRENT_REQUESTS` for this service), and the results are
     concatenated in the order given. That cap resolves through the
     configuration chain, so it can be raised or lowered for this service alone
     (``configure(NwdcConfiguration(concurrency=2))``, or an ``[nwdc]`` table in
@@ -153,7 +153,7 @@ def get_wateruse(
         (``"Wisconsin"``), a two-letter postal code (``"WI"``), or a two-digit ANSI/FIPS
         code (``"55"`` or ``55``), matching :func:`dataretrieval.ngwmn.get_sites`.
     county : string or iterable, optional
-        One or more five-digit county FIPS codes — state FIPS + county FIPS,
+        One or more five-digit county FIPS codes (state FIPS + county FIPS),
         e.g. ``"55025"`` for Dane County, Wisconsin.
     huc : string or iterable, optional
         One or more hydrologic unit codes. Each code's level is taken from its
@@ -205,7 +205,7 @@ def get_wateruse(
         :func:`dataretrieval.exceptions.error_for_status`). A transient 429,
         5xx, or recoverable connection failure that exhausts inline retries is
         raised as a resumable
-        :class:`~dataretrieval.interruptions.FanOutInterrupted`; a deterministic
+        :class:`~dataretrieval.interruptions.FanOutInterrupted`; a permanent
         connection failure (for example, a permanently unresolvable host)
         remains a :class:`~dataretrieval.exceptions.NetworkError`.
 
@@ -241,7 +241,7 @@ def get_wateruse(
     base_params = {k: v for k, v in base_params.items() if v is not None}
 
     # An ``NwdcConfiguration(base_url=...)`` from an enclosing block, or this
-    # service's own endpoint, passed to every request and the page walk
+    # service's own endpoint, passed to every request and to pagination
     # (ADR 0011).
     service_url = _configuration.base_url(adapter="nwdc", default=WATERUSE_URL)
 
@@ -268,8 +268,8 @@ _HUC_LENGTHS = (2, 4, 6, 8, 10, 12)
 # A value may be a single code or a list; ``_as_list`` normalizes both (``state``
 # additionally normalizes to the two-letter postal code, and ``to_state`` may
 # itself return a scalar or list, which ``_as_list`` flattens the same way).
-# Since NWDC takes one location per request, a list value fans out — one request
-# per location (see :func:`_fan_out`).
+# Since NWDC takes one location per request, a list value fans out into one
+# request per location (see :func:`_fan_out`).
 _LOCATION_BUILDERS: dict[str, Callable[[Any], list[str]]] = {
     "state": lambda v: [f"stateCd:{c}" for c in _as_list(to_state(v, to="postal"))],
     "county": lambda v: [f"countyCd:{_validate_county(c)}" for c in _as_list(v)],
@@ -288,7 +288,7 @@ def _resolve_locations(
     single value or a list. ``state`` is normalized to the two-letter postal
     code ``stateCd`` requires; ``county`` is a five-digit FIPS code; and a
     ``huc`` code's length selects its level (``huc2`` … ``huc12``). Returns one
-    location string per value — the caller issues one request per location.
+    location string per value; the caller issues one request per location.
     """
     selectors = {"state": state, "county": county, "huc": huc}
     name, value = require_exactly_one(selectors, context="as the query's location")
@@ -346,7 +346,8 @@ def _fan_out(
     This function is only the NWDC-specific half: parse a CSV page and read
     its ``Link`` header cursor, follow that cursor, raise the typed error
     that includes the NWDC ``detail``, and shape the result.
-    :func:`~dataretrieval.transport.pagination.run_paginated` owns the rest.
+    :func:`~dataretrieval.transport.pagination.run_paginated` supplies the
+    pagination loop, the HTTP client, retry, and the fan-out across requests.
 
     The plan is the request list itself: the NWDC accepts one ``location=``
     per request, so the caller's locations are already separate (ADR 0008).
@@ -386,15 +387,15 @@ def _fan_out(
 def _read_csv_page(response: httpx.Response) -> pd.DataFrame:
     """Parse one CSV page through the shared code-preserving reader.
 
-    ``huc12_id`` is a code column by name, so its leading zeros survive
+    ``huc12_id`` is a code column by name, so its leading zeros are preserved
     (``"010900020502"``).
     """
     try:
         return read_code_csv(response.text)
     except pd.errors.EmptyDataError as exc:
         # NWDC normally signals "no data" with a 400 (handled above) or rows of
-        # zeros, never an empty body — but keep the typed-error contract if it
-        # ever returns one rather than leaking a bare pandas exception.
+        # zeros. An empty body still raises ``DataRetrievalError``, so the caller
+        # does not receive a bare pandas exception.
         raise DataRetrievalError(
             f"NWDC returned an empty response body (URL: {response.url}). "
             "The service signals 'no data' with a 400 or with zero-valued "
@@ -414,13 +415,13 @@ def _next_page_url(
     from, and the bare ``water.usgs.gov`` host is rewritten to the public
     ``api.water.usgs.gov`` gateway (over https, whatever scheme the link used) so the
     follow-up request is sent to the API. Only a cursor that still names another host
-    after that is refused -- following it would send Water Use requests, and any
+    after that is rejected, because following it would send Water Use requests, and any
     credentials on them, to a host the caller never asked for.
 
     ``host`` is the host this call sends requests to, which is not the
     NWDC's when a ``configure`` block redirected the adapter. The alias list and
-    the rewrite are facts about *this* service -- no other host serves
-    ``water.usgs.gov`` -- so a redirected call gets the general rule instead:
+    the rewrite are facts about *this* service (no other host serves
+    ``water.usgs.gov``), so a redirected call gets the general rule instead:
     follow a link only back to the host that served the page. Applying the
     NWDC's rewrite there would send page two of a mirrored query to the USGS.
     """
@@ -452,7 +453,7 @@ def _nwdc_error_detail(response: httpx.Response) -> str | None:
     detail = body.get("detail") if isinstance(body, dict) else None
     if not isinstance(detail, str):
         # A validation envelope gives ``detail`` as a list of error objects;
-        # only prose belongs in a message.
+        # only a string can appear in a message.
         return None
     if detail.startswith("Invalid model name"):
         # The service names the rejected value but not the accepted ones.
@@ -465,11 +466,10 @@ class NwdcConfiguration(_Concurrent, _Redirectable, _Retrying, BaseConfiguration
     """Settings for NWDC calls alone.
 
     No ``parallel_chunks``: the NWDC is a plain CSV service, so a query
-    fans out per location rather than being divided along a URL byte
-    budget. There is nothing for the planner to divide more finely.
+    fans out per location. There is nothing for the planner to divide more
+    finely.
 
-    Declared here rather than in :mod:`dataretrieval.configuration`
-    (ADR 0011).
+    Declared here, in the module that reads it (ADR 0011).
 
     Parameters
     ----------
@@ -479,12 +479,12 @@ class NwdcConfiguration(_Concurrent, _Redirectable, _Retrying, BaseConfiguration
         Seconds a call may go without receiving any data before retrying
         stops.
     base_url : str, optional
-        Endpoint to send NWDC requests to, instead of the service's own
-        (``WATERUSE_URL``). A ``rel="next"`` cursor is then followed only
+        Endpoint to send NWDC requests to, replacing
+        ``WATERUSE_URL``. A ``rel="next"`` cursor is then followed only
         back to that host, since the service's own host aliases mean
-        nothing there. Code only: the file and the environment refuse it.
+        nothing there. Code only: the file and the environment reject it.
     concurrency : int or str, optional
-        Cap on simultaneous sub-requests, or ``"unbounded"``.
+        Maximum number of chunks fetched concurrently, or ``"unbounded"``.
     """
 
     adapter: ClassVar[str] = "nwdc"

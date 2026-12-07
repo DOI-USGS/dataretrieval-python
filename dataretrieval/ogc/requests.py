@@ -1,7 +1,7 @@
 """OGC argument normalization and HTTP request construction.
 
-The API to target and its quirks are explicit parameters (``base_url``,
-``dialect``) -- construction takes everything it needs as parameters.
+The API to target and its dialect are explicit parameters (``base_url``,
+``dialect``), so construction takes everything it needs as parameters.
 Queryables and schema execution are in :mod:`dataretrieval.ogc.schema` and are
 not re-exported here,
 so this module does not depend on the part of OGC that executes HTTP (ADR 0007).
@@ -26,9 +26,9 @@ from dataretrieval.transport.http import default_headers as _default_headers
 # ---------------------------------------------------------------------------
 
 # ``AGENCY-ID``: a hyphen-separated agency prefix and local id. The local id
-# may itself contain hyphens (``\S+`` after the first separator) — NGWMN
-# aggregates many non-USGS agencies whose local ids are not only digits, so
-# only the agency prefix is constrained to be hyphen/space-free.
+# may itself contain hyphens (``\S+`` after the first separator), because NGWMN
+# aggregates many non-USGS agencies whose local ids are not only digits. Only the
+# agency prefix is constrained to be hyphen/space-free.
 _MONITORING_LOCATION_ID_RE = re.compile(r"[^-\s]+-\S+")
 
 
@@ -54,7 +54,7 @@ def _switch_arg_id(ls: dict[str, Any], id_name: str, collection: str) -> dict[st
 def _switch_properties_id(
     properties: list[str] | None, id_name: str, collection: str
 ) -> list[str]:
-    """Build the wire ``properties`` list, dropping every id alias and
+    """Build the ``properties`` list sent to the API, dropping every id alias and
     ``geometry``."""
     if not properties:
         return []
@@ -80,7 +80,7 @@ def _cql2_param(args: dict[str, Any], json_filter: dict[str, Any] | None = None)
 
 def _pop_json_filter(params: dict[str, Any]) -> dict[str, Any] | None:
     """Remove a ``filter_lang="cql-json"`` filter from ``params`` and return it
-    parsed, for the POST body: the APIs answer one in the URL with HTTP 400."""
+    parsed, for the POST body, because the APIs return HTTP 400 for one in the URL."""
     if params.get("filter_lang") != "cql-json" or "filter" not in params:
         return None
     del params["filter_lang"]
@@ -198,7 +198,7 @@ def _construct_api_requests(
 
     ``base_url`` is required: this package is API-neutral and names no API of
     its own, so the adapter naming the collection also names the API it targets.
-    ``dialect`` defaults to a plain OGC API with no per-collection quirks.
+    ``dialect`` defaults to a plain OGC API with no per-collection differences.
     """
     service_url = _items_url(collection, base_url)
     if dialect is None:
@@ -218,7 +218,7 @@ def _construct_api_requests(
         kwargs, use_cql2=dialect.lists_as_cql2
     )
     if post_params and params.get("filter"):
-        # The server ignores a POST body when the URL carries a text filter.
+        # The server ignores a POST body when the URL has a text filter.
         params["filter"] = _and_in_clauses(post_params, params["filter"])
         post_params = {}
 
@@ -376,8 +376,8 @@ def prepare_request_args(
     normalized unless exempted.
 
     ``extra_no_normalize`` *adds* to the engine's own
-    :data:`_NO_NORMALIZE_PARAMS` rather than replacing it, so an adapter names
-    only the params it owns and cannot drop the date-range exemptions
+    :data:`_NO_NORMALIZE_PARAMS`, so an adapter names
+    only the params it defines and cannot drop the date-range exemptions
     by omitting them.
     """
     no_normalize = _NO_NORMALIZE_PARAMS | frozenset(extra_no_normalize)
