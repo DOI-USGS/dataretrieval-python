@@ -16,6 +16,7 @@ from typing import Any
 
 import httpx
 
+from dataretrieval._deprecation import REMOVALS, warn_deprecated
 from dataretrieval.ogc.dates import _DATE_RANGE_PARAMS, _format_api_dates
 from dataretrieval.ogc.filters import _cql_in_clause
 from dataretrieval.ogc.policy import DEFAULT_DIALECT, OgcDialect
@@ -37,10 +38,37 @@ _MONITORING_LOCATION_ID_RE = re.compile(r"[^-\s]+-\S+")
 # ---------------------------------------------------------------------------
 
 
+def _derived_id(collection: str) -> str:
+    """The deprecated spelling of a collection's id: the collection name with
+    underscores, plus ``_id`` (``peaks`` becomes ``peaks_id``)."""
+    return collection.replace("-", "_") + "_id"
+
+
+def _warn_derived_id(derived: str, id_name: str, *, kind: str) -> None:
+    """Announce that a caller used the derived id spelling where ``id_name`` is the
+    collection's id. Nothing is announced when the two are the same name."""
+    if derived == id_name:
+        return
+    warn_deprecated(
+        f"The {derived!r} {kind}",
+        replacement=repr(id_name),
+        removal=REMOVALS["ogc.derived_id_alias"],
+        # The caller's frame is five up from here: this helper, its switch
+        # function, the engine's ``get_ogc_data``, the adapter's wrapper, and the
+        # public getter all sit between it and the warning.
+        stacklevel=6,
+    )
+
+
 def _switch_arg_id(ls: dict[str, Any], id_name: str, collection: str) -> dict[str, Any]:
     """Switch argument id from its package-specific identifier to the
-    standardized "id" key that the API accepts."""
-    collection_id = collection.replace("-", "_") + "_id"
+    standardized "id" key that the API accepts.
+
+    The derived spelling (:func:`_derived_id`) is still accepted, with a
+    ``DeprecationWarning`` unless it is the same name as ``id_name``."""
+    collection_id = _derived_id(collection)
+    if collection_id in ls:
+        _warn_derived_id(collection_id, id_name, kind="argument")
     if "id" not in ls:
         if collection_id in ls:
             ls["id"] = ls[collection_id]
@@ -55,12 +83,15 @@ def _switch_properties_id(
     properties: list[str] | None, id_name: str, collection: str
 ) -> list[str]:
     """Build the ``properties`` list sent to the API, dropping every id alias and
-    ``geometry``."""
+    ``geometry``. The derived spelling is dropped with a ``DeprecationWarning``
+    unless it is the same name as ``id_name``."""
     if not properties:
         return []
-    collection_id = collection.replace("-", "_") + "_id"
+    collection_id = _derived_id(collection)
     drop = {"id", "geometry", id_name, collection_id}
-    normalized = (p.replace("-", "_") for p in properties)
+    normalized = [p.replace("-", "_") for p in properties]
+    if collection_id in normalized:
+        _warn_derived_id(collection_id, id_name, kind="property")
     return [p for p in normalized if p not in drop]
 
 

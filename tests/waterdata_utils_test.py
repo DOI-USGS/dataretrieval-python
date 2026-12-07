@@ -1767,17 +1767,69 @@ class TestWireIdSwitch:
     dropping an alias without moving its value to ``id`` sends an
     unfiltered query."""
 
-    def test_the_collection_scoped_spelling_becomes_id(self):
+    def test_the_collection_scoped_spelling_becomes_id_with_a_warning(self):
         from dataretrieval.ogc.requests import _switch_arg_id
 
         # The collection-derived name takes precedence over the getter's own
-        # id_name.
-        out = _switch_arg_id(
-            {"monitoring_locations_id": "USGS-01646500"},
-            "some_other_id",
-            "monitoring-locations",
-        )
+        # id_name, and is deprecated because it differs from the mapped name.
+        with pytest.warns(DeprecationWarning, match=r"'monitoring_locations_id'.*"):
+            out = _switch_arg_id(
+                {"monitoring_locations_id": "USGS-01646500"},
+                "monitoring_location_id",
+                "monitoring-locations",
+            )
         assert out == {"id": "USGS-01646500"}
+
+    def test_the_warning_names_the_replacement_and_the_horizon(self):
+        from dataretrieval._deprecation import REMOVALS
+        from dataretrieval.ogc.requests import _switch_arg_id
+
+        with pytest.warns(DeprecationWarning) as record:
+            _switch_arg_id({"peaks_id": "X"}, "peak_id", "peaks")
+        message = str(record[0].message)
+        assert "'peak_id'" in message
+        assert REMOVALS["ogc.derived_id_alias"] in message
+
+    def test_a_derived_name_equal_to_the_mapped_name_does_not_warn(self):
+        from dataretrieval.ogc.requests import _switch_arg_id
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            out = _switch_arg_id({"daily_id": "X"}, "daily_id", "daily")
+        assert out == {"id": "X"}
+
+    def test_the_derived_property_name_is_dropped_with_a_warning(self):
+        from dataretrieval.ogc.requests import _switch_properties_id
+
+        with pytest.warns(DeprecationWarning, match="'peaks_id' property"):
+            out = _switch_properties_id(["peaks_id", "value"], "peak_id", "peaks")
+        assert out == ["value"]
+
+    def test_the_mapped_property_name_is_dropped_without_a_warning(self):
+        from dataretrieval.ogc.requests import _switch_properties_id
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            out = _switch_properties_id(["peak_id", "value"], "peak_id", "peaks")
+        assert out == ["value"]
+
+    def test_a_getter_attributes_the_warning_to_the_callers_line(self, monkeypatch):
+        """Both the typed argument path and ``properties`` reach the switch
+        through five internal frames; the warning must point at the call."""
+        from dataretrieval import waterdata
+
+        class NoRequest(Exception):
+            pass
+
+        def refuse(*args, **kwargs):
+            raise NoRequest
+
+        monkeypatch.setattr("httpx.AsyncClient.send", refuse)
+        for kwargs in ({"peaks_id": "X"}, {"properties": ["peaks_id", "value"]}):
+            with pytest.warns(DeprecationWarning) as record:
+                with pytest.raises(NoRequest):
+                    waterdata.get_peaks(**kwargs)
+            assert record[0].filename == __file__
 
     def test_the_getters_own_id_name_becomes_id(self):
         """A getter whose id argument is not the collection name + ``_id``
