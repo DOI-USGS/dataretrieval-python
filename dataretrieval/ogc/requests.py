@@ -69,11 +69,9 @@ def _switch_arg_id(ls: dict[str, Any], id_name: str, collection: str) -> dict[st
     collection_id = _derived_id(collection)
     if collection_id in ls:
         _warn_derived_id(collection_id, id_name, kind="argument")
-    if "id" not in ls:
-        if collection_id in ls:
-            ls["id"] = ls[collection_id]
-        elif id_name in ls:
-            ls["id"] = ls[id_name]
+        ls.setdefault("id", ls[collection_id])
+    elif id_name in ls:
+        ls.setdefault("id", ls[id_name])
     ls.pop(collection_id, None)
     ls.pop(id_name, None)
     return ls
