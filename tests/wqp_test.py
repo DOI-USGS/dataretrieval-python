@@ -1,6 +1,7 @@
 import datetime
 from unittest import mock
 
+import httpx
 import pytest
 from pandas import DataFrame
 from pandas.testing import assert_frame_equal
@@ -8,10 +9,11 @@ from pandas.testing import assert_frame_equal
 import dataretrieval
 import dataretrieval.wqp as wqp
 from dataretrieval._csv import read_code_csv
-from dataretrieval.exceptions import DataCurrencyWarning
+from dataretrieval.exceptions import DataCurrencyWarning, DataRetrievalError
 from dataretrieval.wqp import (
     WQP_Metadata,
     _check_kwargs,
+    _wqp_error_detail,
     get_results,
     what_activities,
     what_activity_metrics,
@@ -224,6 +226,88 @@ def test_what_sites_sends_numbers_and_booleans_as_wqp_spells_them(httpx_mock, le
     assert params["sorted"] == "no"
 
 
+@pytest.mark.parametrize("legacy", [True, False])
+def test_what_sites_joins_a_sequence_bbox_with_commas(httpx_mock, legacy):
+    """Both interfaces accept a box only as one comma-separated value."""
+    with open("tests/data/wqp_sites.txt", encoding="utf-8") as text:
+        httpx_mock.add_response(method="GET", text=text.read())
+
+    what_sites(legacy=legacy, bBox=[-92.8, 44.2, -88.9, 46.0])
+
+    params = httpx_mock.get_requests()[-1].url.params
+    assert params.get_list("bBox") == ["-92.8,44.2,-88.9,46.0"]
+
+
+def test_wqp_rejection_reason_is_in_the_raised_message(httpx_mock):
+    """The legacy interface sends its reason in a Warning header only."""
+    reason = "The value of bBox=-92.8;44.2 is not a valid bounding box."
+    httpx_mock.add_response(
+        method="GET", status_code=400, headers={"Warning": f'299 WQP "{reason}"'}
+    )
+
+    with pytest.raises(DataRetrievalError, match=r"HTTP 400 Bad Request: The value"):
+        what_sites(siteid="USGS-01646500")
+
+
+@pytest.mark.parametrize(
+    ("headers", "body", "expected"),
+    [
+        pytest.param(
+            {"Warning": '299 WQP "First reason.", 299 WQP "Second reason."'},
+            "",
+            "First reason.; Second reason.",
+            id="two-warnings",
+        ),
+        pytest.param(
+            [("Warning", '299 WQP "First reason."'), ("Warning", '299 WQP "Second."')],
+            "",
+            "First reason.; Second.",
+            id="two-warning-headers",
+        ),
+        pytest.param(
+            {"Content-Type": "text/plain"},
+            "Invalid request (id 'a1'): The value of lat=nan is not between "
+            "-90 and 90.\nmore detail\n",
+            "Invalid request (id 'a1'): The value of lat=nan is not between "
+            "-90 and 90.",
+            id="wqx3-text-body",
+        ),
+        pytest.param(
+            # As WQP sent it for sorted='a"b\"c'.
+            {"Warning": r'''299 WQP "The value of sorted=a'b\'c is bad"'''},
+            "",
+            r"The value of sorted=a'b\'c is bad",
+            id="backslash-kept",
+        ),
+        pytest.param(
+            {"Warning": '299 WQP "Bad value." "Wed, 21 Oct 2026 07:28:00 GMT"'},
+            "",
+            "Bad value.",
+            id="warn-date",
+        ),
+        pytest.param(
+            {"Warning": '214 proxy "Changed"', "Content-Type": "text/plain"},
+            "Invalid request (id 'a1'): The value of lat=nan is bad.\n",
+            "Invalid request (id 'a1'): The value of lat=nan is bad.",
+            id="proxy-warning-and-wqx3-body",
+        ),
+        pytest.param(
+            {"Content-Type": "Text/Plain; charset=UTF-8"},
+            "First line.\r\nSecond line.\r\n",
+            "First line.",
+            id="crlf-text-body",
+        ),
+        pytest.param({"Content-Type": "text/plain"}, "", None, id="empty-text-body"),
+        pytest.param(
+            {"Content-Type": "text/html"}, "<html>error</html>", None, id="html-body"
+        ),
+    ],
+)
+def test_wqp_error_detail(headers, body, expected):
+    response = httpx.Response(500, headers=headers, text=body)
+    assert _wqp_error_detail(response) == expected
+
+
 def test_wqx3_what_sites_repeats_list_query_parameters(httpx_mock):
     """The WQX3 serializer also applies to metadata search endpoints."""
     with open("tests/data/wqp_sites.txt", encoding="utf-8") as text:
@@ -375,6 +459,18 @@ def test_check_kwargs():
     kwargs = {"mimeType": "foo"}
     with pytest.raises(ValueError):
         kwargs = _check_kwargs(kwargs)
+
+
+@pytest.mark.parametrize("value", [True, "yes", "YES", "Yes"])
+def test_check_kwargs_refuses_a_zip_archive(value):
+    """WQP returns a zip archive for zip=yes, and the CSV parser cannot read it."""
+    with pytest.raises(NotImplementedError, match="Omit zip"):
+        _check_kwargs({"zip": value})
+
+
+@pytest.mark.parametrize("value", [False, "no", 1])
+def test_check_kwargs_keeps_zip_off(value):
+    assert _check_kwargs({"zip": value})["zip"] == value
 
 
 @pytest.mark.parametrize(
