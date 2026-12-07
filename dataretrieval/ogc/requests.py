@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 from collections.abc import Iterable, Mapping
+from types import FrameType
 from typing import Any
 
 import httpx
@@ -39,13 +41,13 @@ _MONITORING_LOCATION_ID_RE = re.compile(r"[^-\s]+-\S+")
 
 
 def _derived_id(collection: str) -> str:
-    """The deprecated spelling of a collection's id: the collection name with
+    """The deprecated name of a collection's id: the collection name with
     underscores, plus ``_id`` (``peaks`` becomes ``peaks_id``)."""
     return collection.replace("-", "_") + "_id"
 
 
 def _warn_derived_id(derived: str, id_name: str, *, kind: str) -> None:
-    """Announce that a caller used the derived id spelling where ``id_name`` is the
+    """Announce that a caller used the derived id name where ``id_name`` is the
     collection's id. Nothing is announced when the two are the same name."""
     if derived == id_name:
         return
@@ -53,18 +55,32 @@ def _warn_derived_id(derived: str, id_name: str, *, kind: str) -> None:
         f"The {derived!r} {kind}",
         replacement=repr(id_name),
         removal=REMOVALS["ogc.derived_id_alias"],
-        # The caller's frame is five up from here: this helper, its switch
-        # function, the engine's ``get_ogc_data``, the adapter's wrapper, and the
-        # public getter all sit between it and the warning.
-        stacklevel=6,
+        stacklevel=_first_frame_outside_package(),
     )
+
+
+def _first_frame_outside_package() -> int:
+    """The ``stacklevel`` of the nearest caller outside ``dataretrieval``.
+
+    The number of package frames above :func:`_warn_derived_id` differs between
+    the typed getters, ``get_cql`` and ``get_reference_table``, so it is counted
+    rather than fixed. ``warn_deprecated`` adds one frame of its own.
+    """
+    frame: FrameType | None = sys._getframe(1)
+    level = 1
+    while frame is not None and frame.f_globals.get("__name__", "").startswith(
+        "dataretrieval"
+    ):
+        frame = frame.f_back
+        level += 1
+    return level
 
 
 def _switch_arg_id(ls: dict[str, Any], id_name: str, collection: str) -> dict[str, Any]:
     """Switch argument id from its package-specific identifier to the
     standardized "id" key that the API accepts.
 
-    The derived spelling (:func:`_derived_id`) is still accepted, with a
+    The derived name (:func:`_derived_id`) is still accepted, with a
     ``DeprecationWarning`` unless it is the same name as ``id_name``."""
     collection_id = _derived_id(collection)
     if collection_id in ls:
@@ -81,7 +97,7 @@ def _switch_properties_id(
     properties: list[str] | None, id_name: str, collection: str
 ) -> list[str]:
     """Build the ``properties`` list sent to the API, dropping every id alias and
-    ``geometry``. The derived spelling is dropped with a ``DeprecationWarning``
+    ``geometry``. The derived name is dropped with a ``DeprecationWarning``
     unless it is the same name as ``id_name``."""
     if not properties:
         return []
