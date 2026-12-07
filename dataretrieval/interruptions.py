@@ -303,9 +303,9 @@ def _permanent_failure(exc: BaseException) -> bool:
 def _certificate_rejected(exc: BaseException) -> bool:
     """Whether a transport failure is a server certificate the trust store rejected.
 
-    One of the :func:`_deterministic_failure` cases, asked separately so the error
+    One of the :func:`_permanent_failure` cases, checked separately so the error
     message can name its remedy. httpcore chains the ``ssl`` error implicitly, so
-    ``__context__`` is walked.
+    the search follows ``__context__``.
     """
     return any(
         isinstance(current, ssl.SSLCertVerificationError)

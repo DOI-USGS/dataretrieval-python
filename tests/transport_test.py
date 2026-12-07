@@ -606,9 +606,9 @@ def _certificate_failure() -> httpx.ConnectError:
 def test_certificate_failure_is_neither_retried_nor_resumable() -> None:
     """A rejected certificate is rejected again on every attempt.
 
-    Classed as transient, it spent the retry budget and then surfaced as a
-    ``ServiceInterrupted`` telling the caller to resume once the service
-    recovers, when the fault is in the local trust store.
+    When it was classed as transient, it used the whole retry budget and was then
+    raised as a ``ServiceInterrupted`` that advised the caller to resume once the
+    service recovers, although the fault is in the local trust store.
     """
     from dataretrieval.interruptions import _classify_chunk_error
 
@@ -617,7 +617,7 @@ def test_certificate_failure_is_neither_retried_nor_resumable() -> None:
 
 
 def test_certificate_failure_names_the_fix() -> None:
-    """The fan-out raises a ``NetworkError`` whose message says what to change.
+    """The fan-out raises a ``NetworkError`` whose message states what to change.
 
     The query has no ``canonical_url`` (nothing was chunked), so the message
     names the failed request's URL rather than a placeholder.
@@ -645,7 +645,7 @@ def test_certificate_failure_names_the_fix() -> None:
 
 
 def test_other_connection_failures_get_no_certificate_advice() -> None:
-    """Only a certificate rejection is told to change the trust store."""
+    """Only a certificate rejection gets advice to change the trust store."""
     message = str(network_error(_FAILED_URL, httpx.ConnectTimeout("timed out")))
 
     assert message == f"Could not reach the service at {_FAILED_URL}: timed out"
@@ -654,7 +654,7 @@ def test_other_connection_failures_get_no_certificate_advice() -> None:
 @pytest.mark.parametrize(
     ("canonical_url", "request_url", "named"),
     [
-        # The query's own URL wins over the chunk that happened to fail.
+        # The query's URL is reported in preference to the failed chunk's URL.
         ("https://example.test/query", _FAILED_URL, "https://example.test/query"),
         (None, _FAILED_URL, _FAILED_URL),
         # An error raised with no request attached has no URL to report.

@@ -142,10 +142,10 @@ def active_client() -> httpx.AsyncClient | None:
 
 
 def _failed_url(canonical_url: str | None, exc: httpx.TransportError) -> str:
-    """Name the URL a transport failure reached for.
+    """Return the URL a failed transport request was sent to.
 
     A query that needed no chunking plan has no ``canonical_url``; the failed
-    request still carries its own, which tells the caller far more than a
+    request still has its own URL, which is more useful to the caller than a
     placeholder.
     """
     if canonical_url:

@@ -32,7 +32,7 @@ Certificate verification failures
 
 A ``NetworkError`` whose message contains ``CERTIFICATE_VERIFY_FAILED`` means
 Python does not trust the certificate the server presented. The usual cause is a
-network that intercepts HTTPS -- common on agency and corporate networks -- and
+network that intercepts HTTPS (common on agency and corporate networks) and
 re-signs it with a root certificate that your operating system trusts but
 Python's default bundle (``certifi``) does not contain. Retrying fails the same
 way, so the error is raised immediately rather than retried.
