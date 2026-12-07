@@ -151,9 +151,9 @@ print(f"Retrieved {len(df)} continuous gage height measurements")
 #### Speeding up large downloads with `parallel_chunks`
 
 By default the getters split a multi-value query into as few chunks (the
-requests a query is split into) as the service's ~8 KB limit on request size
-(URL plus body) allows. Each
-chunk pages through its own results in sequence, so for a **large, paginated**
+requests a query is split into) as fit in about 8 KB per request. The service
+rejects URLs longer than that (HTTP 414), so the getters cap each request's URL
+and body together at 8,000 bytes. Each chunk pages through its own results in sequence, so for a **large, paginated**
 download, dividing the query into more, smaller chunks lets the getter fetch those
 pages **concurrently**. `parallel_chunks(n)` opts a single call into that finer
 split: up to `n` chunks. The finer split helps only when the
