@@ -370,7 +370,7 @@ def get_ogc_data(
             adapter=adapter,
         ).resume()
 
-    # Bind the API target and quirks into the request builder, fetcher, and range
+    # Bind the API target and dialect into the request builder, fetcher, and range
     # reader the same way ``finalize`` binds its own state: with
     # ``functools.partial``.
     # The plan sizes candidate chunks and a later ``exc.call.resume()``
@@ -400,8 +400,8 @@ def get_ogc_data(
         adapter=adapter,
         read_range=read_range,
     )(fetch)
-    # No progress block here: the executor that emits the events owns the line
-    # (see :meth:`~dataretrieval.transport.fanout.FanOut.resume`).
+    # No progress block here: the executor that emits the events manages the progress
+    # line (see :meth:`~dataretrieval.transport.fanout.FanOut.resume`).
     return run(args, finalize=finalize)
 
 

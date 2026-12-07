@@ -77,7 +77,7 @@ _OGC_URL_BYTE_LIMIT = 8000
 @contextmanager
 def parallel_chunks(n: int) -> Iterator[None]:
     """
-    Fan the OGC getters' requests out into ``n`` parallel chunks.
+    Fan the OGC getters' requests out into ``n`` chunks run concurrently.
 
     By default the Water Data / NGWMN getters chunk a request only as much as the
     server's ~8 KB URL-byte limit forces, so the plan has the fewest chunks that fit.
@@ -99,8 +99,8 @@ def parallel_chunks(n: int) -> Iterator[None]:
     duration such as ``"P7D"``, an open interval, and an interval shorter than
     two chunks are not divided.
 
-    A per-call setting rather than an environment variable, and scoped to a
-    ``with`` block: ADR 0009. Outside any block the getters use the
+    A per-call setting scoped to a ``with`` block, with no environment
+    variable (ADR 0009). Outside any block the getters use the
     conservative default. Only the OGC getters (Water Data, NGWMN) read this;
     wrapping a call to any other adapter in the block is a no-op.
 
@@ -109,14 +109,13 @@ def parallel_chunks(n: int) -> Iterator[None]:
     n : int
         The number of chunks to fan the whole call out into: a positive integer such as
         ``2``, ``8``, or ``32``. It caps the plan's *total* chunk count (the cartesian
-        product across every multi-value argument and the time interval combined, not
-        per argument), so several arguments cannot multiply past it. The cap is a
-        ceiling, never exceeded: the actual count is bounded below by what the ~8 KB
-        URL limit already forces and above by ``n``. So an ``n`` larger than the input
-        allows yields one chunk per value, or with a time interval one per value and
-        shortest time chunk, and the total may be somewhat below ``n`` because
-        splits are whole (the plan can't always divide evenly onto ``n``). ``n=1``
-        requests no extra fan-out.
+        product across every multi-value argument and the time interval combined), so
+        several arguments cannot multiply past it. The cap is a ceiling, never
+        exceeded: the actual count is bounded below by what the ~8 KB URL limit already
+        forces and above by ``n``. So an ``n`` larger than the input allows yields one
+        chunk per value, or with a time interval one per value and shortest time
+        chunk, and the total may be somewhat below ``n`` because splits are whole (the
+        plan can't always divide evenly onto ``n``). ``n=1`` requests no extra fan-out.
 
         Each chunk fetches at least one page, so each counts as at least one
         request against your hourly rate limit, and a larger ``n`` uses more

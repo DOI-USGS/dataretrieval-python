@@ -251,9 +251,9 @@ def test_engine_request_import_surface_does_not_grow() -> None:
 
 
 def test_chunk_planner_has_no_date_handling() -> None:
-    """The chunk planner divides axes without knowing what they measure.
+    """The chunk planner divides axes without information about what they measure.
 
-    A date import in the planner means that knowledge has moved back into it,
+    A date import in the planner means that date handling has moved back into it,
     and a new dimension would again need an edit to ``ChunkPlan``. The
     ``ogc-planner-dimension-neutral`` contract in ``.importlinter`` forbids the
     import of ``ogc.dates``; this checks the standard-library and pandas date
@@ -280,7 +280,7 @@ def test_chunk_planner_has_no_date_handling() -> None:
     )
 
 
-# --- Seams that are about symbols and call sites, not module direction ---
+# --- Seams that are about symbols and call sites ---
 
 
 def test_ngwmn_uses_ogc_facade() -> None:

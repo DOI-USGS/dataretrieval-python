@@ -2578,7 +2578,7 @@ def test_time_axis_leaves_an_interval_shorter_than_two_chunks(value, chunk_days)
 
 
 def test_time_axis_chunks_are_no_shorter_than_the_shortest_time_chunk():
-    """The shortest time chunk caps the run count below ``n``: a year holds
+    """The shortest time chunk caps the run count below ``n``: a year contains
     12 30-day chunks."""
     plan = ChunkPlan(
         {"time": "2023-01-01/2023-12-31"},

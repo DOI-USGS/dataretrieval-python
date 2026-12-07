@@ -150,18 +150,18 @@ print(f"Retrieved {len(df)} continuous gage height measurements")
 
 #### Speeding up large downloads with `parallel_chunks`
 
-By default the getters split a multi-value request only as far as the server's
-~8 KB URL limit forces — the fewest sub-requests. For a **large, paginated**
-pull, that default is needlessly conservative: every sub-request pages through
-its own results, so dividing the query into more, smaller sub-requests lets
-those pages be fetched **in parallel**. `parallel_chunks(n)` opts a single call
-into that finer split, fanning it out into `n` sub-requests. The finer split
-helps only when the result is large enough to span many pages *and* the query
-has something to divide: a multi-value argument, such as a list of monitoring
-locations, or the closed `time` interval of continuous or daily values, which
-is divided into runs of whole days. On a small query — or one with nothing to
-split — it only adds requests, so
-`parallel_chunks` is a deliberate, scoped `with` block, never the default.
+By default the getters split a multi-value request into as few chunks (the
+requests a query is split into) as the server's ~8 KB URL limit allows. Each
+chunk pages through its own results in sequence, so for a **large, paginated**
+pull, dividing the query into more, smaller chunks lets the getter fetch those
+pages **concurrently**. `parallel_chunks(n)` opts a single call into that finer
+split, fanning it out into `n` chunks. The finer split helps only when the
+result is large enough to span many pages *and* the query has something to
+divide: a multi-value argument, such as a list of monitoring locations, or the
+closed `time` interval of continuous or daily values, which is divided into runs
+of whole days. On a small query, or one with nothing to split, it only adds
+requests, so `parallel_chunks` applies only to the calls inside its `with`
+block.
 
 ```python
 from dataretrieval import waterdata
@@ -178,10 +178,10 @@ with waterdata.parallel_chunks(32):  # request up to 32 optional chunks
     )
 ```
 
-`n` is the number of sub-requests to fan the call out into, capped by how many
+`n` is the number of chunks to fan the call out into, capped by how many
 values there are to split and by how many shortest chunks the `time` interval
-holds. Each sub-request costs a request against your hourly
-[rate limit](https://api.waterdata.usgs.gov/signup/). How many run *at once* is
+contains. Each chunk counts as one request against your hourly
+[rate limit](https://api.waterdata.usgs.gov/signup/). How many run concurrently is
 capped separately by `API_USGS_CONCURRENT` (default 32), so the useful range is
 roughly `2` up to that value.
 
@@ -222,7 +222,7 @@ the interval then multiplies the chunk count by the largest whole factor of `n`
 that is left.
 
 A continuous chunk is at least 30 days long and a daily chunk at least 3,650
-days, so each holds about 3,000 records of a time series. Shorter chunks sent
+days, so each contains about 3,000 records of a time series. Shorter chunks sent
 more requests for little or no gain: 7-day continuous chunks ran slower than
 30-day ones. The `time` intervals of other collections are not divided.
 

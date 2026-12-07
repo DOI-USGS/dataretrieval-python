@@ -198,9 +198,9 @@ class _Axis:
     the URL. Both multi-value list parameters (``sites=[...]``, joiner ``","``)
     and the cql-text ``filter`` (split on top-level ``OR``, joiner
     ``" OR "``) fit this shape, so a single greedy halving loop in
-    ``ChunkPlan._plan`` handles both — no need for two separate
-    algorithms. A divided :class:`RangeAxis` is stored as one too, after both
-    passes, by :meth:`ChunkPlan._divide_range`, with one piece per chunk.
+    ``ChunkPlan._plan`` handles both. A divided :class:`RangeAxis` is stored as
+    one too, after both passes, by :meth:`ChunkPlan._divide_range`, with one piece
+    per chunk.
 
     Attributes
     ----------
@@ -213,7 +213,7 @@ class _Axis:
         ``atoms``.
     joiner : str
         Separator placed between atoms when they are joined back into
-        URL text — ``","`` for list axes, ``" OR "`` for the filter
+        URL text: ``","`` for list axes, ``" OR "`` for the filter
         axis, and none for a divided range axis.
     """
 
@@ -266,7 +266,7 @@ class _Axis:
 class RangeAxis(Protocol):
     """One closed range in a request's args, which a plan may divide into pieces.
 
-    The implementation owns what the range measures and where it may be cut;
+    The implementation defines what the range measures and where it may be cut;
     the plan reads only the pieces. Each piece must be sent no longer than the
     whole range, so dividing it never breaks the byte budget
     (:meth:`ChunkPlan._divide_range`).
@@ -394,7 +394,7 @@ class ChunkPlan:
         :meth:`_refine`.
     read_range : callable, optional
         Reads the request's range axis: ``read_range(args)`` returns a
-        :class:`RangeAxis`, or ``None`` when ``args`` holds no range that
+        :class:`RangeAxis`, or ``None`` when ``args`` contains no range that
         divides in two.
         Called only when the multi-value axes leave room within ``max_chunks``
         for two pieces. ``None`` (default) divides no range.

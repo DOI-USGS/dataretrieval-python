@@ -74,7 +74,7 @@ class OgcDialect:
         days. An interval in a collection not listed is never divided. Empty by
         default.
     time_param : str
-        The argument holding the time interval ``time_chunk_days`` divides:
+        The argument that contains the time interval ``time_chunk_days`` divides:
         ``datetime`` (the default, the OGC API Features name) or the API's own
         name for it.
     """

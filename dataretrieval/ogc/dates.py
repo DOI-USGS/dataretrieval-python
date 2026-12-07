@@ -2,9 +2,9 @@
 
 Pure helpers that render the OGC getters' time-shaped arguments (single
 instants, two-element ``[start, end]`` ranges, ISO-8601 durations, and open
-``..`` bounds — into the wire form the API expects, and that divide a closed
-interval into runs for the chunk planner (:func:`_interval_axis`). No I/O, no
-engine state.
+``..`` bounds) into the form the API expects, and that divide a closed interval
+into runs for the chunk planner (:func:`_interval_axis`). No I/O, no engine
+state.
 """
 
 from __future__ import annotations
@@ -201,8 +201,8 @@ def _format_api_dates(
     datetime_input : Union[str, date, List[Optional[Union[str, date]]], None]
         A single date/datetime or a list of one or two of them. Each may be a
         ``datetime.date``, ``datetime.datetime`` or ``pandas.Timestamp`` (a
-        naive one is UTC, as a naive string is), or a string. Strings accept
-        formats like "%Y-%m-%d %H:%M:%S", ISO 8601 (with or
+        naive one is read as UTC, as a naive string is), or a
+        string. Strings accept formats like "%Y-%m-%d %H:%M:%S", ISO 8601 (with or
         without ``Z``/numeric offset), or relative periods (e.g., "P7D" /
         "PT36H"). Range endpoints may be ``None``/``NaN``/empty or ``".."``
         to denote a half-bounded range.
@@ -301,7 +301,7 @@ class _IntervalAxis:
         Its bounds, in UTC.
     most_runs : int
         The most runs it divides into: how many of the collection's shortest
-        time chunks its whole UTC days hold.
+        time chunks its whole UTC days contain.
     """
 
     arg_key: str
@@ -347,7 +347,7 @@ def _interval_axis(
     """Read the closed interval in ``args[param]`` as a range a plan can divide.
 
     Returns ``None`` when ``param`` is not set, or when its value is an
-    instant, a duration, an open interval, or holds fewer whole UTC days than
+    instant, a duration, an open interval, or contains fewer whole UTC days than
     two time chunks of ``chunk_days``. An unreadable value raises the
     ``ValueError`` the request builder would.
     """
