@@ -142,13 +142,13 @@ def active_client() -> httpx.AsyncClient | None:
     return _active_client.get()
 
 
-def response_without_body(
+def empty_response(
     status: int,
     url: str,
     headers: httpx.Headers | None = None,
     elapsed: timedelta | None = None,
 ) -> httpx.Response:
-    """A response with no body, for a fetch to return to the executor.
+    """A response with empty content, for a fetch to return to the executor.
 
     The executor keeps every completed item's response until the run ends,
     but its aggregation reads only status, headers, elapsed time, and URL --
@@ -655,5 +655,5 @@ __all__ = [
     "FanOut",
     "FanOutPlan",
     "active_client",
-    "response_without_body",
+    "empty_response",
 ]

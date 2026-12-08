@@ -84,7 +84,7 @@ from dataretrieval.ngwmn import NgwmnConfiguration
 from dataretrieval.waterdata import WaterdataConfiguration
 
 with dataretrieval.configure(
-    WaterdataConfiguration.load("overnight"),  # a profile in config.toml
+    WaterdataConfiguration.load("large"),  # a profile in config.toml
     NgwmnConfiguration(concurrency=2),  # built here
 ):
     ...

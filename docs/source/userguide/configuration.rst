@@ -35,7 +35,7 @@ sometimes want:
    [waterdata]
    concurrency = 16                # waterdata's default profile: always active
 
-   [waterdata.bulk]           # a named profile: only when selected
+   [waterdata.large]               # a named profile: only when selected
    concurrency = "unbounded"
    parallel_chunks = 8
 
@@ -54,7 +54,7 @@ name and building the third in code:
    from dataretrieval.wqp import WqpConfiguration
 
    with dataretrieval.configure(
-       WaterdataConfiguration.load("bulk"),  # from the file, by name
+       WaterdataConfiguration.load("large"),      # from the file, by name
        NgwmnConfiguration.load("gentle"),         # from the file, by name
        WqpConfiguration(retries=2),               # built here
    ):
@@ -154,7 +154,7 @@ Highest precedence first:
 
 1. A configuration passed to an active ``dataretrieval.configure(...)`` block.
 2. A named profile you selected in that block, such as
-   ``WaterdataConfiguration.load("bulk")``.
+   ``WaterdataConfiguration.load("large")``.
 3. The environment variable for that setting.
 4. The adapter's default profile in the configuration file: the
    ``[<adapter>]`` table.
@@ -323,11 +323,11 @@ is that adapter's **default profile**, always in effect as above, while a
    [waterdata]
    concurrency = 16          # the default profile: always in effect
 
-   [waterdata.bulk-pull]
+   [waterdata.large]
    concurrency = "unbounded" # only when selected
    parallel_chunks = 8
 
-So one file can contain an overnight bulk profile beside a low-rate daytime one,
+So one file can contain a profile for large queries beside a low-rate daytime one,
 and define as many profiles as an adapter needs.
 
 A named profile contains only the settings that differ: everything it does not
@@ -341,7 +341,7 @@ to settings you did not ask for. What comes back has no effect until you pass it
 ``configure``; that is what puts a selected profile above the environment,
 since selecting one is something your code did.
 
-A profile contains only settings, so ``[waterdata.bulk-pull.ngwmn]`` is not a
+A profile contains only settings, so ``[waterdata.large.ngwmn]`` is not a
 Water Data profile containing NGWMN detail, and selecting it raises. Two
 adapters means two profiles, selected in the same block, as in
 :ref:`the example above <configuration-one-block>`.
@@ -424,12 +424,12 @@ Checking what is in effect
 ``show_configuration()`` reports each setting's effective value and where it came
 from. It never prints the key itself. The report below is what a file
 containing a key, a package-wide ``concurrency``, an ``[ngwmn]`` table and a
-``[waterdata.bulk]`` profile produces, with ``API_USGS_RETRIES`` exported and
+``[waterdata.large]`` profile produces, with ``API_USGS_RETRIES`` exported and
 the ``bulk`` profile selected for the block:
 
 .. code-block:: python
 
-   >>> with dataretrieval.configure(WaterdataConfiguration.load("bulk")):
+   >>> with dataretrieval.configure(WaterdataConfiguration.load("large")):
    ...     dataretrieval.show_configuration()
    config file  /home/u/.dataretrieval/config.toml (found)
    api_key          <set>      /home/u/.dataretrieval/config.toml
@@ -444,10 +444,10 @@ the ``bulk`` profile selected for the block:
    its own calls; a value from any source above overrides both.
 
    adapter overrides
-     waterdata  parallel_chunks  8  configure() block [waterdata.bulk]
+     waterdata  parallel_chunks  8  configure() block [waterdata.large]
      ngwmn      concurrency      4  /home/u/.dataretrieval/config.toml [ngwmn]
 
-   profiles in the file: [waterdata.bulk]
+   profiles in the file: [waterdata.large]
      A profile applies only where a row above names it; select one in
      code with <Adapter>Configuration.load("<name>").
 
@@ -456,14 +456,14 @@ the ``bulk`` profile selected for the block:
 Each line names the exact origin, including which table inside the file, which
 is usually enough to find why a call is still using an old key. A value that
 came from a profile names the profile (``configure() block
-[waterdata.bulk]``), so a report taken from inside a
+[waterdata.large]``), so a report taken from inside a
 ``with`` block says which selection produced it. Only settings
 overridden for an adapter get a row in the second section; the adapter
 inherits everything else from the rows above it.
 
 The profile section lists what the *file* defines, whether or not this run
 selected any of it. A named profile does nothing until a caller selects it, so
-seeing ``[waterdata.bulk]`` there while no row above mentions it explains
+seeing ``[waterdata.large]`` there while no row above mentions it explains
 why adding a profile changed nothing.
 
 The last line results from validating an adapter's settings lazily:

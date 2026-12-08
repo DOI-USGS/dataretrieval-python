@@ -24,7 +24,7 @@ from dataretrieval._response_metadata import BaseMetadata
 from dataretrieval.configuration import Configuration
 from dataretrieval.exceptions import HTTPError
 from dataretrieval.interruptions import FanOutInterrupted, ServiceInterrupted
-from dataretrieval.transport.fanout import response_without_body
+from dataretrieval.transport.fanout import empty_response
 from dataretrieval.waterdata import bulk
 from dataretrieval.waterdata.bulk import _retrieval
 
@@ -109,9 +109,7 @@ def _api_frame(rows, collection="daily"):
 def _response(seconds=0.0, remaining=None, url="https://api.waterdata.usgs.gov/"):
     """A sent response: its elapsed time and remaining quota."""
     headers = {} if remaining is None else {"x-ratelimit-remaining": str(remaining)}
-    return response_without_body(
-        200, url, httpx.Headers(headers), timedelta(seconds=seconds)
-    )
+    return empty_response(200, url, httpx.Headers(headers), timedelta(seconds=seconds))
 
 
 @pytest.fixture
