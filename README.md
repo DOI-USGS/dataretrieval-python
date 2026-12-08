@@ -45,8 +45,8 @@ Access USGS water-monitoring data.
 **Important:** Obtain an API key for higher rate limits.
 [Register for an API key](https://api.waterdata.usgs.gov/signup/), then supply
 it in one of these ways. They are listed from
-highest to lowest precedence, so an explicit block or deployment environment
-can override a file without editing it:
+highest to lowest precedence, so a `configure()` block or an environment
+variable can override the file without editing it:
 
 ```python
 # 1. a configure() block - for one call, an interactive prompt, or when
@@ -150,16 +150,17 @@ print(f"Retrieved {len(df)} continuous gage height measurements")
 
 #### Speeding up large downloads with `parallel_chunks`
 
-By default the getters split a multi-value request into as few chunks (the
-requests a query is split into) as the server's ~8 KB URL limit allows. Each
-chunk pages through its own results in sequence, so for a **large, paginated**
-pull, dividing the query into more, smaller chunks lets the getter fetch those
-pages **concurrently**. `parallel_chunks(n)` opts a single call into that finer
-split, fanning it out into `n` chunks. The finer split helps only when the
-result is large enough to span many pages *and* the query has a multi-value
-argument to divide, such as a list of monitoring locations. On a small query, or
-one with nothing to split, it only adds requests, so `parallel_chunks` applies
-only to the calls inside its `with` block.
+By default the getters split a multi-value query into as few chunks
+(sub-requests) as fit in about 8 KB per request. The service rejects URLs
+longer than that (HTTP 414), so the getters cap each request's URL and body
+together at 8,000 bytes. Each chunk pages through its own results in sequence,
+so for a **large, paginated** download, dividing the query into more, smaller
+chunks lets the getter fetch those pages **concurrently**. `parallel_chunks(n)`
+opts a single call into that finer split: up to `n` chunks. The finer split
+helps only when the result is large enough to span many pages *and* the query
+has a multi-value argument to divide, such as a list of monitoring locations.
+On a small query, or one with nothing to split, it only adds requests, so
+`parallel_chunks` applies only to the calls inside its `with` block.
 
 ```python
 from dataretrieval import waterdata
@@ -168,7 +169,7 @@ from dataretrieval import waterdata
 # enough to span many pages, so it benefits from a finer split.
 sites, _ = waterdata.get_monitoring_locations(state="Ohio", site_type_code="ST")
 
-with waterdata.parallel_chunks(32):  # request up to 32 optional chunks
+with waterdata.parallel_chunks(32):  # split into up to 32 chunks
     df, md = waterdata.get_daily(
         monitoring_location_id=sites["monitoring_location_id"],
         parameter_code="00060",  # discharge
@@ -176,7 +177,7 @@ with waterdata.parallel_chunks(32):  # request up to 32 optional chunks
     )
 ```
 
-`n` is the number of chunks to fan the call out into, capped by how many
+`n` is the number of chunks to split the query into, capped by how many
 values there are to split. Each chunk counts as one request against your hourly
 [rate limit](https://api.waterdata.usgs.gov/signup/). How many run concurrently is
 capped separately by `API_USGS_CONCURRENT` (default 32), so the useful range is
@@ -188,16 +189,16 @@ Benchmark: a fixed 271-site subset of Ohio stream gages
 the effect of concurrency). Each `n` ran against its own cold 1-year time
 window, so no run is served from the server's data-window cache:
 
-| `n`  | optional fan-out | pages | wall-clock             | speedup |
-| ---- | ---------------- | ----- | ---------------------- | ------- |
-| off  | 1                | ~30   | 9.5 s / 9.1 s (2 runs) | 1×      |
-| `8`  | 8                | ~32   | 2.2 s / 1.9 s          | ~4.5×   |
-| `32` | 32               | 54    | 1.2 s                  | ~8×     |
+| `n`  | chunks | pages | wall-clock             | speedup |
+| ---- | ------ | ----- | ---------------------- | ------- |
+| off  | 1      | ~30   | 9.5 s / 9.1 s (2 runs) | 1×      |
+| `8`  | 8      | ~32   | 2.2 s / 1.9 s          | ~4.5×   |
+| `32` | 32     | 54    | 1.2 s                  | ~8×     |
 
-The gain comes from overlapping each chunk's per-page latency and
-server-side work. The exact multiplier therefore scales with how many pages the
-pull spans: a larger pull (more pages) has more pages to fetch concurrently. Each
-extra chunk counts against the quota, so reserve a large `n` for pulls you know
+The speedup comes from overlapping each chunk's per-page latency and
+server-side work. The exact speedup therefore scales with how many pages the
+download spans: a larger download (more pages) has more pages to fetch concurrently. Each
+extra chunk counts against the quota, so reserve a large `n` for downloads you know
 are large.
 
 Visit the
