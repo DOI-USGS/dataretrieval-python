@@ -1175,6 +1175,7 @@ def test_get_continuous_splits_time_under_parallel_chunks(httpx_mock):
     ("getter", "collection", "time", "requests"),
     [
         (get_continuous, "continuous", "2023-01-01/2023-01-31", 1),  # under 60 days
+        (get_continuous, "continuous", "2023-01-01/2023-12-31", 12),  # NEWS's example
         (get_daily, "daily", "2023-01-01/2023-12-31", 1),  # under 20 years
         (get_daily, "daily", "1985-01-01/2019-12-31", 3),  # three 10-year chunks
         (get_field_measurements, "field-measurements", "1985-01-01/2019-12-31", 1),
