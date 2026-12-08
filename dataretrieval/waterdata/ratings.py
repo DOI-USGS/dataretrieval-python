@@ -23,7 +23,7 @@ from dataretrieval.exceptions import DataRetrievalError, SkippedRatingWarning
 from dataretrieval.ogc.errors import _raise_for_non_200
 from dataretrieval.ogc.requests import _check_monitoring_location_id
 from dataretrieval.rdb import extract_rdb_comment, read_rdb
-from dataretrieval.transport.fanout import FanOut, active_client, inert_response
+from dataretrieval.transport.fanout import FanOut, active_client, response_without_body
 from dataretrieval.transport.http import (
     default_headers as _default_headers,
 )
@@ -293,7 +293,7 @@ def _download_all(
     The public result is a dict keyed by feature id, so the fetch closure
     accumulates it; the executor's combined frame is not the return shape and
     is discarded. Both outcomes return to the executor a body-less
-    :func:`inert_response`: a skip so the item counts as complete (a later
+    :func:`response_without_body`: a skip so the item counts as complete (a later
     ``resume()`` continues past it), a success so
     the run does not retain every downloaded file in memory while keeping the
     response's status and quota headers for aggregation.
@@ -315,11 +315,11 @@ def _download_all(
                 stacklevel=2,
             )
             # 204: completed, no content.
-            return pd.DataFrame(), inert_response(
+            return pd.DataFrame(), response_without_body(
                 204, _asset_href(feature) or f"{ratings_catalog_url()}/search"
             )
         out[fid] = df
-        return df, inert_response(
+        return df, response_without_body(
             response.status_code, str(response.url), response.headers
         )
 

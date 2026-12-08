@@ -623,7 +623,7 @@ one frame with the columns and types of ``waterdata.get_daily`` and
    # The whole period of record: omit ``time``.
    df, md = bulk.get_continuous("USGS-0208458892")
 
-   # Or a time-bounded pull.
+   # Or a bounded time interval.
    df, md = bulk.get_daily(sites, parameter_code="00060", time="1990-01-01/..")
 
 The files contain no ``daily_id`` / ``continuous_id``, and
@@ -635,12 +635,12 @@ week. Reading the files needs ``pyarrow``
 :func:`~dataretrieval.waterdata.bulk.get_urls` lists the files, for a Parquet
 reader of your own.
 
-The service counts requests per key, with a different hourly ceiling for
+The service counts requests per key, with a different hourly rate limit for
 each endpoint: 1,000 for the API and 10,000 for the files in November 2026.
-A pull of more than about 1,000 files under one key therefore leaves the API
-no requests for the rest of the hour, and the call fails on its last step,
-the query for changed records. For a pull that large, USGS recommends a
-second key, the STAC key. Register for one and set it as ``stac_api_key``;
+A query that downloads more than about 1,000 files under one key therefore
+leaves the API no requests for the rest of the hour, and the call fails on its
+last step, the query for changed records. For a query that large, USGS
+recommends a second key, the STAC key. Register for one and set it as ``stac_api_key``;
 it is sent with every file download and catalog search (``/stac-files/``
 and ``/stac/``), and ``api_key`` with everything else:
 

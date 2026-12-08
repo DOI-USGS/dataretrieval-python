@@ -7,7 +7,7 @@ that reads the catalog searches it the same way (a CQL2-text ``filter``, a
 STAC ``datetime`` interval, a ``bbox``, and the ``next`` link followed until it
 runs out), so that pagination is defined once here, behind :func:`search`.
 
-The catalog's edge rejects a search URL over :data:`EDGE_URL_LIMIT`
+The catalog's firewall rejects a search URL over :data:`FIREWALL_URL_LIMIT`
 characters. :func:`search` enforces that limit: it splits a long
 ``monitoring_location_id`` list across concurrent searches that each fit, and
 raises before any request when the rest of the query cannot fit. A caller
@@ -37,7 +37,7 @@ from dataretrieval.transport.pagination import run_paginated
 from dataretrieval.waterdata.endpoints import ratings_catalog_url
 
 __all__ = [
-    "EDGE_URL_LIMIT",
+    "FIREWALL_URL_LIMIT",
     "MAX_PAGE_SIZE",
     "data_assets",
     "format_time",
@@ -48,16 +48,16 @@ __all__ = [
 #: The largest page ``/search`` serves.
 MAX_PAGE_SIZE = 10000
 
-#: The longest ``/search`` URL, in characters, that the catalog's edge accepts.
+#: The longest ``/search`` URL, in characters, that the catalog's firewall accepts.
 #: Measured by bisection on 2026-11-22: a GET of 2,094 characters is served and
 #: one of 2,095 is answered with HTTP 403 and an HTML "Forbidden" page. The
-#: edge counts the whole URL, so the endpoint, ``collections``, ``limit``,
+#: firewall counts the whole URL, so the endpoint, ``collections``, ``limit``,
 #: ``datetime``, ``bbox`` and the caller's ``filter`` all share it.
-EDGE_URL_LIMIT = 2094
+FIREWALL_URL_LIMIT = 2094
 
-#: Characters kept free below :data:`EDGE_URL_LIMIT`, so that a small
+#: Characters kept free below :data:`FIREWALL_URL_LIMIT`, so that a small
 #: difference in how a client escapes a query cannot push a request over.
-_URL_HEADROOM = 64
+_URL_MARGIN = 64
 
 _ID_PROPERTY = "monitoring_location_id"
 _ID_REMEDY = "Pass an 'AGENCY-ID' id, e.g., 'USGS-01646500'."
@@ -220,7 +220,7 @@ def search(
     ------
     ValueError
         Before any request, if the query without identifiers is already over
-        :data:`EDGE_URL_LIMIT`, or an identifier cannot be written as a
+        :data:`FIREWALL_URL_LIMIT`, or an identifier cannot be written as a
         CQL-text literal. ``remedy`` ends the first message with the action
         the getter's caller can take.
     """
@@ -270,7 +270,7 @@ def _require_url_fits(
 ) -> int:
     """The length of one search with *filter_str*; ``ValueError`` if over the limit.
 
-    Called before any request, because the edge responds to an over-long URL with
+    Called before any request, because the firewall responds to an over-long URL with
     an HTTP 403 that names no cause. ``remedy`` ends the message with the
     action the caller can take.
     """
@@ -278,11 +278,11 @@ def _require_url_fits(
     # httpx does not build a URL component over 64 KB.
     request = _try_build(_search_request, {"params": params})
     length = None if request is None else len(str(request.url))
-    if length is None or length > EDGE_URL_LIMIT:
+    if length is None or length > FIREWALL_URL_LIMIT:
         size = "over 64 KB" if length is None else f"{length:,} characters"
         raise ValueError(
             f"The catalog search URL would be {size}, and the Water Data "
-            f"catalog accepts at most {EDGE_URL_LIMIT:,} characters. {remedy}"
+            f"catalog accepts at most {FIREWALL_URL_LIMIT:,} characters. {remedy}"
         )
     return length
 
@@ -306,7 +306,7 @@ def _chunk_in_filters(
 
     One filter is returned per chunk of the search, each of the form
     ``{lead}monitoring_location_id IN ('a', 'b'){tail}``. A chunk contains as many
-    ids as keep the URL within :data:`EDGE_URL_LIMIT` less a small headroom,
+    ids as keep the URL within :data:`FIREWALL_URL_LIMIT` less a small margin,
     sized by each id's URL-encoded length (ids run 13 to 21 characters), and
     at most one page (``limit``) of them, so one page contains a chunk. A repeated
     id is sent once. An empty *ids* gives one filter with an empty list, as
@@ -330,7 +330,7 @@ def _chunk_in_filters(
     base = _require_url_fits(
         build([]), collection, limit, time_str=time_str, bbox=bbox, remedy=remedy
     )
-    budget = EDGE_URL_LIMIT - _URL_HEADROOM - base
+    budget = FIREWALL_URL_LIMIT - _URL_MARGIN - base
     separator = _encoded_length(", ")
 
     chunks: list[list[str]] = [[]]

@@ -9,11 +9,11 @@ A caller turns a getter's request arguments into a :class:`Query` with
 3. Take each location's snapshot time ``T`` as the largest
    ``last_modified`` in its ``current`` file, or in its only file. A record
    changed after the snapshot has a larger one.
-4. Send one OGC query: a CQL ``OR`` clause per cutoff day selecting the
-   changes, one per gap between a location's two files, and one for the
-   whole query at locations without a file. The OGC chunker splits it at
-   ``OR`` and fans the pieces out. A ``time`` the API would reject is sent
-   as comparisons in every clause instead.
+4. Send one OGC query, the *change query*: a CQL ``OR`` clause per cutoff
+   day selecting the changes, one per gap between a location's two files,
+   and one for the whole query at locations without a file. The OGC
+   chunker splits it at ``OR`` and fans the pieces out. A ``time`` the API
+   would reject is sent as comparisons in every clause instead.
 5. Combine, keeping the API's version of any record in both, then apply the
    filters on columns a record can change after it is written.
 
@@ -52,7 +52,7 @@ from dataretrieval.ogc.dates import _format_one, _is_blank
 from dataretrieval.ogc.errors import _raise_for_non_200
 from dataretrieval.ogc.filters import _cql_in_clause
 from dataretrieval.ogc.shaping import GEOPANDAS, _infer_object_cols, _sort_rows
-from dataretrieval.transport.fanout import FanOut, active_client, inert_response
+from dataretrieval.transport.fanout import FanOut, active_client, response_without_body
 from dataretrieval.transport.http import default_headers
 from dataretrieval.transport.retry import RetryPolicy
 from dataretrieval.waterdata.catalog import (
@@ -437,23 +437,23 @@ def _fetcher(
         if client is None:
             raise RuntimeError("fetch must run inside a FanOut run.")
         response = await client.get(item.url, headers=default_headers(item.url))
-        # The run keeps every response; a body-less stand-in keeps it from
+        # The run keeps every response; one without a body keeps it from
         # holding every file in memory.
-        inert = inert_response(
+        bodiless = response_without_body(
             response.status_code, item.url, response.headers, response.elapsed
         )
         site = item.monitoring_location_id
         if not _file_exists(response, query.collection):
             snapshot.failed.add(site)
-            return pd.DataFrame(), inert
+            return pd.DataFrame(), bodiless
         content = response.content
-        del response  # only ``inert`` is kept; the body is released with ``content``
+        del response  # only ``bodiless`` is kept; the body is released with ``content``
         rows, facts = await anyio.to_thread.run_sync(
             _read_file, content, filters, dated
         )
         if facts is not None:
             snapshot.files.setdefault(site, {})[item.asset] = facts
-        return rows, inert
+        return rows, bodiless
 
     return fetch
 
@@ -708,7 +708,7 @@ def _metadata(
     remaining quota among the requests sent the change query's key: with
     ``stac_api_key``, the files and their catalog have a count of their own.
     """
-    changes = inert_response(200, md.url, md.header, md.query_time)
+    changes = response_without_body(200, md.url, md.header, md.query_time)
     sent = [response for response in (*responses, changes) if response is not None]
     whole = _combine_chunk_responses(sent, request_url(query.args, query.collection))
     key = credentials.api_key(changes.url)

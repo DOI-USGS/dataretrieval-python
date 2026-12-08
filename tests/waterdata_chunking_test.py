@@ -1263,8 +1263,8 @@ def test_list_axis_chunks_dedupe_repeated_feature_ids():
     ("chunks", "setting", "expected"),
     [(4, 1, 4), (2, 4, 4), (1, 1, 1)],
 )
-def test_a_caller_fan_out_is_raised_by_a_larger_setting(chunks, setting, expected):
-    """A library function asks for its own fan-out without entering the
+def test_a_caller_chunk_cap_is_raised_by_a_larger_setting(chunks, setting, expected):
+    """A library function sets its own chunk cap without entering the
     caller's configuration; the caller's ``parallel_chunks`` still applies."""
     sizes = []
 

@@ -35,7 +35,7 @@ def get_daily(
     file. Without ``time``, the whole period of record is returned. Returns
     the columns and types of :func:`dataretrieval.waterdata.get_daily`, less
     ``daily_id``, which the files do not hold; ``(time_series_id, time)``
-    identifies a record. A large pull finishes sooner this way than by paging
+    identifies a record. A large query finishes sooner this way than by paging
     the API.
     For a few locations over a short ``time``,
     :func:`dataretrieval.waterdata.get_daily` is faster.
@@ -151,7 +151,7 @@ def get_continuous(
     last 120 days, and ``time`` may span more than the 1,100 days the API
     accepts, or have an open start.
 
-    A large pull finishes sooner this way than by paging the API.
+    A large query finishes sooner this way than by paging the API.
     For one location over a few days,
     :func:`dataretrieval.waterdata.get_continuous` is faster.
 

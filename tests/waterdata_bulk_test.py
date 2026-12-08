@@ -24,7 +24,7 @@ from dataretrieval._response_metadata import BaseMetadata
 from dataretrieval.configuration import Configuration
 from dataretrieval.exceptions import HTTPError
 from dataretrieval.interruptions import FanOutInterrupted, ServiceInterrupted
-from dataretrieval.transport.fanout import inert_response
+from dataretrieval.transport.fanout import response_without_body
 from dataretrieval.waterdata import bulk
 from dataretrieval.waterdata.bulk import _retrieval
 
@@ -109,7 +109,9 @@ def _api_frame(rows, collection="daily"):
 def _response(seconds=0.0, remaining=None, url="https://api.waterdata.usgs.gov/"):
     """A sent response: its elapsed time and remaining quota."""
     headers = {} if remaining is None else {"x-ratelimit-remaining": str(remaining)}
-    return inert_response(200, url, httpx.Headers(headers), timedelta(seconds=seconds))
+    return response_without_body(
+        200, url, httpx.Headers(headers), timedelta(seconds=seconds)
+    )
 
 
 @pytest.fixture
@@ -687,9 +689,9 @@ def test_live_bulk_matches_the_api(collection, kwargs):
 
 
 def test_catalog_searches_for_many_locations_are_chunked(httpx_mock, ogc):
-    """Each search URL stays well under the edge limit; all chunks are sent
+    """Each search URL stays well under the firewall's limit; all chunks are sent
     as one fan-out rather than one after another."""
-    # The STAC edge rejects a URL over 2,094 characters, so long ids (21
+    # The STAC firewall rejects a URL over 2,094 characters, so long ids (21
     # characters here) need more, smaller searches than short ones.
     sites = [f"OH015-{i:015d}" for i in range(250)]
     httpx_mock.add_response(url=SEARCH_RE, json={"features": []}, is_reusable=True)

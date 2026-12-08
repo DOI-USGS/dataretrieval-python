@@ -149,7 +149,7 @@ def test_a_blank_filter_is_ignored(httpx_mock, blank):
 
 
 # --- URL-length chunking -------------------------------------------------
-# The catalog edge responds with HTTP 403 to a search URL over 2,094 characters.
+# The catalog firewall responds with HTTP 403 to a search URL over 2,094 characters.
 
 EDGE_LIMIT = 2094
 
@@ -171,7 +171,7 @@ def _echo_ids(request):
     return httpx.Response(200, json={"features": features})
 
 
-def test_many_long_ids_are_split_across_searches_that_fit_the_edge(httpx_mock):
+def test_many_long_ids_are_split_across_searches_that_fit_the_url_limit(httpx_mock):
     ids = _long_ids(200)
     assert len(ids[0]) == 21
     httpx_mock.add_callback(_echo_ids, url=SEARCH_RE, is_reusable=True)

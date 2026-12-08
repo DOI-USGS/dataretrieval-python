@@ -5,7 +5,7 @@ Parquet files, one set per monitoring location, served from
 ``https://api.waterdata.usgs.gov/stac-files/`` and indexed by the STAC
 catalog (https://waterdata.usgs.gov/blog/api-faster-access/). Downloading a
 location's file is far faster than paging through the OGC API for the same
-records, which makes the files the better source for bulk pulls.
+records, which makes the files the better source for bulk downloads.
 
 The file host cannot be listed, so the catalog is the only way to learn which
 files exist. :func:`get_urls` searches it and returns one row per file. It
@@ -67,7 +67,7 @@ def get_urls(
     The files mirror the ``daily`` and ``continuous`` OGC collections.
     :func:`get_daily` and :func:`get_continuous` read them and add the
     records changed since from the API; this function is for a reader of your
-    own. USGS recommends the files for bulk pulls: every value for a state,
+    own. USGS recommends the files for bulk downloads: every value for a state,
     or for a multi-year period. The files are rewritten every night, so they
     lack the newest observations and every revision since.
 

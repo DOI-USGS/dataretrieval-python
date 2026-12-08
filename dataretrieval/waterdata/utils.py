@@ -257,7 +257,7 @@ def get_ogc_data(
         through the configuration chain. See
         :func:`~dataretrieval.waterdata.endpoints.ogc_api_url`.
     chunks : int, optional
-        The fewest chunks to split the query into; see
+        The most chunks to split the query into; see
         :func:`~dataretrieval.ogc.get_ogc_data`.
 
     Returns

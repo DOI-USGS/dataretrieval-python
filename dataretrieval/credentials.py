@@ -44,8 +44,8 @@ WATERDATA_BASE_URL = f"https://{_AUTHORIZED_API_KEY_HOST}"
 
 #: Path prefixes of the published files and their catalog on the authorized
 #: host. A request under one is sent ``stac_api_key`` when one is configured
-#: (see :func:`api_key`), so nothing on the files path but an OGC query spends
-#: the ``api_key`` count.
+#: (see :func:`api_key`), so only requests outside them, such as OGC queries,
+#: count against the ``api_key`` quota.
 _STAC_PATHS = ("/stac-files/", "/stac/")
 
 
@@ -147,7 +147,7 @@ def api_key(target_url: str | httpx.URL | None) -> str | None:
     identically no matter which source supplied the key.
 
     The service counts requests per key, not per endpoint, so a large file
-    download can use up the count the OGC API needs. A request for a published
+    download can use up the quota the OGC API needs. A request for a published
     file, or a search of the files' catalog, therefore gets ``stac_api_key``
     when one is configured, and ``api_key`` otherwise. With ``target_url``
     ``None``, this is ``api_key``.
@@ -172,7 +172,7 @@ def stac_key_would_help(target_url: str | httpx.URL | None) -> bool:
 
     True for a catalog search or file download that is sent ``api_key`` because
     no STAC key is set: it counts against the ``api_key`` quota, which a second
-    key would keep separate. False with no ``api_key`` (the no-key pointer
+    key would keep separate. False with no ``api_key`` (the no-key hint
     covers that case), with a STAC key, and for any other destination, including
     a ``/stac/`` path on a host that is never sent a key.
     """

@@ -142,17 +142,17 @@ def active_client() -> httpx.AsyncClient | None:
     return _active_client.get()
 
 
-def inert_response(
+def response_without_body(
     status: int,
     url: str,
     headers: httpx.Headers | None = None,
     elapsed: timedelta | None = None,
 ) -> httpx.Response:
-    """A body-less stand-in for a fetch to pass to the executor.
+    """A response with no body, for a fetch to return to the executor.
 
     The executor keeps every completed item's response until the run ends,
     but its aggregation reads only status, headers, elapsed time, and URL --
-    never the body. A fetch that downloads a file passes this stand-in so a
+    never the body. A fetch that downloads a file returns this response so a
     large run does not hold every file in memory. Without ``elapsed``, the
     aggregate's ``_safe_elapsed`` counts the item as taking no time.
     """
@@ -655,5 +655,5 @@ __all__ = [
     "FanOut",
     "FanOutPlan",
     "active_client",
-    "inert_response",
+    "response_without_body",
 ]

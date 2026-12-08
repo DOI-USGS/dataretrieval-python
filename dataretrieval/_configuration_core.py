@@ -453,7 +453,7 @@ class Configuration(BaseConfiguration):
         ``api_key`` on requests for the published files and their catalog
         (``/stac-files/`` and ``/stac/``). The service counts requests per
         key, so file downloads and catalog searches under their own key leave
-        the ``api_key`` count for the OGC API. R ``dataRetrieval`` reads the
+        the ``api_key`` quota for the OGC API. R ``dataRetrieval`` reads the
         same ``STAC_USGS_PAT`` variable. Unset, both use ``api_key``.
     concurrency : int or str, optional
         Maximum number of chunks fetched concurrently: a positive integer, or

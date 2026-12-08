@@ -214,19 +214,19 @@ async def _walk_pages(
     )
 
 
-def _wire_args(args: dict[str, Any], collection: str, output_id: str) -> dict[str, Any]:
+def _api_args(args: dict[str, Any], collection: str, output_id: str) -> dict[str, Any]:
     """``args`` as the request builder takes them: API names, no ``None``."""
-    wire = _switch_arg_id({**args, "collection": collection}, output_id, collection)
-    wire["properties"] = _switch_properties_id(
-        wire.get("properties"), id_name=output_id, collection=collection
+    api_args = _switch_arg_id({**args, "collection": collection}, output_id, collection)
+    api_args["properties"] = _switch_properties_id(
+        api_args.get("properties"), id_name=output_id, collection=collection
     )
-    wire.pop("convert_type", None)
-    wire = {k: v for k, v in wire.items() if v is not None}
-    if isinstance(wire.get("filter"), str) and not wire["filter"].strip():
+    api_args.pop("convert_type", None)
+    api_args = {k: v for k, v in api_args.items() if v is not None}
+    if isinstance(api_args.get("filter"), str) and not api_args["filter"].strip():
         # The APIs answer a blank filter with HTTP 400.
-        del wire["filter"]
-        wire.pop("filter_lang", None)
-    return wire
+        del api_args["filter"]
+        api_args.pop("filter_lang", None)
+    return api_args
 
 
 def request_url(
@@ -242,10 +242,10 @@ def request_url(
     For a caller that gets a query's result another way and reports the URL
     that would have been sent to the API.
     """
-    wire = _wire_args(args, collection, output_id)
+    api_args = _api_args(args, collection, output_id)
     return str(
         _construct_api_requests(
-            **wire, base_url=base_url, dialect=dialect or DEFAULT_DIALECT
+            **api_args, base_url=base_url, dialect=dialect or DEFAULT_DIALECT
         ).url
     )
 
@@ -309,9 +309,9 @@ def get_ogc_data(
     adapter : str, optional
         The settings table the call reads (ADR 0010).
     chunks : int, optional
-        The number of chunks the caller requests, as ``parallel_chunks(chunks)`` would;
-        the ``parallel_chunks`` setting is used instead when it is larger. Defaults to
-        1.
+        The most chunks to split the query into, as ``parallel_chunks(chunks)`` would
+        set; the ``parallel_chunks`` setting is used instead when it is larger. Defaults
+        to 1.
 
     Returns
     -------
@@ -338,7 +338,7 @@ def get_ogc_data(
     # Post-processing receives the user-facing names, not the names sent to the API.
     properties = args.get("properties")
     convert_type = args.get("convert_type", False)
-    args = _wire_args(args, collection, output_id)
+    args = _api_args(args, collection, output_id)
 
     # Choose one semantic frame shape for the whole request. Every page and
     # the all-empty finalizer receive these same values, so frame type never
