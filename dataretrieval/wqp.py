@@ -10,6 +10,7 @@ See https://waterqualitydata.us/webservices_documentation for the API reference.
 
 from __future__ import annotations
 
+import re
 import warnings
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar, NamedTuple
@@ -27,7 +28,7 @@ from dataretrieval.configuration import (
 from dataretrieval.credentials import refuse_credential_keywords
 from dataretrieval.exceptions import DataCurrencyWarning
 
-from ._querying import _materialize_query_iterables, _query_with_retry
+from ._querying import _materialize_query_iterables, _query_with_retry, to_str
 from ._wqx import _attach_datetime_columns
 
 __all__ = [
@@ -155,7 +156,12 @@ def _query_wqp(
         for key, value in kwargs.items()
     }
     response = _query_with_retry(
-        url, payload=payload, delimiter=delimiter, ssl_check=ssl_check, adapter="wqp"
+        url,
+        payload=payload,
+        delimiter=delimiter,
+        ssl_check=ssl_check,
+        detail_from=_wqp_error_detail,
+        adapter="wqp",
     )
     df = read_code_csv(response.text)
     # Only get_results documents the appended DateTime columns and the
@@ -201,13 +207,15 @@ def get_results(
         US county FIPS code.
     huc : string or iterable of strings
         Eight-digit hydrologic unit (HUC).
-    bBox : string
-        Search bounding box (Example: bBox=-92.8,44.2,-88.9,46.0).
-    lat : string
+    bBox : string or sequence of four numbers
+        Search bounding box as west, south, east and north, in WGS84 decimal
+        degrees (Example: bBox="-92.8,44.2,-88.9,46.0" or
+        bBox=[-92.8, 44.2, -88.9, 46.0]).
+    lat : string or number
         Radial-search central latitude in WGS84 decimal degrees.
-    long : string
+    long : string or number
         Radial-search central longitude in WGS84 decimal degrees.
-    within : string
+    within : string or number
         Radial-search distance in decimal miles.
     pCode : string or iterable of strings
         Five-digit USGS parameter code. NWIS only.
@@ -742,7 +750,11 @@ def _check_kwargs(kwargs: dict[str, Any]) -> dict[str, Any]:
     and this is the adapter with the widest passthrough: ten getters, whose
     filter names the portal rather than this package defines. The returned
     payload materializes non-string iterables as lists so one-shot iterators
-    remain reusable by both request serialization and response metadata.
+    remain reusable by both request serialization and response metadata, except
+    ``bBox``, which is joined into one comma-separated value, the only form WQP
+    accepts. ``zip=True``, and ``zip="yes"`` in any case, raise
+    :class:`NotImplementedError`, because WQP then returns a zip archive and the
+    response is parsed as CSV.
     """
     refuse_credential_keywords(kwargs)
 
@@ -764,7 +776,44 @@ def _check_kwargs(kwargs: dict[str, Any]) -> dict[str, Any]:
     else:
         kwargs["mimeType"] = "csv"
 
-    return _materialize_query_iterables(kwargs)
+    # ``is True``, because zip=1 equals True and does not request an archive.
+    # WQX3 returns an archive for "yes" in any case.
+    zip_flag = kwargs.get("zip")
+    if zip_flag is True or str(zip_flag).lower() == "yes":
+        raise NotImplementedError(
+            f"zip={kwargs['zip']!r} requests a zip archive, which this package "
+            "cannot parse. Omit zip, or pass zip='no', to receive the CSV."
+        )
+
+    kwargs = _materialize_query_iterables(kwargs)
+    if isinstance(kwargs.get("bBox"), list):
+        # Both interfaces accept a box only as one comma-separated value.
+        kwargs["bBox"] = to_str(kwargs["bBox"])
+    return kwargs
+
+
+# WQP sends ``299 WQP "text"``, with a ``"`` in the text replaced by ``'`` and
+# no backslash escapes; httpx joins repeated headers with ", ". Warnings from
+# other agents, such as a proxy, are not WQP's reason.
+_WARNING_TEXT = re.compile(r'299\s+WQP\s+"([^"]*)"')
+
+
+def _wqp_error_detail(response: httpx.Response) -> str | None:
+    """Read WQP's reason for rejecting a query, if the response includes one.
+
+    The legacy interface sends it in a ``Warning`` header, such as
+    ``299 WQP "The value of sorted=true must match the format yes|no"``, with
+    an empty body. WQX3 sends it as the first line of a ``text/plain`` body.
+    Passed to :func:`~dataretrieval._querying._raise_for_status` as
+    ``detail_from``, so the raised message includes it.
+    """
+    reasons = _WARNING_TEXT.findall(response.headers.get("warning", ""))
+    if reasons:
+        return "; ".join(reasons)
+    if response.headers.get("content-type", "").lower().startswith("text/plain"):
+        first_line, _, _ = response.text.strip().partition("\n")
+        return first_line.rstrip() or None
+    return None
 
 
 def _warn_wqx3_use() -> None:
