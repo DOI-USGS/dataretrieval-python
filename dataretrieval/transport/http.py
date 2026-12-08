@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _pkg_version
@@ -75,6 +75,35 @@ HTTPX_ASYNC_DEFAULTS: dict[str, Any] = {
     **HTTPX_DEFAULTS,
     "event_hooks": {"request": [strip_api_key_from_untrusted_host_async]},
 }
+
+
+def _try_build(
+    build_request: Callable[..., httpx.Request],
+    args: dict[str, Any],
+) -> httpx.Request | None:
+    """Build a request, or return ``None`` if httpx cannot represent its URL.
+
+    ``httpx.URL`` raises ``httpx.InvalidURL`` for a URL component over 64 KB.
+    A caller that measures a request before sending it uses this to tell a
+    request that is too large to build from one it can measure.
+
+    Parameters
+    ----------
+    build_request : Callable[..., httpx.Request]
+        Factory that turns keyword arguments into a request.
+    args : dict[str, Any]
+        Keyword arguments to pass to ``build_request``.
+
+    Returns
+    -------
+    httpx.Request or None
+        The built request, or ``None`` when construction raised
+        ``httpx.InvalidURL``.
+    """
+    try:
+        return build_request(**args)
+    except httpx.InvalidURL:
+        return None
 
 
 def network_error(url: str | httpx.URL, exc: httpx.TransportError) -> NetworkError:
