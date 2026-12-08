@@ -61,9 +61,10 @@ class WaterdataConfiguration(
     concurrency : int or str, optional
         Maximum number of chunks fetched concurrently, or ``"unbounded"``.
     parallel_chunks : int, optional
-        Baseline fan-out for queries with a multi-value argument or a closed
-        ``time`` interval of continuous or daily values. Each chunk counts against
-        the rate limit, so raise it only for pulls you know are large.
+        The maximum number of chunks to split a query into, when it has a
+        multi-value argument or a closed ``time`` interval of continuous or daily
+        values to divide. Each chunk counts against the rate limit, so raise it
+        only for large queries.
     """
 
     # The settings this service reads, named by the groups they come from:

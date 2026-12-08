@@ -456,12 +456,11 @@ class Configuration(BaseConfiguration):
         Whether to draw the progress line. ``None`` leaves the automatic
         behavior (on for a TTY or Jupyter kernel, off otherwise).
     parallel_chunks : int, optional
-        Default optional fan-out for queries with a multi-value argument or a
-        closed time interval. It limits extra refinement, but URL-byte safety
-        may already require more chunks.
-        Sets the baseline that :func:`dataretrieval.parallel_chunks` overrides
-        per call. Each chunk uses rate-limit quota, so raise it only
-        for pulls you know are large.
+        The maximum number of chunks to split a query into, when it has a
+        multi-value argument or a closed time interval to divide; the URL byte
+        limit can still require more. :func:`dataretrieval.parallel_chunks`
+        overrides it for one call. Each chunk uses rate-limit quota, so raise
+        it only for large queries.
     stall_timeout : float, optional
         Seconds a call may go without receiving *any* data before retrying stops
         and the failure is raised. Bounds the wall-clock time lost to a dead

@@ -101,7 +101,7 @@ def get_ratings(
         ``DataFrame``. If ``False``, return the raw list of STAC feature
         dicts so the caller can inspect what's available before downloading.
     ssl_check : bool, default ``True``
-        Verify the server's SSL certificate.
+        Verify the server's TLS certificate.
 
     Returns
     -------

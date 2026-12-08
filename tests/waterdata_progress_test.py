@@ -49,7 +49,7 @@ _KEYED_URL = "https://api.waterdata.usgs.gov/ogcapi/v1/"
 
 @pytest.fixture(autouse=True)
 def _reset_api_key_hint_latch(monkeypatch):
-    """The 'no API key' pointer is latched once per process; reset it so each
+    """The 'no API key' hint is latched once per process; reset it so each
     test starts with the latch unset regardless of order."""
     monkeypatch.setattr(_progress, "_api_key_hint_shown", False)
 
@@ -221,7 +221,7 @@ def test_reporter_swallows_stream_errors_and_disables(monkeypatch):
     assert reporter.enabled is False
 
 
-# -- API-key pointer -----------------------------------------------------------
+# -- API-key hint --------------------------------------------------------------
 
 
 def test_hints_api_key_when_no_key_configured(monkeypatch):
@@ -234,7 +234,7 @@ def test_hints_api_key_when_no_key_configured(monkeypatch):
 
 
 def test_hint_fires_even_when_rate_limit_was_seen(monkeypatch):
-    # Anonymous responses still include a rate-limit header, so the pointer is
+    # Anonymous responses still include a rate-limit header, so the hint is
     # shown whenever no key is configured.
     monkeypatch.delenv("API_USGS_PAT", raising=False)
     stream = io.StringIO()
@@ -255,7 +255,7 @@ def test_no_hint_when_api_key_present(monkeypatch):
 
 
 def test_no_hint_for_a_service_the_key_does_not_cover(monkeypatch):
-    """Only the host that accepts ``API_USGS_PAT`` gets the sign-up pointer.
+    """Only the host that accepts ``API_USGS_PAT`` gets the sign-up hint.
 
     Water Use is on a different host and never receives the key, so telling its users to
     register directs them to a change that has no effect.

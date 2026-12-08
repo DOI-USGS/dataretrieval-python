@@ -493,9 +493,8 @@ Set it per call, which is almost always what you want:
 or as a baseline in the config file, where ``show_configuration()`` reports
 it. Put it in a ``[<adapter>.<name>]`` table rather than
 at the top level: a named profile applies only to runs that select it, while a
-top-level value applies to every query in every process that reads the file,
-which is how a setting added for one bulk pull exhausts an hourly quota
-months later. ``dataretrieval`` warns if it finds one at the top level.
+top-level value applies to every query in every process that reads the file.
+``dataretrieval`` warns if it finds one at the top level.
 
 The value limits optional refinement only. URL-byte safety can require more
 chunks than the configured value, and an input with nothing to split
@@ -637,7 +636,7 @@ organization's CA bundle:
 
 ``httpx`` reads these natively, so they apply to **every** getter in the
 package, including the OGC collection getters (``get_daily``,
-``get_continuous``, and the rest), which take no SSL parameter of their own.
+``get_continuous``, and the rest), which have no ``ssl_check`` parameter.
 
 Prefer this to ``ssl_check=False``. That argument exists on some of the older
 getters and switches certificate verification *off*, so it accepts any

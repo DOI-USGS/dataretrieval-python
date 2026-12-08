@@ -81,15 +81,15 @@ def parallel_chunks(n: int) -> Iterator[None]:
 
     By default the Water Data / NGWMN getters chunk a request only as much as the
     server's ~8 KB URL-byte limit forces, so the plan has the fewest chunks that fit.
-    That default can split less than a large pull benefits from. Because every chunk
-    paginates, splitting a large result further costs little or no extra quota *as long
-    as each chunk still spans many pages*, with rows-per-chunk far exceeding the page
-    size (ten states pulled as one request page nearly as many times as ten per-state
-    requests would). When a split leaves each chunk only a page or two, its partial
-    final page is extra, so finer chunks do add some requests. This context manager lets
-    a caller who knows their pull is large request that finer split. The result is
-    roughly the same pages in more, smaller chunks, which gives smoother progress, more
-    even concurrency, and a smaller unit of retry/resume.
+    Large queries benefit from more chunks. Because every chunk paginates, a finer
+    split costs little or no extra quota *as long as each chunk still spans many
+    pages*: a request for ten states takes nearly as many pages as ten requests for
+    one state each. When a split leaves each chunk only a page or two, its partial
+    final page is extra, so finer chunks do add some requests. This context manager
+    requests the finer split for a query the caller knows is large. The result is
+    roughly the same pages in more, smaller chunks. With smaller chunks, the progress
+    line advances in smaller steps, the work is distributed more evenly across the
+    concurrent requests, and a retry or resume repeats less.
 
     A chunk divides a multi-value argument, such as a list of monitoring locations,
     or a closed time interval, in the collections whose adapter sets a shortest

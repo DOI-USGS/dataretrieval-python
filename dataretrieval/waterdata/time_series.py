@@ -231,20 +231,19 @@ def get_daily(
         ...     time="2024-01-01/..",
         ... )
 
-        >>> # Pull only rows whose underlying record was refreshed in the
-        >>> # last 7 days — useful for incremental ETL polling
+        >>> # Get only the rows modified in the last 7 days, for incremental
+        >>> # updates
         >>> df, md = dataretrieval.waterdata.get_daily(
         ...     monitoring_location_id="USGS-02238500",
         ...     parameter_code="00060",
         ...     last_modified="P7D",
         ... )
 
-        >>> # Chain queries: pull all stream monitoring locations in a
-        >>> # state, then their daily discharge for the last week. The
-        >>> # location list can be hundreds of values long — the request
-        >>> # is split into several chunks so the URL stays under the
-        >>> # server's byte limit. The combined output is the same as for
-        >>> # a single request.
+        >>> # Chain queries: get the stream monitoring locations in a state,
+        >>> # then their daily discharge for the last week. The location
+        >>> # list can be hundreds of values long, so the request is split
+        >>> # into chunks that keep each URL under the server's byte limit.
+        >>> # The combined result is the same as for one request.
         >>> sites_df, _ = dataretrieval.waterdata.get_monitoring_locations(
         ...     state="Ohio",
         ...     site_type="Stream",
@@ -453,7 +452,7 @@ def get_continuous(
         ...     time="2021-01-01T00:00:00Z/2022-01-01T00:00:00Z",
         ... )
 
-        >>> # Pull several disjoint time windows in one call via a CQL
+        >>> # Get several disjoint time windows in one call with a CQL
         >>> # ``filter``. See ``dataretrieval.ogc.filters`` for the
         >>> # full grammar, auto-chunking, and pitfalls.
         >>> df, md = dataretrieval.waterdata.get_continuous(
@@ -680,8 +679,8 @@ def get_latest_continuous(
         ...     time="P7D",
         ... )
 
-        >>> # Pull only rows whose underlying record was refreshed in the
-        >>> # last 7 days, across multiple sites and parameters
+        >>> # Get only the rows modified in the last 7 days, for two
+        >>> # monitoring locations and two parameters
         >>> df, md = dataretrieval.waterdata.get_latest_continuous(
         ...     monitoring_location_id=["USGS-451605097071701", "USGS-14181500"],
         ...     parameter_code=["00060", "72019"],

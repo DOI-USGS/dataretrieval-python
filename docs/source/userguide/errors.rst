@@ -111,13 +111,14 @@ Chunk a large request more finely
 By default the getters split an over-large request into the fewest chunks the
 server's ~8 KB URL limit allows. Because each
 chunk paginates, splitting a large result further costs little or no
-extra quota *as long as each chunk still spans many pages*. (Ten states
-pulled as one request then page nearly as many times as ten per-state requests
-would; a split that leaves each chunk only a page or two adds its partial
-final page.) If you know your pull is large, request a finer split with
-``parallel_chunks(n)``: you get roughly the same pages in more, smaller
-chunks, which gives smoother progress, more even concurrency, and a
-smaller unit of retry/resume. ``parallel_chunks`` is a scoped ``with`` block, so
+extra quota *as long as each chunk still spans many pages*: a request for ten
+states takes nearly as many pages as ten requests for one state each. A split
+that leaves each chunk only a page or two adds a partial final page per chunk.
+For a query known to be large, request a finer split with
+``parallel_chunks(n)``: the result is roughly the same pages in more, smaller
+chunks. With smaller chunks, the progress line advances in smaller steps, the
+work is distributed more evenly across the concurrent requests, and a retry or
+resume repeats less. ``parallel_chunks`` is a scoped ``with`` block, so
 a high setting can't leak into unrelated calls and accidentally spend
 quota:
 

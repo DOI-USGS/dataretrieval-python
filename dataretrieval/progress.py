@@ -231,7 +231,7 @@ class ProgressReporter:
         """Finalize the line with a trailing newline so it persists on screen.
 
         If the query targeted the API-key host and no key is configured (no
-        ``API_USGS_PAT``), append a one-time pointer to API-key registration,
+        ``API_USGS_PAT``), append a one-time hint to register for an API key,
         since unauthenticated callers are subject to much lower rate limits.
         """
         if self._closed:
@@ -276,9 +276,9 @@ def progress_context(
 ) -> Iterator[ProgressReporter]:
     """Activate a :class:`ProgressReporter` for the duration of a query.
 
-    ``service`` labels the line (e.g. ``"Retrieving: daily ..."``), and
+    ``service`` labels the progress line (e.g. ``"Retrieving: daily ..."``), and
     ``target_url`` is the host the query is sent to; it determines whether an
-    API-key pointer is shown when the line closes. If a reporter is already
+    API-key hint is printed when the query finishes. If a reporter is already
     active (a nested call), the existing one is yielded unchanged so the
     outermost query writes the single line; only the outermost context closes it
     (and every argument of a nested call is ignored).
