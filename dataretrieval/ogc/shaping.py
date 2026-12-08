@@ -301,7 +301,7 @@ def _type_cols(df: pd.DataFrame, dialect: OgcDialect) -> pd.DataFrame:
     """
     cols = set(df.columns)
     for col in sorted(cols.intersection(dialect.time_cols)):
-        parsed = pd.to_datetime(df[col], errors="coerce")
+        parsed = _parse_datetimes(df[col])
         _warn_unparsed(df[col], parsed, col, "datetimes")
         df[col] = parsed
 
@@ -311,6 +311,21 @@ def _type_cols(df: pd.DataFrame, dialect: OgcDialect) -> pd.DataFrame:
         df[col] = parsed
 
     return df
+
+
+def _parse_datetimes(raw: pd.Series) -> pd.Series:
+    """Parse *raw* as ISO 8601, coercing unparseable values to ``NaT``.
+
+    An inferred format is read from the first value, so in a column that mixes
+    whole and fractional seconds every value of the other precision became
+    ``NaT``; ISO 8601 parses both. The ISO 8601 parse raises for a column that
+    mixes naive and offset values, so that column is parsed with the inferred
+    format, as before, which sets the values unlike the first to ``NaT``.
+    """
+    try:
+        return pd.to_datetime(raw, errors="coerce", format="ISO8601")
+    except ValueError:
+        return pd.to_datetime(raw, errors="coerce")
 
 
 def _warn_unparsed(raw: pd.Series, parsed: pd.Series, col: str, kind: str) -> None:

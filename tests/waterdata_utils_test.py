@@ -995,6 +995,69 @@ def test_type_cols_warning_is_singular_for_one_value():
         _type_cols(df, _TYPING_DIALECT)
 
 
+@pytest.mark.parametrize(
+    "raw",
+    [
+        ["2019-12-19T22:00:00.000001+00:00", "2020-01-09T11:25:00+00:00"],
+        ["2020-01-09T11:25:00+00:00", "9999-12-31T23:59:59.999999+00:00"],
+    ],
+    ids=["fractional-first", "whole-first"],
+)
+def test_type_cols_parses_mixed_second_precision(raw):
+    """A column mixing whole and fractional seconds parses every value. An
+    inferred format is read from the first value, which turned every value of
+    the other precision into ``NaT``."""
+    df = pd.DataFrame({"time": raw})
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        out = _type_cols(df, _TYPING_DIALECT)
+    assert out["time"].tolist() == [pd.Timestamp(v) for v in raw]
+
+
+def test_type_cols_keeps_the_first_and_last_representable_days():
+    """``0001-01-01`` and ``9999-12-31`` are kept rather than coerced to
+    ``NaT``, and both columns of an interval have one resolution, so
+    ``end - begin`` and a concat with a frame of ordinary dates work."""
+    dialect = OgcDialect(time_cols=frozenset({"begin", "end"}))
+    wide = _type_cols(
+        pd.DataFrame(
+            {
+                "begin": ["0001-01-01T00:00:00+00:00"],
+                "end": ["9999-12-31T23:59:59.999999+00:00"],
+            }
+        ),
+        dialect,
+    )
+    ordinary = _type_cols(
+        pd.DataFrame(
+            {
+                "begin": ["2020-01-03T11:45:00+00:00"],
+                "end": ["2020-01-09T11:25:00+00:00"],
+            }
+        ),
+        dialect,
+    )
+
+    assert wide["begin"][0].year == 1
+    assert wide["end"][0].year == 9999
+    assert str(wide["end"].dtype.tz) == "UTC"
+    assert wide["begin"].dtype == wide["end"].dtype == ordinary["end"].dtype
+    assert (wide["end"] - wide["begin"]).notna().all()
+    assert pd.concat([ordinary, wide])["end"].notna().all()
+
+
+def test_type_cols_mixed_naive_and_aware_still_returns():
+    """A column mixing naive and offset values makes the ISO 8601 parse raise
+    ``ValueError``. The column is then parsed with the inferred format, as it
+    was before: the call returns, with ``NaT`` for the offset value and a
+    warning."""
+    df = pd.DataFrame({"time": ["2024-01-01T10:00:00", "2024-01-01T10:00:00+00:00"]})
+    with pytest.warns(UserWarning, match=r"^1 value in column 'time'"):
+        out = _type_cols(df, _TYPING_DIALECT)
+    assert out["time"].tolist()[0] == pd.Timestamp("2024-01-01T10:00:00")
+    assert out["time"].isna().tolist() == [False, True]
+
+
 # --- _format_api_dates -------------------------------------------------------
 
 
