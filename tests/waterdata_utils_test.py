@@ -1000,13 +1000,16 @@ def test_type_cols_warning_is_singular_for_one_value():
     [
         ["2019-12-19T22:00:00.000001+00:00", "2020-01-09T11:25:00+00:00"],
         ["2020-01-09T11:25:00+00:00", "9999-12-31T23:59:59.999999+00:00"],
+        ["2020-01-01T10:00:00Z", "2020-01-01T10:00:00.5Z"],
+        ["2020-01-01", "2020-01-01T10:00:00"],
+        ["2020-01-01 10:00:00+00:00", "2020-01-01T10:00:00+00:00"],
     ],
-    ids=["fractional-first", "whole-first"],
+    ids=["fractional-first", "whole-first", "z-suffix", "date-first", "space-first"],
 )
-def test_type_cols_parses_mixed_second_precision(raw):
-    """A column mixing whole and fractional seconds parses every value. An
-    inferred format is read from the first value, which turned every value of
-    the other precision into ``NaT``."""
+def test_type_cols_parses_mixed_iso_8601_forms(raw):
+    """A column mixing ISO 8601 forms parses every value. An inferred format is
+    read from the first value, which turned every value of the other form into
+    ``NaT``."""
     df = pd.DataFrame({"time": raw})
     with warnings.catch_warnings():
         warnings.simplefilter("error")
