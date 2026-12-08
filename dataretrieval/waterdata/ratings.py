@@ -28,7 +28,7 @@ from dataretrieval.transport.http import (
     default_headers as _default_headers,
 )
 from dataretrieval.transport.retry import RetryPolicy
-from dataretrieval.waterdata.catalog import _as_list, format_time, search
+from dataretrieval.waterdata.catalog import _as_list, _search, format_time
 from dataretrieval.waterdata.endpoints import ratings_catalog_url
 
 __all__ = ["get_ratings"]
@@ -178,7 +178,7 @@ def get_ratings(
 
     # Match R: set file_type server-side only when one type is requested.
     server_file_type = file_types[0] if len(file_types) == 1 else None
-    features, _ = search(
+    features, _ = _search(
         "ratings",
         monitoring_location_id,
         # Already checked against _VALID_FILE_TYPES, none of which has a quote.

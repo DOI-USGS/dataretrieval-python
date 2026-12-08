@@ -14,7 +14,7 @@ import inspect
 import pytest
 
 from dataretrieval import waterdata
-from dataretrieval.waterdata import api, bulk
+from dataretrieval.waterdata import api, bulk, catalog
 
 _EXPECTED_WATERDATA_ALL = [
     "CODE_SERVICES",
@@ -251,6 +251,19 @@ def test_bulk_getters_take_one_argument_by_position(name: str) -> None:
     positional = tuple(p.name for p in parameters if p.kind is p.POSITIONAL_OR_KEYWORD)
     required = tuple(p.name for p in parameters if p.default is p.empty)
     assert positional == required == _BULK_POSITIONAL[name]
+
+
+def test_catalog_exports_one_search_reached_through_the_module() -> None:
+    """``search_items`` returns raw items, not a frame, so it is not a bulk-style
+    getter. It is public through ``waterdata.catalog``, as ``get_urls`` is through
+    ``waterdata.bulk``, and is not re-exported at the ``waterdata`` top level."""
+    assert catalog.__all__ == ["search_items"]
+    assert waterdata.catalog is catalog
+    assert "search_items" not in waterdata.__all__
+    assert "search" not in vars(catalog)
+    assert "_search" in vars(catalog)
+    annotation = inspect.signature(catalog.search_items).return_annotation
+    assert annotation == "tuple[list[dict[str, Any]], BaseMetadata]"
 
 
 def test_api_private_samples_compatibility_names_remain() -> None:
