@@ -5,14 +5,14 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dataretrieval.waterdata.configuration &mdash; dataretrieval 0.1.dev1+gde5c999d6 documentation</title>
+  <title>dataretrieval.waterdata.configuration &mdash; dataretrieval 0.1.dev1+g559fad8b8 documentation</title>
       <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../../_static/documentation_options.js?v=65ed426e"></script>
+      <script src="../../../_static/documentation_options.js?v=74750869"></script>
       <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -140,8 +140,8 @@
 <span class="sd">    concurrency : int or str, optional</span>
 <span class="sd">        Maximum number of chunks fetched concurrently, or ``"unbounded"``.</span>
 <span class="sd">    parallel_chunks : int, optional</span>
-<span class="sd">        Baseline fan-out for multi-value queries. Each chunk counts</span>
-<span class="sd">        against the rate limit, so raise it only for pulls you know are large.</span>
+<span class="sd">        The maximum number of chunks to split a multi-value query into. Each</span>
+<span class="sd">        chunk counts against the rate limit, so raise it only for large queries.</span>
 <span class="sd">    """</span>
 
     <span class="c1"># The settings this service reads, named by the groups they come from:</span>

@@ -5,14 +5,14 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dataretrieval.ogc.chunking &mdash; dataretrieval 0.1.dev1+gde5c999d6 documentation</title>
+  <title>dataretrieval.ogc.chunking &mdash; dataretrieval 0.1.dev1+g559fad8b8 documentation</title>
       <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../../_static/documentation_options.js?v=65ed426e"></script>
+      <script src="../../../_static/documentation_options.js?v=74750869"></script>
       <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -157,15 +157,15 @@
 
 <span class="sd">    By default the Water Data / NGWMN getters chunk a request only as much as the</span>
 <span class="sd">    server's ~8 KB URL-byte limit forces, so the plan has the fewest chunks that fit.</span>
-<span class="sd">    That default can split less than a large pull benefits from. Because every chunk</span>
-<span class="sd">    paginates, splitting a large result further costs little or no extra quota *as long</span>
-<span class="sd">    as each chunk still spans many pages*, with rows-per-chunk far exceeding the page</span>
-<span class="sd">    size (ten states pulled as one request page nearly as many times as ten per-state</span>
-<span class="sd">    requests would). When a split leaves each chunk only a page or two, its partial</span>
-<span class="sd">    final page is extra, so finer chunks do add some requests. This context manager lets</span>
-<span class="sd">    a caller who knows their pull is large request that finer split. The result is</span>
-<span class="sd">    roughly the same pages in more, smaller chunks, which gives smoother progress, more</span>
-<span class="sd">    even concurrency, and a smaller unit of retry/resume.</span>
+<span class="sd">    Large queries benefit from more chunks. Because every chunk paginates, a finer</span>
+<span class="sd">    split costs little or no extra quota *as long as each chunk still spans many</span>
+<span class="sd">    pages*: a request for ten states takes nearly as many pages as ten requests for</span>
+<span class="sd">    one state each. When a split leaves each chunk only a page or two, its partial</span>
+<span class="sd">    final page is extra, so finer chunks do add some requests. This context manager</span>
+<span class="sd">    requests the finer split for a query the caller knows is large. The result is</span>
+<span class="sd">    roughly the same pages in more, smaller chunks. With smaller chunks, the progress</span>
+<span class="sd">    line advances in smaller steps, the work is distributed more evenly across the</span>
+<span class="sd">    concurrent requests, and a retry or resume repeats less.</span>
 
 <span class="sd">    A per-call setting scoped to a ``with`` block, with no environment</span>
 <span class="sd">    variable (ADR 0009). Outside any block the getters use the</span>

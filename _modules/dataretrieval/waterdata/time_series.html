@@ -5,14 +5,14 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dataretrieval.waterdata.time_series &mdash; dataretrieval 0.1.dev1+gde5c999d6 documentation</title>
+  <title>dataretrieval.waterdata.time_series &mdash; dataretrieval 0.1.dev1+g559fad8b8 documentation</title>
       <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../../_static/documentation_options.js?v=65ed426e"></script>
+      <script src="../../../_static/documentation_options.js?v=74750869"></script>
       <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -310,20 +310,19 @@
 <span class="sd">        ...     time="2024-01-01/..",</span>
 <span class="sd">        ... )</span>
 
-<span class="sd">        &gt;&gt;&gt; # Pull only rows whose underlying record was refreshed in the</span>
-<span class="sd">        &gt;&gt;&gt; # last 7 days — useful for incremental ETL polling</span>
+<span class="sd">        &gt;&gt;&gt; # Get only the rows modified in the last 7 days, for incremental</span>
+<span class="sd">        &gt;&gt;&gt; # updates</span>
 <span class="sd">        &gt;&gt;&gt; df, md = dataretrieval.waterdata.get_daily(</span>
 <span class="sd">        ...     monitoring_location_id="USGS-02238500",</span>
 <span class="sd">        ...     parameter_code="00060",</span>
 <span class="sd">        ...     last_modified="P7D",</span>
 <span class="sd">        ... )</span>
 
-<span class="sd">        &gt;&gt;&gt; # Chain queries: pull all stream monitoring locations in a</span>
-<span class="sd">        &gt;&gt;&gt; # state, then their daily discharge for the last week. The</span>
-<span class="sd">        &gt;&gt;&gt; # location list can be hundreds of values long — the request</span>
-<span class="sd">        &gt;&gt;&gt; # is split into several chunks so the URL stays under the</span>
-<span class="sd">        &gt;&gt;&gt; # server's byte limit. The combined output is the same as for</span>
-<span class="sd">        &gt;&gt;&gt; # a single request.</span>
+<span class="sd">        &gt;&gt;&gt; # Chain queries: get the stream monitoring locations in a state,</span>
+<span class="sd">        &gt;&gt;&gt; # then their daily discharge for the last week. The location</span>
+<span class="sd">        &gt;&gt;&gt; # list can be hundreds of values long, so the request is split</span>
+<span class="sd">        &gt;&gt;&gt; # into chunks that keep each URL under the server's byte limit.</span>
+<span class="sd">        &gt;&gt;&gt; # The combined result is the same as for one request.</span>
 <span class="sd">        &gt;&gt;&gt; sites_df, _ = dataretrieval.waterdata.get_monitoring_locations(</span>
 <span class="sd">        ...     state="Ohio",</span>
 <span class="sd">        ...     site_type="Stream",</span>
@@ -535,7 +534,7 @@
 <span class="sd">        ...     time="2021-01-01T00:00:00Z/2022-01-01T00:00:00Z",</span>
 <span class="sd">        ... )</span>
 
-<span class="sd">        &gt;&gt;&gt; # Pull several disjoint time windows in one call via a CQL</span>
+<span class="sd">        &gt;&gt;&gt; # Get several disjoint time windows in one call with a CQL</span>
 <span class="sd">        &gt;&gt;&gt; # ``filter``. See ``dataretrieval.ogc.filters`` for the</span>
 <span class="sd">        &gt;&gt;&gt; # full grammar, auto-chunking, and pitfalls.</span>
 <span class="sd">        &gt;&gt;&gt; df, md = dataretrieval.waterdata.get_continuous(</span>
@@ -765,8 +764,8 @@
 <span class="sd">        ...     time="P7D",</span>
 <span class="sd">        ... )</span>
 
-<span class="sd">        &gt;&gt;&gt; # Pull only rows whose underlying record was refreshed in the</span>
-<span class="sd">        &gt;&gt;&gt; # last 7 days, across multiple sites and parameters</span>
+<span class="sd">        &gt;&gt;&gt; # Get only the rows modified in the last 7 days, for two</span>
+<span class="sd">        &gt;&gt;&gt; # monitoring locations and two parameters</span>
 <span class="sd">        &gt;&gt;&gt; df, md = dataretrieval.waterdata.get_latest_continuous(</span>
 <span class="sd">        ...     monitoring_location_id=["USGS-451605097071701", "USGS-14181500"],</span>
 <span class="sd">        ...     parameter_code=["00060", "72019"],</span>

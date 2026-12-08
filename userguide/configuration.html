@@ -6,14 +6,14 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Configuration &mdash; dataretrieval 0.1.dev1+gde5c999d6 documentation</title>
+  <title>Configuration &mdash; dataretrieval 0.1.dev1+g559fad8b8 documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=65ed426e"></script>
+      <script src="../_static/documentation_options.js?v=74750869"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -566,9 +566,8 @@ subprocess.</p>
 <p>or as a baseline in the config file, where <code class="docutils literal notranslate"><span class="pre">show_configuration()</span></code> reports
 it. Put it in a <code class="docutils literal notranslate"><span class="pre">[&lt;adapter&gt;.&lt;name&gt;]</span></code> table rather than
 at the top level: a named profile applies only to runs that select it, while a
-top-level value applies to every query in every process that reads the file,
-which is how a setting added for one bulk pull exhausts an hourly quota
-months later. <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> warns if it finds one at the top level.</p>
+top-level value applies to every query in every process that reads the file.
+<code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> warns if it finds one at the top level.</p>
 <p>The value limits optional refinement only. URL-byte safety can require more
 chunks than the configured value, and an input with nothing to split
 stays a single request.</p>
@@ -680,7 +679,7 @@ organization’s CA bundle:</p>
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">httpx</span></code> reads these natively, so they apply to <strong>every</strong> getter in the
 package, including the OGC collection getters (<code class="docutils literal notranslate"><span class="pre">get_daily</span></code>,
-<code class="docutils literal notranslate"><span class="pre">get_continuous</span></code>, and the rest), which take no SSL parameter of their own.</p>
+<code class="docutils literal notranslate"><span class="pre">get_continuous</span></code>, and the rest), which have no <code class="docutils literal notranslate"><span class="pre">ssl_check</span></code> parameter.</p>
 <p>Prefer this to <code class="docutils literal notranslate"><span class="pre">ssl_check=False</span></code>. That argument exists on some of the older
 getters and switches certificate verification <em>off</em>, so it accepts any
 certificate a network path presents, and the OGC getters do not have it. A CA

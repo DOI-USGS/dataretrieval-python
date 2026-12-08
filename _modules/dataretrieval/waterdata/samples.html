@@ -5,14 +5,14 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dataretrieval.waterdata.samples &mdash; dataretrieval 0.1.dev1+gde5c999d6 documentation</title>
+  <title>dataretrieval.waterdata.samples &mdash; dataretrieval 0.1.dev1+g559fad8b8 documentation</title>
       <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../../_static/documentation_options.js?v=65ed426e"></script>
+      <script src="../../../_static/documentation_options.js?v=74750869"></script>
       <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -267,7 +267,7 @@
 <span class="sd">    Parameters</span>
 <span class="sd">    ----------</span>
 <span class="sd">    ssl_check : bool, optional</span>
-<span class="sd">        Verify the server's SSL certificate.</span>
+<span class="sd">        Verify the server's TLS certificate.</span>
 <span class="sd">    service : string</span>
 <span class="sd">        One of the available Samples services: "results", "locations", "activities",</span>
 <span class="sd">        "projects", or "organizations". Defaults to "results".</span>
@@ -288,16 +288,12 @@
 <span class="sd">        Call ``get_codes("samplemedia")`` for the valid inputs.</span>
 <span class="sd">        Example: "Water". (Samples API: ``activityMediaName``)</span>
 <span class="sd">    activity_start_date_lower : string, optional</span>
-<span class="sd">        The start date if using a date range. Takes the format YYYY-MM-DD.</span>
-<span class="sd">        The logic is inclusive, i.e. it will also return results that</span>
-<span class="sd">        match the date. If left as None, will pull all data on or before</span>
-<span class="sd">        ``activity_start_date_upper``, if populated.</span>
+<span class="sd">        The start of a date range, as YYYY-MM-DD. Results on this date are</span>
+<span class="sd">        included. If None, the range has no start.</span>
 <span class="sd">        (Samples API: ``activityStartDateLower``)</span>
 <span class="sd">    activity_start_date_upper : string, optional</span>
-<span class="sd">        The end date if using a date range. Takes the format YYYY-MM-DD.</span>
-<span class="sd">        The logic is inclusive, i.e. it will also return results that</span>
-<span class="sd">        match the date. If left as None, will pull all data after</span>
-<span class="sd">        ``activity_start_date_lower`` up to the most recent available results.</span>
+<span class="sd">        The end of a date range, as YYYY-MM-DD. Results on this date are</span>
+<span class="sd">        included. If None, the range runs to the most recent results.</span>
 <span class="sd">        (Samples API: ``activityStartDateUpper``)</span>
 <span class="sd">    activity_type_code : string or iterable of strings, optional</span>
 <span class="sd">        Text code that describes type of field activity performed.</span>
@@ -467,9 +463,8 @@
 <span class="sd">    https://api.waterdata.usgs.gov/samples-data/docs. The service returns one</span>
 <span class="sd">    row per (characteristic group, characteristic, user-supplied characteristic)</span>
 <span class="sd">    combination with result and activity counts and the first / most recent</span>
-<span class="sd">    activity dates. Use it to take inventory of what discrete-sample data</span>
-<span class="sd">    exists at a monitoring location before pulling the underlying observations</span>
-<span class="sd">    with :func:`get_samples`.</span>
+<span class="sd">    activity dates. Use it to check what discrete-sample data a monitoring</span>
+<span class="sd">    location has before requesting the observations with :func:`get_samples`.</span>
 
 <span class="sd">    The summary service is single-site only: it accepts exactly one monitoring</span>
 <span class="sd">    location per request.</span>
@@ -484,7 +479,7 @@
 <span class="sd">        are accepted by the service but return an empty result, so a prefix</span>
 <span class="sd">        is effectively required. (Samples API: ``monitoringLocationIdentifier``)</span>
 <span class="sd">    ssl_check : bool, optional</span>
-<span class="sd">        Verify the server's SSL certificate. Default is True.</span>
+<span class="sd">        Verify the server's TLS certificate. Default is True.</span>
 
 <span class="sd">    Returns</span>
 <span class="sd">    -------</span>

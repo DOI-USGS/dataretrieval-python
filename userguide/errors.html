@@ -6,14 +6,14 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Handling errors &mdash; dataretrieval 0.1.dev1+gde5c999d6 documentation</title>
+  <title>Handling errors &mdash; dataretrieval 0.1.dev1+g559fad8b8 documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=65ed426e"></script>
+      <script src="../_static/documentation_options.js?v=74750869"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -193,13 +193,14 @@ counties, or HUCs.</p>
 <p>By default the getters split an over-large request into the fewest chunks the
 server’s ~8 KB URL limit allows. Because each
 chunk paginates, splitting a large result further costs little or no
-extra quota <em>as long as each chunk still spans many pages</em>. (Ten states
-pulled as one request then page nearly as many times as ten per-state requests
-would; a split that leaves each chunk only a page or two adds its partial
-final page.) If you know your pull is large, request a finer split with
-<code class="docutils literal notranslate"><span class="pre">parallel_chunks(n)</span></code>: you get roughly the same pages in more, smaller
-chunks, which gives smoother progress, more even concurrency, and a
-smaller unit of retry/resume. <code class="docutils literal notranslate"><span class="pre">parallel_chunks</span></code> is a scoped <code class="docutils literal notranslate"><span class="pre">with</span></code> block, so
+extra quota <em>as long as each chunk still spans many pages</em>: a request for ten
+states takes nearly as many pages as ten requests for one state each. A split
+that leaves each chunk only a page or two adds a partial final page per chunk.
+For a query known to be large, request a finer split with
+<code class="docutils literal notranslate"><span class="pre">parallel_chunks(n)</span></code>: the result is roughly the same pages in more, smaller
+chunks. With smaller chunks, the progress line advances in smaller steps, the
+work is distributed more evenly across the concurrent requests, and a retry or
+resume repeats less. <code class="docutils literal notranslate"><span class="pre">parallel_chunks</span></code> is a scoped <code class="docutils literal notranslate"><span class="pre">with</span></code> block, so
 a high setting can’t leak into unrelated calls and accidentally spend
 quota:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">dataretrieval</span><span class="w"> </span><span class="kn">import</span> <span class="n">waterdata</span>

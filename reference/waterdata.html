@@ -6,14 +6,14 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dataretrieval.waterdata &mdash; dataretrieval 0.1.dev1+gde5c999d6 documentation</title>
+  <title>dataretrieval.waterdata &mdash; dataretrieval 0.1.dev1+g559fad8b8 documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=65ed426e"></script>
+      <script src="../_static/documentation_options.js?v=74750869"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -159,8 +159,8 @@ no v1) are unaffected. Set it here or in the <code class="docutils literal notra
 the configuration file. Under another version, getters return that
 version’s columns as the service sends them.</p></li>
 <li><p><strong>concurrency</strong> (<em>int</em><em> or </em><em>str</em><em>, </em><em>optional</em>) – Maximum number of chunks fetched concurrently, or <code class="docutils literal notranslate"><span class="pre">&quot;unbounded&quot;</span></code>.</p></li>
-<li><p><strong>parallel_chunks</strong> (<em>int</em><em>, </em><em>optional</em>) – Baseline fan-out for multi-value queries. Each chunk counts
-against the rate limit, so raise it only for pulls you know are large.</p></li>
+<li><p><strong>parallel_chunks</strong> (<em>int</em><em>, </em><em>optional</em>) – The maximum number of chunks to split a multi-value query into. Each
+chunk counts against the rate limit, so raise it only for large queries.</p></li>
 </ul>
 </dd>
 </dl>
@@ -574,7 +574,7 @@ collection supports.</p></li>
 <span class="gp">... </span>    <span class="n">hydrologic_unit_code</span><span class="o">=</span><span class="p">[</span><span class="s2">"11010008"</span><span class="p">,</span> <span class="s2">"11010009"</span><span class="p">],</span>
 <span class="gp">... </span>    <span class="n">site_type</span><span class="o">=</span><span class="s2">"Stream"</span><span class="p">,</span>
 <span class="gp">... </span><span class="p">)</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="c1"># 2. pull continuous discharge at every distinct site found</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="c1"># 2. get continuous discharge at each monitoring location found</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">sites</span> <span class="o">=</span> <span class="n">hucs</span><span class="p">[</span><span class="s2">"monitoring_location_id"</span><span class="p">]</span><span class="o">.</span><span class="n">unique</span><span class="p">()</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">df</span><span class="p">,</span> <span class="n">md</span> <span class="o">=</span> <span class="n">dataretrieval</span><span class="o">.</span><span class="n">waterdata</span><span class="o">.</span><span class="n">get_continuous</span><span class="p">(</span>
 <span class="gp">... </span>    <span class="n">monitoring_location_id</span><span class="o">=</span><span class="n">sites</span><span class="p">,</span>
@@ -761,7 +761,7 @@ collection supports.</p></li>
 <span class="gp">... </span>    <span class="n">time</span><span class="o">=</span><span class="s2">"2021-01-01T00:00:00Z/2022-01-01T00:00:00Z"</span><span class="p">,</span>
 <span class="gp">... </span><span class="p">)</span>
 
-<span class="gp">&gt;&gt;&gt; </span><span class="c1"># Pull several disjoint time windows in one call via a CQL</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="c1"># Get several disjoint time windows in one call with a CQL</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="c1"># ``filter``. See ``dataretrieval.ogc.filters`` for the</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="c1"># full grammar, auto-chunking, and pitfalls.</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">df</span><span class="p">,</span> <span class="n">md</span> <span class="o">=</span> <span class="n">dataretrieval</span><span class="o">.</span><span class="n">waterdata</span><span class="o">.</span><span class="n">get_continuous</span><span class="p">(</span>
@@ -1059,20 +1059,19 @@ collection supports.</p></li>
 <span class="gp">... </span>    <span class="n">time</span><span class="o">=</span><span class="s2">"2024-01-01/.."</span><span class="p">,</span>
 <span class="gp">... </span><span class="p">)</span>
 
-<span class="gp">&gt;&gt;&gt; </span><span class="c1"># Pull only rows whose underlying record was refreshed in the</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="c1"># last 7 days — useful for incremental ETL polling</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="c1"># Get only the rows modified in the last 7 days, for incremental</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="c1"># updates</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">df</span><span class="p">,</span> <span class="n">md</span> <span class="o">=</span> <span class="n">dataretrieval</span><span class="o">.</span><span class="n">waterdata</span><span class="o">.</span><span class="n">get_daily</span><span class="p">(</span>
 <span class="gp">... </span>    <span class="n">monitoring_location_id</span><span class="o">=</span><span class="s2">"USGS-02238500"</span><span class="p">,</span>
 <span class="gp">... </span>    <span class="n">parameter_code</span><span class="o">=</span><span class="s2">"00060"</span><span class="p">,</span>
 <span class="gp">... </span>    <span class="n">last_modified</span><span class="o">=</span><span class="s2">"P7D"</span><span class="p">,</span>
 <span class="gp">... </span><span class="p">)</span>
 
-<span class="gp">&gt;&gt;&gt; </span><span class="c1"># Chain queries: pull all stream monitoring locations in a</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="c1"># state, then their daily discharge for the last week. The</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="c1"># location list can be hundreds of values long — the request</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="c1"># is split into several chunks so the URL stays under the</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="c1"># server's byte limit. The combined output is the same as for</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="c1"># a single request.</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="c1"># Chain queries: get the stream monitoring locations in a state,</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="c1"># then their daily discharge for the last week. The location</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="c1"># list can be hundreds of values long, so the request is split</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="c1"># into chunks that keep each URL under the server's byte limit.</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="c1"># The combined result is the same as for one request.</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">sites_df</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">dataretrieval</span><span class="o">.</span><span class="n">waterdata</span><span class="o">.</span><span class="n">get_monitoring_locations</span><span class="p">(</span>
 <span class="gp">... </span>    <span class="n">state</span><span class="o">=</span><span class="s2">"Ohio"</span><span class="p">,</span>
 <span class="gp">... </span>    <span class="n">site_type</span><span class="o">=</span><span class="s2">"Stream"</span><span class="p">,</span>
@@ -1590,8 +1589,8 @@ collection supports.</p></li>
 <span class="gp">... </span>    <span class="n">time</span><span class="o">=</span><span class="s2">"P7D"</span><span class="p">,</span>
 <span class="gp">... </span><span class="p">)</span>
 
-<span class="gp">&gt;&gt;&gt; </span><span class="c1"># Pull only rows whose underlying record was refreshed in the</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="c1"># last 7 days, across multiple sites and parameters</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="c1"># Get only the rows modified in the last 7 days, for two</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="c1"># monitoring locations and two parameters</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">df</span><span class="p">,</span> <span class="n">md</span> <span class="o">=</span> <span class="n">dataretrieval</span><span class="o">.</span><span class="n">waterdata</span><span class="o">.</span><span class="n">get_latest_continuous</span><span class="p">(</span>
 <span class="gp">... </span>    <span class="n">monitoring_location_id</span><span class="o">=</span><span class="p">[</span><span class="s2">"USGS-451605097071701"</span><span class="p">,</span> <span class="s2">"USGS-14181500"</span><span class="p">],</span>
 <span class="gp">... </span>    <span class="n">parameter_code</span><span class="o">=</span><span class="p">[</span><span class="s2">"00060"</span><span class="p">,</span> <span class="s2">"72019"</span><span class="p">],</span>
@@ -2346,7 +2345,7 @@ selected. Format: <code class="docutils literal notranslate"><span class="pre">[
 <li><p><strong>download_and_parse</strong> (bool, default <code class="docutils literal notranslate"><span class="pre">True</span></code>) – If <code class="docutils literal notranslate"><span class="pre">True</span></code>, download every matching RDB file and parse it into a
 <code class="docutils literal notranslate"><span class="pre">DataFrame</span></code>. If <code class="docutils literal notranslate"><span class="pre">False</span></code>, return the raw list of STAC feature
 dicts so the caller can inspect what’s available before downloading.</p></li>
-<li><p><strong>ssl_check</strong> (bool, default <code class="docutils literal notranslate"><span class="pre">True</span></code>) – Verify the server’s SSL certificate.</p></li>
+<li><p><strong>ssl_check</strong> (bool, default <code class="docutils literal notranslate"><span class="pre">True</span></code>) – Verify the server’s TLS certificate.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
@@ -2502,7 +2501,7 @@ the Samples database swagger docs at
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>ssl_check</strong> (<em>bool</em><em>, </em><em>optional</em>) – Verify the server’s SSL certificate.</p></li>
+<li><p><strong>ssl_check</strong> (<em>bool</em><em>, </em><em>optional</em>) – Verify the server’s TLS certificate.</p></li>
 <li><p><strong>service</strong> (<em>string</em>) – One of the available Samples services: “results”, “locations”, “activities”,
 “projects”, or “organizations”. Defaults to “results”.</p></li>
 <li><p><strong>profile</strong> (<em>string</em>) – <p>One of the available profiles associated with a service. Options for
@@ -2522,15 +2521,11 @@ each service are:</p>
 <li><p><strong>activity_media_name</strong> (<em>string</em><em> or </em><em>iterable</em><em> of </em><em>strings</em><em>, </em><em>optional</em>) – Name or code indicating environmental medium in which sample was taken.
 Call <code class="docutils literal notranslate"><span class="pre">get_codes(&quot;samplemedia&quot;)</span></code> for the valid inputs.
 Example: “Water”. (Samples API: <code class="docutils literal notranslate"><span class="pre">activityMediaName</span></code>)</p></li>
-<li><p><strong>activity_start_date_lower</strong> (<em>string</em><em>, </em><em>optional</em>) – The start date if using a date range. Takes the format YYYY-MM-DD.
-The logic is inclusive, i.e. it will also return results that
-match the date. If left as None, will pull all data on or before
-<code class="docutils literal notranslate"><span class="pre">activity_start_date_upper</span></code>, if populated.
+<li><p><strong>activity_start_date_lower</strong> (<em>string</em><em>, </em><em>optional</em>) – The start of a date range, as YYYY-MM-DD. Results on this date are
+included. If None, the range has no start.
 (Samples API: <code class="docutils literal notranslate"><span class="pre">activityStartDateLower</span></code>)</p></li>
-<li><p><strong>activity_start_date_upper</strong> (<em>string</em><em>, </em><em>optional</em>) – The end date if using a date range. Takes the format YYYY-MM-DD.
-The logic is inclusive, i.e. it will also return results that
-match the date. If left as None, will pull all data after
-<code class="docutils literal notranslate"><span class="pre">activity_start_date_lower</span></code> up to the most recent available results.
+<li><p><strong>activity_start_date_upper</strong> (<em>string</em><em>, </em><em>optional</em>) – The end of a date range, as YYYY-MM-DD. Results on this date are
+included. If None, the range runs to the most recent results.
 (Samples API: <code class="docutils literal notranslate"><span class="pre">activityStartDateUpper</span></code>)</p></li>
 <li><p><strong>activity_type_code</strong> (<em>string</em><em> or </em><em>iterable</em><em> of </em><em>strings</em><em>, </em><em>optional</em>) – Text code that describes type of field activity performed.
 Example: “Sample-Routine, regular”. (Samples API: <code class="docutils literal notranslate"><span class="pre">activityTypeCode</span></code>)</p></li>
@@ -2657,9 +2652,8 @@ order is unstable).</p></li>
 <a class="reference external" href="https://api.waterdata.usgs.gov/samples-data/docs">https://api.waterdata.usgs.gov/samples-data/docs</a>. The service returns one
 row per (characteristic group, characteristic, user-supplied characteristic)
 combination with result and activity counts and the first / most recent
-activity dates. Use it to take inventory of what discrete-sample data
-exists at a monitoring location before pulling the underlying observations
-with <a class="reference internal" href="#dataretrieval.waterdata.get_samples" title="dataretrieval.waterdata.get_samples"><code class="xref py py-func docutils literal notranslate"><span class="pre">get_samples()</span></code></a>.</p>
+activity dates. Use it to check what discrete-sample data a monitoring
+location has before requesting the observations with <a class="reference internal" href="#dataretrieval.waterdata.get_samples" title="dataretrieval.waterdata.get_samples"><code class="xref py py-func docutils literal notranslate"><span class="pre">get_samples()</span></code></a>.</p>
 <p>The summary service is single-site only: it accepts exactly one monitoring
 location per request.</p>
 <dl class="field-list simple">
@@ -2671,7 +2665,7 @@ location per request.</p>
 <code class="docutils literal notranslate"><span class="pre">&quot;CAX01-15304600&quot;</span></code>. Bare location numbers without an agency prefix
 are accepted by the service but return an empty result, so a prefix
 is effectively required. (Samples API: <code class="docutils literal notranslate"><span class="pre">monitoringLocationIdentifier</span></code>)</p></li>
-<li><p><strong>ssl_check</strong> (<em>bool</em><em>, </em><em>optional</em>) – Verify the server’s SSL certificate. Default is True.</p></li>
+<li><p><strong>ssl_check</strong> (<em>bool</em><em>, </em><em>optional</em>) – Verify the server’s TLS certificate. Default is True.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
@@ -3148,15 +3142,15 @@ collection supports.</p></li>
 <dd><p>Fan the OGC getters’ multi-value requests out into <code class="docutils literal notranslate"><span class="pre">n</span></code> parallel chunks.</p>
 <p>By default the Water Data / NGWMN getters chunk a request only as much as the
 server’s ~8 KB URL-byte limit forces, so the plan has the fewest chunks that fit.
-That default can split less than a large pull benefits from. Because every chunk
-paginates, splitting a large result further costs little or no extra quota <em>as long
-as each chunk still spans many pages</em>, with rows-per-chunk far exceeding the page
-size (ten states pulled as one request page nearly as many times as ten per-state
-requests would). When a split leaves each chunk only a page or two, its partial
-final page is extra, so finer chunks do add some requests. This context manager lets
-a caller who knows their pull is large request that finer split. The result is
-roughly the same pages in more, smaller chunks, which gives smoother progress, more
-even concurrency, and a smaller unit of retry/resume.</p>
+Large queries benefit from more chunks. Because every chunk paginates, a finer
+split costs little or no extra quota <em>as long as each chunk still spans many
+pages</em>: a request for ten states takes nearly as many pages as ten requests for
+one state each. When a split leaves each chunk only a page or two, its partial
+final page is extra, so finer chunks do add some requests. This context manager
+requests the finer split for a query the caller knows is large. The result is
+roughly the same pages in more, smaller chunks. With smaller chunks, the progress
+line advances in smaller steps, the work is distributed more evenly across the
+concurrent requests, and a retry or resume repeats less.</p>
 <p>A per-call setting scoped to a <code class="docutils literal notranslate"><span class="pre">with</span></code> block, with no environment
 variable (ADR 0009). Outside any block the getters use the
 conservative default. Only the OGC getters (Water Data, NGWMN) read this;

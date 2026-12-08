@@ -6,14 +6,14 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dataretrieval.configuration &mdash; dataretrieval 0.1.dev1+gde5c999d6 documentation</title>
+  <title>dataretrieval.configuration &mdash; dataretrieval 0.1.dev1+g559fad8b8 documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=65ed426e"></script>
+      <script src="../_static/documentation_options.js?v=74750869"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -291,11 +291,10 @@ script. Pass <code class="docutils literal notranslate"><span class="pre">None</
 <li><p><strong>retries</strong> (<em>int</em><em>, </em><em>optional</em>) – Retries attempted after a transient failure; <code class="docutils literal notranslate"><span class="pre">0</span></code> disables retrying.</p></li>
 <li><p><strong>progress</strong> (<em>bool</em><em> or </em><em>str</em><em>, </em><em>optional</em>) – Whether to draw the progress line. <code class="docutils literal notranslate"><span class="pre">None</span></code> leaves the automatic
 behavior (on for a TTY or Jupyter kernel, off otherwise).</p></li>
-<li><p><strong>parallel_chunks</strong> (<em>int</em><em>, </em><em>optional</em>) – Default optional fan-out for multi-value queries. It limits extra
-refinement, but URL-byte safety may already require more chunks.
-Sets the baseline that <code class="xref py py-func docutils literal notranslate"><span class="pre">dataretrieval.parallel_chunks()</span></code> overrides
-per call. Each chunk uses rate-limit quota, so raise it only
-for pulls you know are large.</p></li>
+<li><p><strong>parallel_chunks</strong> (<em>int</em><em>, </em><em>optional</em>) – The maximum number of chunks to split a multi-value query into; the
+URL byte limit can still require more. <code class="xref py py-func docutils literal notranslate"><span class="pre">dataretrieval.parallel_chunks()</span></code>
+overrides it for one call. Each chunk uses rate-limit quota, so raise
+it only for large queries.</p></li>
 <li><p><strong>stall_timeout</strong> (<em>float</em><em>, </em><em>optional</em>) – Seconds a call may go without receiving <em>any</em> data before retrying stops
 and the failure is raised. Bounds the wall-clock time lost to a dead
 connection, which <code class="docutils literal notranslate"><span class="pre">retries</span></code> does not bound because it counts attempts.
