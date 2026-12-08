@@ -119,7 +119,7 @@ def get_urls(
         Page size of the catalog search, capped at 10000. Every page is
         fetched, so this does not cap the number of files returned.
     ssl_check : bool, default True
-        Verify the server's SSL certificate.
+        Verify the server's TLS certificate.
 
     Returns
     -------
