@@ -18,7 +18,7 @@ import httpx
 import pandas as pd
 
 from dataretrieval._response_metadata import BaseMetadata
-from dataretrieval.ogc.errors import _raise_for_non_200
+from dataretrieval.ogc.errors import raise_for_non_200
 from dataretrieval.ogc.shaping import (
     GEOPANDAS,
     _attach_coordinates,
@@ -280,7 +280,7 @@ def get_data(
         [req],
         parse_response=parse_response,
         follow_up=follow_up,
-        raise_for_status=_raise_for_non_200,
+        raise_for_status=raise_for_non_200,
         client=client,
         service=service,
         adapter="waterdata",

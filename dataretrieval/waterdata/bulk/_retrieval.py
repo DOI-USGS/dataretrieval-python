@@ -47,10 +47,14 @@ from dataretrieval.combining import (
     _merge_response,
 )
 from dataretrieval.exceptions import HTTPError, TransientError
-from dataretrieval.ogc.dates import _format_one, _is_blank
-from dataretrieval.ogc.errors import _raise_for_non_200
-from dataretrieval.ogc.filters import _cql_in_clause
-from dataretrieval.ogc.shaping import GEOPANDAS, _sort_rows
+from dataretrieval.ogc import (
+    GEOPANDAS,
+    cql_in_clause,
+    format_one,
+    is_blank,
+    raise_for_non_200,
+    sort_rows,
+)
 from dataretrieval.transport.fanout import FanOut, active_client, empty_response
 from dataretrieval.transport.http import default_headers
 from dataretrieval.transport.retry import RetryPolicy
@@ -364,7 +368,7 @@ def _time_bounds(
     end = end if sep else start
 
     def parse(side: str) -> pd.Timestamp | None:
-        return None if _is_blank(side) else pd.Timestamp(side).tz_convert("UTC")
+        return None if is_blank(side) else pd.Timestamp(side).tz_convert("UTC")
 
     return parse(start), parse(end)
 
@@ -459,7 +463,7 @@ def _file_exists(response: httpx.Response, collection: str) -> bool:
     fan-out retries a transient one.
     """
     try:
-        _raise_for_non_200(response)
+        raise_for_non_200(response)
     except TransientError:
         raise
     except HTTPError as e:
@@ -569,12 +573,12 @@ def _column_range(source: Any, column: str) -> tuple[Any, Any]:
 
 
 def _cql_time(time: pd.Timestamp) -> str:
-    return _format_one(time, date=False, name="time")
+    return format_one(time, date=False, name="time")
 
 
 def _clause(locations: list[str], *conditions: str) -> str:
     """One top-level ``OR`` clause: ``locations`` and every condition."""
-    ids = _cql_in_clause("monitoring_location_id", locations, remedy=_ID_REMEDY)
+    ids = cql_in_clause("monitoring_location_id", locations, remedy=_ID_REMEDY)
     return f"({' AND '.join([ids, *conditions])})"
 
 
@@ -656,7 +660,7 @@ def _query_api(
     sends_time = query.layout.bounds_changes and query.time_fits_api
     bounds = [] if sends_time else query.time_clauses
     mutable = [
-        _cql_in_clause(column, values, remedy=f"Remove that value from {column}.")
+        cql_in_clause(column, values, remedy=f"Remove that value from {column}.")
         for column, values in query.filters(_MUTABLE_FILTERS).items()
     ]
     clauses = [
@@ -765,7 +769,7 @@ def _merge(
         combined = _infer_object_cols(combined)
     else:
         combined = _match_types(combined, api)
-    return _sort_rows(combined, WATERDATA_DIALECT)
+    return sort_rows(combined, WATERDATA_DIALECT)
 
 
 def _newest(combined: pd.DataFrame, api_rows: int) -> pd.Series:

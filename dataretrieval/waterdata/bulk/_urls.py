@@ -22,7 +22,7 @@ import pandas as pd
 
 from dataretrieval._response_metadata import BaseMetadata
 from dataretrieval._validation import require_one_of
-from dataretrieval.ogc.requests import _check_monitoring_location_id
+from dataretrieval.ogc import check_monitoring_location_id
 from dataretrieval.waterdata.catalog import (
     MAX_PAGE_SIZE,
     data_assets,
@@ -188,7 +188,7 @@ def get_urls(
 
     """
     require_one_of(collection, _PARQUET_COLLECTIONS, name="collection")
-    monitoring_location_id = _check_monitoring_location_id(monitoring_location_id)
+    monitoring_location_id = check_monitoring_location_id(monitoring_location_id)
     time_str = format_time(time, service=f"{collection} Parquet file")
     items, response = search(
         collection,

@@ -22,7 +22,7 @@ from dataretrieval.exceptions import (
     TransientError,
 )
 from dataretrieval.interruptions import ServiceInterrupted
-from dataretrieval.ogc.dates import _format_api_dates
+from dataretrieval.ogc.dates import format_api_dates
 from dataretrieval.ogc.engine import (
     _next_req_url,
     _walk_pages,
@@ -30,7 +30,7 @@ from dataretrieval.ogc.engine import (
 from dataretrieval.ogc.errors import (
     _error_body,
     _parse_retry_after,
-    _raise_for_non_200,
+    raise_for_non_200,
 )
 from dataretrieval.ogc.policy import OgcDialect
 from dataretrieval.ogc.schema import _check_ogc_requests
@@ -995,7 +995,7 @@ def test_type_cols_warning_is_singular_for_one_value():
         _type_cols(df, _TYPING_DIALECT)
 
 
-# --- _format_api_dates -------------------------------------------------------
+# --- format_api_dates -------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -1044,24 +1044,24 @@ def test_type_cols_warning_is_singular_for_one_value():
     ],
 )
 def test_format_api_dates(value, date, expected):
-    """``_format_api_dates`` normalizes ISO 8601 datetimes to UTC (dropping
+    """``format_api_dates`` normalizes ISO 8601 datetimes to UTC (dropping
     fractional seconds, converting offsets), joins a pair into an interval,
     passes durations through unchanged, and renders a None endpoint as
     ``..``."""
-    assert _format_api_dates(value, date=date) == expected
+    assert format_api_dates(value, date=date) == expected
 
 
 def test_format_api_dates_passes_none_through():
     """``None`` means "no date filter", not an empty one."""
-    assert _format_api_dates(None) is None
+    assert format_api_dates(None) is None
 
 
 def test_format_api_dates_treats_an_all_blank_sequence_as_no_filter():
     """``[None, None]`` is an interval with no endpoints, which is no filter;
     sending ``../..`` would be a query the service has to reject."""
-    assert _format_api_dates([None, None]) is None
-    assert _format_api_dates(["", ""]) is None
-    assert _format_api_dates(["..", ".."]) is None
+    assert format_api_dates([None, None]) is None
+    assert format_api_dates(["", ""]) is None
+    assert format_api_dates(["..", ".."]) is None
 
 
 @pytest.mark.parametrize(
@@ -1098,7 +1098,7 @@ def test_format_api_dates_formats_an_interval_string_like_the_pair(
     same range, so they send the same value. The string used to be sent
     unchanged, so an offset was not converted to ``Z`` and a date-only
     collection received times."""
-    assert _format_api_dates(interval, date=date) == _format_api_dates(pair, date=date)
+    assert format_api_dates(interval, date=date) == format_api_dates(pair, date=date)
 
 
 @pytest.mark.parametrize(
@@ -1113,12 +1113,12 @@ def test_format_api_dates_formats_each_side_of_an_interval_string(
     interval, date, expected
 ):
     """Each side is formatted on its own, as a list element is."""
-    assert _format_api_dates(interval, date=date) == expected
+    assert format_api_dates(interval, date=date) == expected
 
 
 def test_format_api_dates_treats_an_all_open_interval_string_as_no_filter():
     """``"../.."`` is the string form of ``[None, None]``."""
-    assert _format_api_dates("../..") is None
+    assert format_api_dates("../..") is None
 
 
 @pytest.mark.parametrize(
@@ -1135,17 +1135,17 @@ def test_format_api_dates_writes_an_open_start_as_open_start(value):
     """Every notation for an open start is written as ``..`` by default, or as
     ``open_start`` when given: NGWMN and STAC reject ``"../"`` (HTTP 403), and
     the Water Data API rejects an empty start (HTTP 400)."""
-    assert _format_api_dates(value) == "../2024-01-01T00:00:00Z"
-    assert _format_api_dates(value, open_start="") == "/2024-01-01T00:00:00Z"
+    assert format_api_dates(value) == "../2024-01-01T00:00:00Z"
+    assert format_api_dates(value, open_start="") == "/2024-01-01T00:00:00Z"
 
 
 def test_format_api_dates_open_start_leaves_an_open_end_and_no_filter_alone():
     """``open_start`` changes only the start: an open end is ``..`` on every API,
     and a range with both ends open is still no filter."""
-    open_end = _format_api_dates(["2024-01-01T00:00:00Z", None], open_start="")
+    open_end = format_api_dates(["2024-01-01T00:00:00Z", None], open_start="")
     assert open_end == "2024-01-01T00:00:00Z/.."
-    assert _format_api_dates([None, None], open_start="") is None
-    assert _format_api_dates("../..", open_start="") is None
+    assert format_api_dates([None, None], open_start="") is None
+    assert format_api_dates("../..", open_start="") is None
 
 
 @pytest.mark.parametrize(
@@ -1173,7 +1173,7 @@ def test_format_api_dates_rejects_an_unreadable_interval_string(interval, messag
     reached the service. It is now rejected like an unreadable list element,
     naming the caller's argument."""
     with pytest.raises(ValueError, match=f"^{message}"):
-        _format_api_dates(interval, name="time")
+        format_api_dates(interval, name="time")
 
 
 @pytest.mark.parametrize(
@@ -1193,7 +1193,7 @@ def test_format_api_dates_rejects_an_unreadable_bound(value):
     which the callers send as no filter. The message names the caller's
     argument and the bad value, and shows the forms that are accepted."""
     with pytest.raises(ValueError) as excinfo:
-        _format_api_dates(value, name="last_modified")
+        format_api_dates(value, name="last_modified")
     message = str(excinfo.value)
     assert message.startswith("last_modified could not be read as a date")
     assert "'2024-01-01'" in message
@@ -1205,7 +1205,7 @@ def test_format_api_dates_rejects_more_than_two_values():
     values is a caller who meant something else, and the message says which
     shapes exist."""
     with pytest.raises(ValueError) as excinfo:
-        _format_api_dates(["2024-01-01", "2024-06-01", "2024-12-31"], name="time")
+        format_api_dates(["2024-01-01", "2024-06-01", "2024-12-31"], name="time")
     message = str(excinfo.value)
     assert "time takes at most 2 values, got 3" in message
     assert "closed interval" in message
@@ -1216,9 +1216,9 @@ def test_the_duration_example_is_withheld_where_durations_are_rejected():
     'P7D' on that path, because a caller following it would receive a second
     rejection."""
     with pytest.raises(ValueError) as allowed:
-        _format_api_dates(["a", "b", "c"], name="time")
+        format_api_dates(["a", "b", "c"], name="time")
     with pytest.raises(ValueError) as refused:
-        _format_api_dates(
+        format_api_dates(
             ["a", "b", "c"], name="time", single_value_hint="an instant ('2020-01-01')"
         )
 
@@ -1233,7 +1233,7 @@ def test_format_api_dates_names_the_callers_parameter():
     accepts, so correcting the argument the message named sent an
     unrecognized parameter."""
     with pytest.raises(TypeError, match="^time must be a date, a string"):
-        _format_api_dates({"2024-01-01": "ignored"}, name="time")
+        format_api_dates({"2024-01-01": "ignored"}, name="time")
 
 
 def test_format_api_dates_rejects_mapping():
@@ -1243,7 +1243,7 @@ def test_format_api_dates_rejects_mapping():
     with pytest.raises(
         TypeError, match="date input must be a date, a string, or a sequence"
     ):
-        _format_api_dates({"2024-01-01": "ignored"})
+        format_api_dates({"2024-01-01": "ignored"})
 
 
 @pytest.mark.parametrize(
@@ -1296,7 +1296,7 @@ def test_format_api_dates_accepts_date_and_datetime_objects(value, date, expecte
     raise ``AttributeError`` (no ``endswith``) or ``TypeError`` (a lone datetime
     is not iterable) from inside the formatter. They are read like the
     equivalent string, and ``NaT`` is an open bound like ``None``."""
-    assert _format_api_dates(value, date=date) == expected
+    assert format_api_dates(value, date=date) == expected
 
 
 @pytest.mark.parametrize("date", [True, False], ids=["date_only", "datetime"])
@@ -1304,13 +1304,13 @@ def test_format_api_dates_reads_naive_objects_like_naive_strings(date):
     """A naive ``datetime``/``Timestamp`` is UTC, the same rule a naive
     string follows, so both notations for one instant build the same filter in
     any time zone. A ``date`` is midnight of that day, like ``"2024-01-01"``."""
-    as_string = _format_api_dates(["2024-01-01T10:00:00", None], date=date)
+    as_string = format_api_dates(["2024-01-01T10:00:00", None], date=date)
     naive_datetime = [datetime.datetime(2024, 1, 1, 10), None]  # noqa: DTZ001
-    assert _format_api_dates(naive_datetime, date=date) == as_string
+    assert format_api_dates(naive_datetime, date=date) == as_string
     naive_timestamp = [pd.Timestamp("2024-01-01T10:00:00"), None]
-    assert _format_api_dates(naive_timestamp, date=date) == as_string
-    assert _format_api_dates(datetime.date(2024, 1, 1), date=date) == (
-        _format_api_dates("2024-01-01", date=date)
+    assert format_api_dates(naive_timestamp, date=date) == as_string
+    assert format_api_dates(datetime.date(2024, 1, 1), date=date) == (
+        format_api_dates("2024-01-01", date=date)
     )
 
 
@@ -1320,7 +1320,7 @@ def test_format_api_dates_rejects_other_types_naming_the_argument(value):
     inside the formatter; the message now names the caller's argument and the
     types it accepts."""
     with pytest.raises(ValueError) as excinfo:
-        _format_api_dates(value, name="time")
+        format_api_dates(value, name="time")
     message = str(excinfo.value)
     assert message.startswith("time could not be read as a date")
     assert "pandas.Timestamp" in message
@@ -1450,7 +1450,7 @@ def test_raise_for_non_200_raises_service_unavailable_for_5xx():
     resp = _make_response(503, "", reason="Service Unavailable")
     resp.headers["Retry-After"] = "120"
     with pytest.raises(ServiceUnavailable) as excinfo:
-        _raise_for_non_200(resp)
+        raise_for_non_200(resp)
     assert excinfo.value.retry_after == 120.0
 
 
@@ -1461,7 +1461,7 @@ def test_raise_for_non_200_attaches_retry_after_to_rate_limited():
     resp = _make_response(429, "", reason="Too Many Requests")
     resp.headers["Retry-After"] = "60"
     with pytest.raises(RateLimited) as excinfo:
-        _raise_for_non_200(resp)
+        raise_for_non_200(resp)
     assert excinfo.value.retry_after == 60.0
 
 
@@ -1479,7 +1479,7 @@ def test_403_reports_the_services_own_reason():
         content_type="application/json",
     )
     with pytest.raises(HTTPError) as excinfo:
-        _raise_for_non_200(resp)
+        raise_for_non_200(resp)
     assert "API key revoked" in str(excinfo.value)
 
 
@@ -1517,7 +1517,7 @@ def test_403_with_a_gateway_json_message_shows_the_message(body, expected):
         content_type="application/json",
     )
     with pytest.raises(HTTPError) as excinfo:
-        _raise_for_non_200(resp)
+        raise_for_non_200(resp)
     message = str(excinfo.value)
     assert message == expected
     assert "{" not in message
@@ -1528,7 +1528,7 @@ def test_403_with_a_non_json_body_shows_it_like_any_other_status():
     403 shares the snippet path."""
     resp = _make_response(403, "Access Denied: API key revoked", reason="Forbidden")
     with pytest.raises(HTTPError) as excinfo:
-        _raise_for_non_200(resp)
+        raise_for_non_200(resp)
     assert "API key revoked" in str(excinfo.value)
 
 
@@ -1536,7 +1536,7 @@ def test_403_without_an_envelope_names_the_credential_cause():
     """With no body to quote, both plausible causes are offered."""
     resp = _make_response(403, "", reason="Forbidden")
     with pytest.raises(HTTPError) as excinfo:
-        _raise_for_non_200(resp)
+        raise_for_non_200(resp)
     message = str(excinfo.value)
     assert "API_USGS_PAT" in message and "server limits" in message
 
@@ -1548,14 +1548,14 @@ def test_error_messages_name_the_url():
     request = httpx.Request("GET", "https://api.waterdata.usgs.gov/ogcapi/v1/x")
     resp = httpx.Response(400, content=b"", request=request)
     with pytest.raises(HTTPError) as excinfo:
-        _raise_for_non_200(resp)
+        raise_for_non_200(resp)
     assert "https://api.waterdata.usgs.gov/ogcapi/v1/x" in str(excinfo.value)
 
 
 def test_error_message_survives_a_response_with_no_request():
     """An error path must not fail while reporting a failure."""
     with pytest.raises(HTTPError):
-        _raise_for_non_200(_make_response(400, "", reason="Bad Request"))
+        raise_for_non_200(_make_response(400, "", reason="Bad Request"))
 
 
 def test_raise_for_non_200_400_raises_http_error():
@@ -1569,7 +1569,7 @@ def test_raise_for_non_200_400_raises_http_error():
         content_type="application/json",
     )
     with pytest.raises(HTTPError) as excinfo:
-        _raise_for_non_200(resp)
+        raise_for_non_200(resp)
     assert excinfo.value.status_code == 400
     # Fatal, not transient: the chunker uses ``isinstance(_, TransientError)``
     # to decide whether to wrap a failure as a resumable ChunkInterrupted.
@@ -1622,7 +1622,7 @@ def test_next_req_url_strips_embedded_credentials():
 
 
 def test_check_ogc_requests_raises_typed_on_5xx(httpx_mock):
-    """``_check_ogc_requests`` routes a non-200 through ``_raise_for_non_200``,
+    """``_check_ogc_requests`` routes a non-200 through ``raise_for_non_200``,
     so a 5xx is raised as the typed ``ServiceUnavailable``, the same typed
     contract as the main data path."""
     httpx_mock.add_response(
@@ -1900,7 +1900,7 @@ class TestOgcJsonErrorDetail:
 )
 def test_format_api_dates_accepts_minutes_spaces_and_fractions(value, sent):
     expected = sent or "2024-01-01T10:00:00Z/2024-01-02T00:00:00Z"
-    assert _format_api_dates(value, name="time") == expected
+    assert format_api_dates(value, name="time") == expected
 
 
 @pytest.mark.parametrize(
@@ -1923,7 +1923,7 @@ def test_format_api_dates_reads_a_naive_value_as_utc(monkeypatch, value, date, s
         monkeypatch.setenv("TZ", "America/Chicago")
         time.tzset()
     try:
-        assert _format_api_dates(value, date=date) == sent
+        assert format_api_dates(value, date=date) == sent
     finally:
         monkeypatch.undo()
         if can_set_zone:

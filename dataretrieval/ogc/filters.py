@@ -8,7 +8,7 @@ Internal helpers used by ``chunking.multi_value_chunked``'s joint
 planner: ``_split_top_level_or`` (clause partitioning),
 ``_is_chunkable`` (filter-language gate), and
 ``_check_numeric_filter_pitfall`` (the lexicographic-comparison check).
-``_cql_text_literal`` quotes a CQL-text string literal and ``_cql_in_clause``
+``cql_text_literal`` quotes a CQL-text string literal and ``cql_in_clause``
 builds a ``prop IN (...)`` clause, for any getter that *builds* a CQL filter
 (the list fold in ``ogc.requests``, and adapters that build their own).
 
@@ -53,7 +53,7 @@ _BETWEEN_NUMERIC_RE = re.compile(
 _QUOTED_STR_RE = re.compile(r"'[^']*'")
 
 
-def _cql_text_literal(value: str, *, remedy: str) -> str:
+def cql_text_literal(value: str, *, remedy: str) -> str:
     """``value`` as a CQL-text string literal; ``remedy`` ends the error for a
     value no literal can represent.
 
@@ -71,9 +71,9 @@ def _cql_text_literal(value: str, *, remedy: str) -> str:
     )
 
 
-def _cql_in_clause(prop: str, values: Iterable[Any], *, remedy: str) -> str:
+def cql_in_clause(prop: str, values: Iterable[Any], *, remedy: str) -> str:
     """``prop IN ('a', 'b')``, each value a CQL-text string literal."""
-    quoted = ", ".join(_cql_text_literal(str(v), remedy=remedy) for v in values)
+    quoted = ", ".join(cql_text_literal(str(v), remedy=remedy) for v in values)
     return f"{prop} IN ({quoted})"
 
 
