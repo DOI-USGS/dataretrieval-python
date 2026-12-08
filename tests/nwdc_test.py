@@ -115,7 +115,7 @@ def test_unset_params_are_dropped(httpx_mock):
     assert qs["limit"] == ["600"]
 
 
-def test_snake_case_date_params_map_to_nwdc_wire_names(httpx_mock):
+def test_snake_case_date_params_map_to_nwdc_parameter_names(httpx_mock):
     """The public snake_case params (``start_date`` / ``end_date`` /
     ``time_resolution``) are sent under the NWDC's compact parameter names
     (``startdate`` / ``enddate`` / ``timeres``)."""

@@ -189,7 +189,7 @@ def get_results(
     Parameters
     ----------
     ssl_check : bool, optional
-        Whether to check the SSL certificate. Default is True.
+        Whether to check the TLS certificate. Default is True.
     legacy : bool, optional
         Return the legacy WQX data profile. Default is True.
     dataProfile : string, optional
@@ -284,7 +284,7 @@ def what_sites(
     Parameters
     ----------
     ssl_check : bool, optional
-        Whether to check the SSL certificate. Default is True.
+        Whether to check the TLS certificate. Default is True.
     legacy : bool, optional
         If True, return the legacy WQX data profile and warn the user about
         the issues associated with it. If False, return the new WQX3.0
@@ -331,7 +331,7 @@ def what_organizations(
     Parameters
     ----------
     ssl_check : bool, optional
-        Whether to check the SSL certificate. Default is True.
+        Whether to check the TLS certificate. Default is True.
     legacy : bool, optional
         Return the legacy WQX data profile. Default is True.
     **kwargs : optional
@@ -374,7 +374,7 @@ def what_projects(
     Parameters
     ----------
     ssl_check : bool, optional
-        Whether to check the SSL certificate. Default is True.
+        Whether to check the TLS certificate. Default is True.
     legacy : bool, optional
         Return the legacy WQX data profile. Default is True.
     **kwargs : optional
@@ -417,7 +417,7 @@ def what_activities(
     Parameters
     ----------
     ssl_check : bool, optional
-        Whether to check the SSL certificate. Default is True.
+        Whether to check the TLS certificate. Default is True.
     legacy : bool, optional
         Return the legacy WQX data profile. Default is True.
     **kwargs : optional
@@ -473,7 +473,7 @@ def what_detection_limits(
     Parameters
     ----------
     ssl_check : bool
-        Whether to check the SSL certificate. Default is True.
+        Whether to check the TLS certificate. Default is True.
     legacy : bool
         Return the legacy WQX data profile. Default is True.
     **kwargs : optional
@@ -527,7 +527,7 @@ def what_habitat_metrics(
     Parameters
     ----------
     ssl_check : bool
-        Whether to check the SSL certificate. Default is True.
+        Whether to check the TLS certificate. Default is True.
     legacy : bool
         Return the legacy WQX data profile. Default is True.
     **kwargs : optional
@@ -570,7 +570,7 @@ def what_project_weights(
     Parameters
     ----------
     ssl_check : bool
-        Whether to check the SSL certificate. Default is True.
+        Whether to check the TLS certificate. Default is True.
     legacy : bool
         Return the legacy WQX data profile. Default is True.
     **kwargs : optional
@@ -623,7 +623,7 @@ def what_activity_metrics(
     Parameters
     ----------
     ssl_check : bool
-        Whether to check the SSL certificate. Default is True.
+        Whether to check the TLS certificate. Default is True.
     legacy : bool
         Return the legacy WQX data profile. Default is True.
     **kwargs : optional

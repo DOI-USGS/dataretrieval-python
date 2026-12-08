@@ -1,9 +1,8 @@
 """Getters that describe what data exists rather than returning it.
 
 The monitoring-location catalog, the time-series inventory, and the joins over
-them. These are the discovery step: narrow down which locations and parameters
-to request before pulling observations from
-:mod:`~dataretrieval.waterdata.time_series`.
+them. These are the discovery step, which finds the locations and parameters to
+request from :mod:`~dataretrieval.waterdata.time_series`.
 """
 
 from __future__ import annotations
@@ -935,7 +934,7 @@ site_type_code : string or iterable of strings, optional
         ...     hydrologic_unit_code=["11010008", "11010009"],
         ...     site_type="Stream",
         ... )
-        >>> # 2. pull continuous discharge at every distinct site found
+        >>> # 2. get continuous discharge at each monitoring location found
         >>> sites = hucs["monitoring_location_id"].unique().tolist()
         >>> df, md = dataretrieval.waterdata.get_continuous(
         ...     monitoring_location_id=sites,

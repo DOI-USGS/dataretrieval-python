@@ -230,7 +230,7 @@ sites, metadata = ngwmn.get_sites(state="Wisconsin")
 
 print(f"Found {len(sites)} NGWMN sites in Wisconsin")
 
-# Pull water levels from the first twenty sites over a time window.
+# Get two years of water levels at the first twenty monitoring locations.
 water_levels, metadata = ngwmn.get_water_level(
     monitoring_location_id=sites["monitoring_location_id"][:20],
     datetime=["2022-01-01", "2024-01-01"],
