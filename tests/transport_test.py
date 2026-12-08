@@ -24,6 +24,7 @@ from dataretrieval.exceptions import (
     RateLimited,
     ServiceUnavailable,
 )
+from dataretrieval.interruptions import FanOutInterrupted, ServiceInterrupted
 from dataretrieval.transport.fanout import FanOut
 from dataretrieval.transport.pagination import paginate
 
@@ -165,6 +166,37 @@ def test_sync_bridge_runs_async_operation() -> None:
 
     assert returned["value"].tolist() == ["ok"]
     assert aggregated is response
+
+
+def test_an_interruption_in_finalize_resumes_through_the_call() -> None:
+    """A ``finalize`` that sends requests of its own can be interrupted. The
+    interruption names the call that ran it, so resuming runs ``finalize``
+    again on the completed chunks and returns the finished result."""
+    fetched: list[str] = []
+    finalized: list[int] = []
+
+    async def operation(item: str) -> tuple[pd.DataFrame, httpx.Response]:
+        fetched.append(item)
+        return pd.DataFrame({"value": [item]}), _response()
+
+    def finalize(
+        frame: pd.DataFrame, response: httpx.Response
+    ) -> tuple[pd.DataFrame, httpx.Response]:
+        finalized.append(len(frame))
+        if len(finalized) == 1:
+            raise ServiceInterrupted(completed_chunks=0, total_chunks=1)
+        return frame.assign(finished=True), response
+
+    call = FanOut(["a", "b"], operation, finalize=finalize)
+    with pytest.raises(FanOutInterrupted) as excinfo:
+        call.resume()
+
+    assert excinfo.value.call is call
+    frame, _ = excinfo.value.call.resume()
+    assert sorted(frame["value"]) == ["a", "b"]
+    assert frame["finished"].all()
+    assert finalized == [2, 2]
+    assert sorted(fetched) == ["a", "b"]  # the chunks are not fetched again
 
 
 def test_retry_tunables_have_a_single_home() -> None:

@@ -194,7 +194,7 @@ def get_urls(
         collection,
         monitoring_location_id,
         # Parenthesized so an ``OR`` in the caller's expression stays inside it.
-        before=f"({filter})" if filter is not None and filter.strip() else None,
+        condition=f"({filter})" if filter is not None and filter.strip() else None,
         time_str=time_str,
         bbox=bbox,
         limit=limit,

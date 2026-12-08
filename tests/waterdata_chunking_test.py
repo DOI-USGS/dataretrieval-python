@@ -1260,10 +1260,12 @@ def test_list_axis_chunks_dedupe_repeated_feature_ids():
 
 
 @pytest.mark.parametrize(
-    ("chunks", "setting", "expected"),
+    ("max_chunks", "setting", "expected"),
     [(4, 1, 4), (2, 4, 4), (1, 1, 1)],
 )
-def test_a_caller_chunk_cap_is_raised_by_a_larger_setting(chunks, setting, expected):
+def test_a_caller_chunk_cap_is_raised_by_a_larger_setting(
+    max_chunks, setting, expected
+):
     """A library function sets its own chunk cap without entering the
     caller's configuration; the caller's ``parallel_chunks`` still applies."""
     sizes = []
@@ -1274,7 +1276,7 @@ def test_a_caller_chunk_cap_is_raised_by_a_larger_setting(chunks, setting, expec
         return pd.DataFrame({"sites": list(args["sites"])}), _quota_response(500)
 
     with parallel_chunks(setting):
-        fetch({"sites": list("ABCDEFGH")}, chunks=chunks)
+        fetch({"sites": list("ABCDEFGH")}, max_chunks=max_chunks)
 
     assert len(sizes) == expected
     assert sum(sizes) == 8

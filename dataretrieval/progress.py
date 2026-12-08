@@ -60,9 +60,8 @@ def _group_int(value: str) -> str:
 # still interleave.)
 _active: Ambient[ProgressReporter | None] = Ambient("dataretrieval_progress", None)
 
-# Process-level latches so each hint is shown at most once.
-_api_key_hint_shown = False
-_stac_key_hint_shown = False
+# Process-level latch: the names of the hints already shown, each at most once.
+_hints_shown: set[str] = set()
 
 
 def _in_jupyter_kernel() -> bool:
@@ -118,9 +117,8 @@ class ProgressReporter:
     ) -> None:
         self._stream = stream if stream is not None else sys.stderr
         self.enabled = _enabled_default(self._stream) if enabled is None else enabled
-        # Whether the sign-up hint on close() is advice this caller can act on.
+        # Where the query is sent, which decides the key hints close() prints.
         self._target_url = target_url
-        self._key_helps = accepts_api_key(target_url)
         # The service/collection being retrieved (e.g. "daily", "peaks"),
         # shown as the line's leading label.
         self.service = service
@@ -256,36 +254,35 @@ class ProgressReporter:
             return
         try:
             self._stream.write("\n")
-            self._maybe_hint_api_key()
-            self._maybe_hint_stac_key()
+            self._hint_keys()
             self._stream.flush()
         except Exception:  # noqa: BLE001
             self.enabled = False
 
-    def _maybe_hint_api_key(self) -> None:
-        global _api_key_hint_shown
-        if not self._key_helps or _api_key_hint_shown or api_key(self._target_url):
-            return
-        # Set the once-per-process latch only after a successful write, so a
-        # failed write (broken pipe) doesn't suppress the hint for every
-        # later query in the process.
-        self._stream.write(
-            f"No API key detected — register for higher rate limits at {SIGNUP_URL}\n"
-        )
-        _api_key_hint_shown = True
+    def _hint_keys(self) -> None:
+        url = self._target_url
+        if accepts_api_key(url) and not api_key(url):
+            self._hint_once(
+                "api_key",
+                "No API key detected — register for higher rate limits at "
+                f"{SIGNUP_URL}\n",
+            )
+        # With no api_key ``stac_key_would_help`` is False, so one hint at most.
+        if stac_key_would_help(url):
+            self._hint_once(
+                "stac_api_key",
+                "Catalog searches and file downloads count against your API key's "
+                f"hourly quota. A second key from {SIGNUP_URL}, set as "
+                f"{STAC_API_KEY_ENV}, keeps them separate.\n",
+            )
 
-    def _maybe_hint_stac_key(self) -> None:
-        global _stac_key_hint_shown
-        if _stac_key_hint_shown or not stac_key_would_help(self._target_url):
+    def _hint_once(self, name: str, text: str) -> None:
+        if name in _hints_shown:
             return
-        # Latched after the write, as in _maybe_hint_api_key. With no api_key
-        # ``stac_key_would_help`` is False, so only one hint ever prints.
-        self._stream.write(
-            "Catalog searches and file downloads count against your API key's "
-            f"hourly quota. A second key from {SIGNUP_URL}, set as "
-            f"{STAC_API_KEY_ENV}, keeps them separate.\n"
-        )
-        _stac_key_hint_shown = True
+        # Latched only after a successful write, so a failed write (broken pipe)
+        # doesn't suppress the hint for every later query in the process.
+        self._stream.write(text)
+        _hints_shown.add(name)
 
 
 @contextmanager

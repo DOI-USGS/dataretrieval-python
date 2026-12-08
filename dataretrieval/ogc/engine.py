@@ -262,7 +262,7 @@ def get_ogc_data(
     dialect: OgcDialect | None = None,
     cql_body: str | None = None,
     adapter: str | None = None,
-    chunks: int = 1,
+    max_chunks: int = 1,
 ) -> tuple[pd.DataFrame, BaseMetadata]:
     """
     Retrieves OGC (Open Geospatial Consortium) data as a DataFrame with metadata.
@@ -308,7 +308,7 @@ def get_ogc_data(
         to accept or reject, as with the planner's cql-json passthrough.
     adapter : str, optional
         The settings table the call reads (ADR 0010).
-    chunks : int, optional
+    max_chunks : int, optional
         The maximum number of chunks to split the query into, as
         ``parallel_chunks(chunks)`` would set; the ``parallel_chunks`` setting is used
         instead when it is larger. Defaults to 1.
@@ -422,7 +422,7 @@ def get_ogc_data(
     )
     # No progress block here: the executor that emits the events manages the progress
     # line (see :meth:`~dataretrieval.transport.fanout.FanOut.resume`).
-    return run(args, finalize=finalize, chunks=chunks)
+    return run(args, finalize=finalize, max_chunks=max_chunks)
 
 
 async def _fetch_once(

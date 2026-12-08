@@ -252,7 +252,10 @@ class FanOut(Generic[_Chunk]):
     finalize : Callable
         Transform applied to the combined result (see :data:`_Finalize`) at the terminal
         :meth:`_run` return, so a completed call yields the caller's finished shape. The
-        ``partial_*`` accessors skip it and return the raw frame and response.
+        ``partial_*`` accessors skip it and return the raw frame and response. A
+        ``finalize`` may send requests of its own. If those are interrupted, the
+        interruption is bound to this call, so ``exc.call.resume()`` runs
+        ``finalize`` again and returns the finished shape.
     partial_frame : pandas.DataFrame
         Raw combined frame of completed chunks (live; recomputed per access).
         Not finalized; call :meth:`resume` for the finished shape.
@@ -648,7 +651,11 @@ class FanOut(Generic[_Chunk]):
                 )
                 self._handle_gather_failures(results)
 
-        return self.finalize(*self._combine_raw())
+        try:
+            return self.finalize(*self._combine_raw())
+        except FanOutInterrupted as e:
+            e._bind(self)
+            raise
 
 
 __all__ = [

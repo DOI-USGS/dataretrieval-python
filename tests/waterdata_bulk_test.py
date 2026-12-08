@@ -40,8 +40,8 @@ SNAPSHOT = datetime(2026, 11, 21, 4, 0, tzinfo=UTC)
 def _parquet(rows, collection="daily"):
     """A file in the published schema: strings for value, list qualifier."""
     columns = {
-        "time_series_id": [r["ts"] for r in rows],
-        "monitoring_location_id": [r["site"] for r in rows],
+        "time_series_id": [r.get("ts", "a") for r in rows],
+        "monitoring_location_id": [r.get("site", "USGS-01") for r in rows],
         "parameter_code": [r.get("pc", "00060") for r in rows],
         "statistic_id": [r.get("stat", "00003") for r in rows],
         "time": [r["time"] for r in rows],
@@ -88,8 +88,8 @@ def _api_frame(rows, collection="daily"):
     id_col = "daily_id" if collection == "daily" else "continuous_id"
     df = pd.DataFrame(
         {
-            "time_series_id": [r["ts"] for r in rows],
-            "monitoring_location_id": [r["site"] for r in rows],
+            "time_series_id": [r.get("ts", "a") for r in rows],
+            "monitoring_location_id": [r.get("site", "USGS-01") for r in rows],
             "parameter_code": ["00060"] * len(rows),
             "statistic_id": ["00003"] * len(rows),
             "time": pd.to_datetime([r["time"] for r in rows]).astype("datetime64[us]"),
@@ -121,7 +121,7 @@ def ogc(monkeypatch):
             self.queries = []
             self.answers = []
 
-        def __call__(self, args, collection, *, chunks=1):
+        def __call__(self, args, collection, *, max_chunks=1):
             self.queries.append(dict(args))
             answer = self.answers.pop(0) if self.answers else _api_frame([])
             return answer, BaseMetadata(_response())
@@ -137,9 +137,8 @@ def test_file_rows_merge_with_api_changes_and_the_api_wins(httpx_mock, ogc):
         httpx_mock,
         site,
         [
-            {"ts": "a", "site": site, "time": date(2020, 1, 1), "value": "1"},
+            {"site": site, "time": date(2020, 1, 1), "value": "1"},
             {
-                "ts": "a",
                 "site": site,
                 "time": date(2020, 1, 2),
                 "value": "2",
@@ -151,8 +150,8 @@ def test_file_rows_merge_with_api_changes_and_the_api_wins(httpx_mock, ogc):
     ogc.answers.append(
         _api_frame(
             [
-                {"ts": "a", "site": site, "time": "2020-01-02", "value": "20"},
-                {"ts": "a", "site": site, "time": "2020-01-03", "value": "3"},
+                {"site": site, "time": "2020-01-02", "value": "20"},
+                {"site": site, "time": "2020-01-03", "value": "3"},
             ]
         )
     )
@@ -186,14 +185,12 @@ def test_a_filter_on_a_mutable_column_is_applied_after_the_merge(httpx_mock, ogc
         site,
         [
             {
-                "ts": "a",
                 "site": site,
                 "time": date(2020, 1, 1),
                 "value": "1",
                 "approval": "Provisional",
             },
             {
-                "ts": "a",
                 "site": site,
                 "time": date(2020, 1, 2),
                 "value": "2",
@@ -201,9 +198,7 @@ def test_a_filter_on_a_mutable_column_is_applied_after_the_merge(httpx_mock, ogc
             },
         ],
     )
-    ogc.answers.append(
-        _api_frame([{"ts": "a", "site": site, "time": "2020-01-02", "value": "2"}])
-    )
+    ogc.answers.append(_api_frame([{"site": site, "time": "2020-01-02", "value": "2"}]))
 
     df, _ = bulk.get_daily(
         monitoring_location_id=site,
@@ -218,13 +213,7 @@ def test_a_filter_on_a_mutable_column_is_applied_after_the_merge(httpx_mock, ogc
 
 
 def test_locations_without_a_file_get_the_whole_query(httpx_mock, ogc):
-    httpx_mock.add_response(url=SEARCH_RE, json={"features": [_item("USGS-01")]})
-    httpx_mock.add_response(
-        url=f"{FILES}/daily/USGS-01/USGS-01.parquet",
-        content=_parquet(
-            [{"ts": "a", "site": "USGS-01", "time": date(2020, 1, 1), "value": "1"}]
-        ),
-    )
+    _daily_file(httpx_mock, "USGS-01", [{"time": date(2020, 1, 1), "value": "1"}])
 
     bulk.get_daily(
         monitoring_location_id=["USGS-01", "USGS-02"],
@@ -259,8 +248,8 @@ def test_file_rows_are_filtered_by_time_and_code(httpx_mock, ogc):
         httpx_mock,
         site,
         [
-            {"ts": "a", "site": site, "time": date(2019, 12, 31), "value": "0"},
-            {"ts": "a", "site": site, "time": date(2020, 1, 1), "value": "1"},
+            {"site": site, "time": date(2019, 12, 31), "value": "0"},
+            {"site": site, "time": date(2020, 1, 1), "value": "1"},
             {
                 "ts": "b",
                 "site": site,
@@ -309,7 +298,7 @@ def test_daily_geometry_comes_from_the_catalog(httpx_mock, ogc):
     _daily_file(
         httpx_mock,
         site,
-        [{"ts": "a", "site": site, "time": date(2020, 1, 1), "value": "1"}],
+        [{"site": site, "time": date(2020, 1, 1), "value": "1"}],
     )
     geopandas = pytest.importorskip("geopandas")
     ogc.answers.append(
@@ -332,18 +321,10 @@ def test_continuous_reads_historical_only_for_an_old_or_open_start(
     much larger ``historical`` file."""
     site = "USGS-01"
     base = f"{FILES}/continuous/{site}/{site}"
-    item = _item(site, "continuous", assets=("current", "historical"))
-    httpx_mock.add_response(url=SEARCH_RE, json={"features": [item]})
-    row = {
-        "ts": "a",
-        "site": site,
-        "value": "1",
-        "time": datetime(2026, 11, 1, tzinfo=UTC),
-    }
-    for url in (f"{base}-hot.parquet", f"{base}.parquet"):
-        httpx_mock.add_response(
-            url=url, content=_parquet([row], "continuous"), is_optional=True
-        )
+    row = {"time": datetime(2026, 11, 1, tzinfo=UTC)}
+    _continuous_pair(
+        httpx_mock, site, historical=[row], current=[row], is_optional=True
+    )
     time = None
     if days_ago is not None:
         start = pd.Timestamp.now(tz="UTC") - pd.Timedelta(days=days_ago)
@@ -385,19 +366,18 @@ def _daily_file(httpx_mock, site, rows=None, **response):
     httpx_mock.add_response(url=f"{FILES}/daily/{site}/{site}.parquet", **response)
 
 
-def _continuous_pair(httpx_mock, site, *, historical, current):
+def _continuous_pair(httpx_mock, site, *, historical, current, **response):
     """Mock a location's two files, each with the given row overrides."""
     base = f"{FILES}/continuous/{site}/{site}"
     item = _item(site, "continuous", assets=("current", "historical"))
     httpx_mock.add_response(url=SEARCH_RE, json={"features": [item]})
-    row = {"ts": "a", "site": site, "value": "1"}
+    row = {"site": site, "value": "1"}
     for url, rows in (
         (f"{base}.parquet", historical),
         (f"{base}-hot.parquet", current),
     ):
-        httpx_mock.add_response(
-            url=url, content=_parquet([{**row, **r} for r in rows], "continuous")
-        )
+        content = _parquet([{**row, **r} for r in rows], "continuous")
+        httpx_mock.add_response(url=url, content=content, **response)
 
 
 def test_a_stale_current_file_sets_the_cutoff(httpx_mock, ogc):
@@ -436,7 +416,7 @@ def test_a_gap_between_the_two_files_is_asked_of_the_api(httpx_mock, ogc):
     )
     ogc.answers.append(
         _api_frame(
-            [{"ts": "a", "site": "USGS-01", "time": "2026-06-10", "value": "2"}],
+            [{"time": "2026-06-10", "value": "2"}],
             "continuous",
         )
     )
@@ -528,13 +508,7 @@ def test_a_continuous_time_the_api_accepts_is_sent_as_before(ogc, httpx_mock, ti
 def test_a_daily_change_query_sends_no_time(httpx_mock, ogc, time, bounds):
     """Without a time window, a daily change query is faster. Only
     the clause for a location without a file includes the bounds."""
-    httpx_mock.add_response(url=SEARCH_RE, json={"features": [_item("USGS-01")]})
-    httpx_mock.add_response(
-        url=f"{FILES}/daily/USGS-01/USGS-01.parquet",
-        content=_parquet(
-            [{"ts": "a", "site": "USGS-01", "time": date(2020, 1, 1), "value": "1"}]
-        ),
-    )
+    _daily_file(httpx_mock, "USGS-01", [{"time": date(2020, 1, 1), "value": "1"}])
 
     bulk.get_daily(
         monitoring_location_id=["USGS-01", "USGS-02"], time=time, skip_geometry=True
@@ -558,16 +532,16 @@ def test_changed_records_outside_the_time_are_dropped(httpx_mock, ogc):
         httpx_mock,
         site,
         [
-            {"ts": "a", "site": site, "time": date(2020, 1, 1), "value": "1"},
-            {"ts": "a", "site": site, "time": date(2020, 1, 2), "value": "2"},
+            {"site": site, "time": date(2020, 1, 1), "value": "1"},
+            {"site": site, "time": date(2020, 1, 2), "value": "2"},
         ],
     )
     ogc.answers.append(
         _api_frame(
             [
-                {"ts": "a", "site": site, "time": "2019-12-31", "value": "0"},
-                {"ts": "a", "site": site, "time": "2020-01-02", "value": "20"},
-                {"ts": "a", "site": site, "time": "2020-01-03", "value": "3"},
+                {"site": site, "time": "2019-12-31", "value": "0"},
+                {"site": site, "time": "2020-01-02", "value": "20"},
+                {"site": site, "time": "2020-01-03", "value": "3"},
             ]
         )
     )
@@ -618,9 +592,9 @@ def test_a_text_column_null_in_the_changed_rows_keeps_its_type(httpx_mock, ogc):
     _daily_file(
         httpx_mock,
         site,
-        [{"ts": "a", "site": site, "time": date(2020, 1, 1), "value": "1"}],
+        [{"site": site, "time": date(2020, 1, 1), "value": "1"}],
     )
-    changed = _api_frame([{"ts": "a", "site": site, "time": "2020-01-02", "value": 2}])
+    changed = _api_frame([{"site": site, "time": "2020-01-02", "value": 2}])
     ogc.answers.append(changed.assign(unit_of_measure=None))
 
     df, _ = bulk.get_daily(monitoring_location_id=site, skip_geometry=True)
@@ -636,7 +610,7 @@ def test_file_rows_alone_have_the_api_column_types(httpx_mock, ogc):
     _daily_file(
         httpx_mock,
         site,
-        [{"ts": "a", "site": site, "time": date(2020, 1, 1), "value": "1"}],
+        [{"site": site, "time": date(2020, 1, 1), "value": "1"}],
     )
     # As built from the collection schema: no ``daily_id``, second resolution.
     empty = _api_frame([]).drop(columns="daily_id")
@@ -713,8 +687,8 @@ def _change_query(mp, n_changing, n_missing=0):
     missing = {f"USGS-9{i:07d}" for i in range(n_missing)}
     sent = []
 
-    def get(request, collection, *, chunks=1):
-        sent.append((request, chunks))
+    def get(request, collection, *, max_chunks=1):
+        sent.append((request, max_chunks))
         return pd.DataFrame(), None
 
     mp.setattr(_retrieval, "get_ogc_data", get)
@@ -762,7 +736,7 @@ def test_a_value_no_float_spells_is_nan(httpx_mock, ogc):
     """As the API path's ``to_numeric`` would make it, beside readable ones."""
     site = "USGS-01"
     rows = [
-        {"ts": "a", "site": site, "time": date(2020, 1, d), "value": v}
+        {"site": site, "time": date(2020, 1, d), "value": v}
         for d, v in ((1, "1.5"), (2, ""))
     ]
     _daily_file(httpx_mock, site, rows)
@@ -813,19 +787,14 @@ def test_a_refused_file_raises_instead_of_falling_back(httpx_mock, ogc):
 def test_resuming_an_interrupted_download_returns_the_whole_result(httpx_mock, ogc):
     site = "USGS-01"
     url = f"{FILES}/daily/{site}/{site}.parquet"
-    httpx_mock.add_response(url=SEARCH_RE, json={"features": [_item(site)]})
-    httpx_mock.add_response(url=url, status_code=503)
-    ogc.answers.append(
-        _api_frame([{"ts": "a", "site": site, "time": "2020-01-02", "value": "2"}])
-    )
+    _daily_file(httpx_mock, site, status_code=503)
+    ogc.answers.append(_api_frame([{"site": site, "time": "2020-01-02", "value": "2"}]))
 
     with pytest.raises(FanOutInterrupted) as excinfo:
         bulk.get_daily(monitoring_location_id=site, skip_geometry=True)
     httpx_mock.add_response(
         url=url,
-        content=_parquet(
-            [{"ts": "a", "site": site, "time": date(2020, 1, 1), "value": "1"}]
-        ),
+        content=_parquet([{"site": site, "time": date(2020, 1, 1), "value": "1"}]),
     )
     df, md = excinfo.value.call.resume()
 
@@ -840,7 +809,7 @@ def test_resuming_an_interrupted_change_query_returns_the_whole_result(
     _daily_file(
         httpx_mock,
         site,
-        [{"ts": "a", "site": site, "time": date(2020, 1, 1), "value": "1"}],
+        [{"site": site, "time": date(2020, 1, 1), "value": "1"}],
     )
     calls = []
 
@@ -849,7 +818,7 @@ def test_resuming_an_interrupted_change_query_returns_the_whole_result(
         if len(calls) == 1:
             raise ServiceInterrupted(completed_chunks=0, total_chunks=1)
         return _api_frame(
-            [{"ts": "a", "site": site, "time": "2020-01-02", "value": "2"}]
+            [{"site": site, "time": "2020-01-02", "value": "2"}]
         ), BaseMetadata(_response())
 
     monkeypatch.setattr(_retrieval, "get_ogc_data", flaky)
@@ -944,9 +913,7 @@ def test_md_reports_the_url_the_api_getter_reports(httpx_mock):
     )
     httpx_mock.add_response(
         url=f"{FILES}/daily/{site}/{site}.parquet",
-        content=_parquet(
-            [{"ts": "a", "site": site, "time": date(2020, 1, 1), "value": "1"}]
-        ),
+        content=_parquet([{"site": site, "time": date(2020, 1, 1), "value": "1"}]),
         headers={"x-ratelimit-remaining": "800"},
     )
     change = {

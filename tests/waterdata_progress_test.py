@@ -51,8 +51,7 @@ _KEYED_URL = "https://api.waterdata.usgs.gov/ogcapi/v1/"
 def _reset_api_key_hint_latch(monkeypatch):
     """The 'no API key' pointer is latched once per process; reset it so each
     test starts with the latch unset regardless of order."""
-    monkeypatch.setattr(_progress, "_api_key_hint_shown", False)
-    monkeypatch.setattr(_progress, "_stac_key_hint_shown", False)
+    monkeypatch.setattr(_progress, "_hints_shown", set())
 
 
 # -- ProgressReporter rendering ------------------------------------------------
@@ -296,19 +295,6 @@ def test_api_key_hint_shown_at_most_once(monkeypatch):
     assert _progress.SIGNUP_URL not in second.getvalue()
 
 
-def test_no_hint_when_the_stac_api_key_covers_the_target(monkeypatch):
-    """A file download is sent ``stac_api_key``, so the key it lacks is not
-    the main one."""
-    monkeypatch.delenv("API_USGS_PAT", raising=False)
-    monkeypatch.setenv("STAC_USGS_PAT", "files")
-    stream = io.StringIO()
-    url = "https://api.waterdata.usgs.gov/stac-files/daily/USGS-01/USGS-01.parquet"
-    reporter = ProgressReporter(stream=stream, enabled=True, target_url=url)
-    reporter.add_page(rows=5)
-    reporter.close()
-    assert _progress.SIGNUP_URL not in stream.getvalue()
-
-
 _STAC_URL = "https://api.waterdata.usgs.gov/stac-files/daily/USGS-01/USGS-01.parquet"
 
 
@@ -329,34 +315,44 @@ def test_stac_key_hint_with_only_api_key_is_shown_once(monkeypatch):
     assert "STAC_USGS_PAT" not in _close_one_query(_STAC_URL)
 
 
-def test_stac_key_hint_is_for_the_catalog_too(monkeypatch):
-    monkeypatch.setenv("API_USGS_PAT", "main")
-    monkeypatch.delenv("STAC_USGS_PAT", raising=False)
-    assert "STAC_USGS_PAT" in _close_one_query(
-        "https://api.waterdata.usgs.gov/stac/v0/search"
-    )
-
-
-def test_no_stac_key_hint_with_a_stac_api_key(monkeypatch):
-    monkeypatch.setenv("API_USGS_PAT", "main")
-    monkeypatch.setenv("STAC_USGS_PAT", "stac")
-    out = _close_one_query(_STAC_URL)
-    assert "STAC_USGS_PAT" not in out
-    assert _progress.SIGNUP_URL not in out
-
-
-def test_no_key_at_all_gets_only_the_no_key_hint(monkeypatch):
-    monkeypatch.delenv("API_USGS_PAT", raising=False)
-    monkeypatch.delenv("STAC_USGS_PAT", raising=False)
-    out = _close_one_query(_STAC_URL)
-    assert "No API key detected" in out
-    assert "STAC_USGS_PAT" not in out
-
-
-def test_no_stac_key_hint_for_an_ogc_query(monkeypatch):
-    monkeypatch.setenv("API_USGS_PAT", "main")
-    monkeypatch.delenv("STAC_USGS_PAT", raising=False)
-    assert "STAC_USGS_PAT" not in _close_one_query(_KEYED_URL)
+@pytest.mark.parametrize(
+    ("api_key", "stac_api_key", "url", "no_key_hint", "stac_hint"),
+    [
+        # A file download is sent ``stac_api_key``, so it lacks no key.
+        pytest.param(None, "files", _STAC_URL, False, False, id="stac-key-only"),
+        pytest.param(
+            "main",
+            None,
+            "https://api.waterdata.usgs.gov/stac/v0/search",
+            False,
+            True,
+            id="catalog-search",
+        ),
+        pytest.param("main", "stac", _STAC_URL, False, False, id="both-keys"),
+        pytest.param(None, None, _STAC_URL, True, False, id="no-key"),
+        pytest.param("main", None, _KEYED_URL, False, False, id="ogc-query"),
+        # That host is never sent a key, so a second key would not help.
+        pytest.param(
+            "main",
+            None,
+            "https://example.org/stac/search",
+            False,
+            False,
+            id="other-host",
+        ),
+    ],
+)
+def test_the_key_hints_follow_the_keys_and_the_destination(
+    monkeypatch, api_key, stac_api_key, url, no_key_hint, stac_hint
+):
+    for name, value in (("API_USGS_PAT", api_key), ("STAC_USGS_PAT", stac_api_key)):
+        if value is None:
+            monkeypatch.delenv(name, raising=False)
+        else:
+            monkeypatch.setenv(name, value)
+    out = _close_one_query(url)
+    assert ("No API key detected" in out) is no_key_hint
+    assert ("STAC_USGS_PAT" in out) is stac_hint
 
 
 # -- enable/disable gating -----------------------------------------------------
@@ -657,10 +653,3 @@ def test_a_broken_stream_disables_the_reporter_instead_of_failing_the_query():
     reporter._rendered = True
     reporter.close()
     assert reporter.enabled is False
-
-
-def test_no_stac_key_hint_for_a_stac_path_on_another_host(monkeypatch):
-    """That host is never sent a key, so a second key is no advice for it."""
-    monkeypatch.setenv("API_USGS_PAT", "main")
-    monkeypatch.delenv("STAC_USGS_PAT", raising=False)
-    assert "STAC_USGS_PAT" not in _close_one_query("https://example.org/stac/search")

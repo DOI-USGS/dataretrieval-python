@@ -31,8 +31,12 @@ def _daily_item(site, **kwargs):
     return _item(site, {"data": {"href": href, "roles": ["data"]}}, **kwargs)
 
 
+def _query_of(request):
+    return parse_qs(urlsplit(str(request.url)).query)
+
+
 def _sent_query(httpx_mock, index=0):
-    return parse_qs(urlsplit(str(httpx_mock.get_requests()[index].url)).query)
+    return _query_of(httpx_mock.get_requests()[index])
 
 
 def test_daily_files_one_row_per_location_sorted(httpx_mock):
@@ -75,8 +79,8 @@ def test_search_is_scoped_to_the_collection_and_sends_every_filter(httpx_mock):
     assert query["collections"] == ["continuous"]
     # The caller's OR stays inside its own parentheses.
     assert query["filter"] == [
-        "(state_code = '39' OR state_code = '18') AND "
-        "monitoring_location_id IN ('USGS-01435000')"
+        "monitoring_location_id IN ('USGS-01435000') AND "
+        "(state_code = '39' OR state_code = '18')"
     ]
     assert query["datetime"] == ["2004-01-01T00:00:00Z/.."]
     assert query["bbox"] == ["-85.0,38.0,-80.0,42.0"]
@@ -159,7 +163,7 @@ def _long_ids(n):
 
 
 def _ids_in(request):
-    filter_str = parse_qs(urlsplit(str(request.url)).query)["filter"][0]
+    filter_str = _query_of(request)["filter"][0]
     in_clause = filter_str.split("monitoring_location_id IN (")[1].split(")")[0]
     return re.findall(r"'([^']+)'", in_clause)
 
@@ -210,7 +214,7 @@ def test_the_user_filter_and_dates_are_kept_in_every_chunk(httpx_mock):
     assert len(requests) > 1
     for i in range(len(requests)):
         query = _sent_query(httpx_mock, i)
-        assert query["filter"][0].startswith("(state_code = '39') AND ")
+        assert query["filter"][0].endswith(" AND (state_code = '39')")
         assert query["datetime"] == ["2004-01-01T00:00:00Z/.."]
         assert query["bbox"] == ["-85.0,38.0,-80.0,42.0"]
         assert len(str(requests[i].url)) <= FIREWALL_URL_LIMIT
@@ -256,15 +260,9 @@ def test_ratings_with_many_ids_are_chunked(httpx_mock):
     requests = httpx_mock.get_requests()
     assert len(requests) > 1
     assert all(len(str(r.url)) <= FIREWALL_URL_LIMIT for r in requests)
+    assert all(_query_of(r)["collections"] == ["ratings"] for r in requests)
     assert all(
-        parse_qs(urlsplit(str(r.url)).query)["collections"] == ["ratings"]
-        for r in requests
-    )
-    assert all(
-        parse_qs(urlsplit(str(r.url)).query)["filter"][0].endswith(
-            " AND file_type = 'exsa'"
-        )
-        for r in requests
+        _query_of(r)["filter"][0].endswith(" AND file_type = 'exsa'") for r in requests
     )
     assert sorted(i for r in requests for i in _ids_in(r)) == ids
     assert len(features) == len(ids)

@@ -182,7 +182,9 @@ def get_ratings(
         "ratings",
         monitoring_location_id,
         # Already checked against _VALID_FILE_TYPES, none of which has a quote.
-        after=None if server_file_type is None else f"file_type = '{server_file_type}'",
+        condition=(
+            None if server_file_type is None else f"file_type = '{server_file_type}'"
+        ),
         time_str=time_str,
         bbox=bbox,
         limit=limit,

@@ -26,7 +26,6 @@ from __future__ import annotations
 
 import contextlib
 import importlib.util
-import weakref
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -43,15 +42,15 @@ from dataretrieval._response_metadata import BaseMetadata
 from dataretrieval._validation import require_argument
 from dataretrieval.combining import (
     _combine_chunk_responses,
+    _infer_object_cols,
     _lowest_remaining,
     _merge_response,
 )
 from dataretrieval.exceptions import HTTPError, TransientError
-from dataretrieval.interruptions import FanOutInterrupted
 from dataretrieval.ogc.dates import _format_one, _is_blank
 from dataretrieval.ogc.errors import _raise_for_non_200
 from dataretrieval.ogc.filters import _cql_in_clause
-from dataretrieval.ogc.shaping import GEOPANDAS, _infer_object_cols, _sort_rows
+from dataretrieval.ogc.shaping import GEOPANDAS, _sort_rows
 from dataretrieval.transport.fanout import FanOut, active_client, empty_response
 from dataretrieval.transport.http import default_headers
 from dataretrieval.transport.retry import RetryPolicy
@@ -164,7 +163,6 @@ class Query:
     """One getter call the files can answer, with its arguments parsed once."""
 
     collection: str
-    layout: _Layout
     #: The getter's request arguments, as built by ``_get_args``.
     args: dict[str, Any]
     locations: list[str]
@@ -172,13 +170,16 @@ class Query:
     start: pd.Timestamp | None
     end: pd.Timestamp | None
 
-    def values(self, name: str) -> list[str]:
-        """The values of a list-shaped argument."""
-        return _as_list(self.args[name])
+    @property
+    def layout(self) -> _Layout:
+        """How the query's collection is published as files."""
+        return _LAYOUTS[self.collection]
 
     def filters(self, names: frozenset[str]) -> dict[str, list[str]]:
         """The values of each argument in ``names`` the query was given."""
-        return {name: self.values(name) for name in sorted(names & self.args.keys())}
+        return {
+            name: _as_list(self.args[name]) for name in sorted(names & self.args.keys())
+        }
 
     @property
     def span(self) -> pd.Timedelta | None:
@@ -293,9 +294,6 @@ def read(query: Query) -> tuple[pd.DataFrame, BaseMetadata]:
     files = _plan(items, skip_historical=not query.needs_historical)
     points = _points(items)
     downloads = _Downloads()
-    # A weak reference: the call holds this callback, and a strong one would
-    # keep every file's rows alive until a garbage collection.
-    call_ref: weakref.ref[FanOut[_File]] | None = None
 
     def complete(
         file_rows: pd.DataFrame, downloaded: httpx.Response | None
@@ -311,13 +309,7 @@ def read(query: Query) -> tuple[pd.DataFrame, BaseMetadata]:
         # query.
         cutoffs = downloads.cutoffs()
         missing = (set(query.locations) - cutoffs.keys()) | downloads.failed
-        try:
-            api, md = _query_api(query, cutoffs, missing, downloads.gaps())
-        except FanOutInterrupted as e:
-            # Resuming the downloads (all complete) re-runs the change query.
-            if call_ref is not None and (call := call_ref()) is not None:
-                e._bind(call)
-            raise
+        api, md = _query_api(query, cutoffs, missing, downloads.gaps())
         return _merge(file_rows, api, query, points), _metadata(
             query, md, searched, downloaded
         )
@@ -333,7 +325,6 @@ def read(query: Query) -> tuple[pd.DataFrame, BaseMetadata]:
         service=f"bulk {query.collection}",
         adapter="waterdata",
     )
-    call_ref = weakref.ref(call)
     return call.resume()
 
 
@@ -359,9 +350,7 @@ def parse(collection: str, args: dict[str, Any]) -> Query:
         ),
     )
     start, end = _time_bounds(args.get("time"), collection)
-    return Query(
-        collection, _LAYOUTS[collection], args, _as_list(locations), start, end
-    )
+    return Query(collection, args, _as_list(locations), start, end)
 
 
 def _time_bounds(
@@ -686,7 +675,7 @@ def _query_api(
     request["filter"] = " OR ".join(clauses)
     request["filter_lang"] = "cql-text"
     # One request per clause: the chunker splits a filter at top-level ``OR``.
-    api, md = get_ogc_data(request, query.collection, chunks=len(clauses))
+    api, md = get_ogc_data(request, query.collection, max_chunks=len(clauses))
     return _within(api, query), md
 
 
@@ -759,26 +748,44 @@ def _merge(
     combined = api.reset_index(drop=True)
     keep = pd.Series(True, index=combined.index)
     if not file_rows.empty:
-        # ``current`` and ``historical`` can both contain a record; the duplicate
-        # check below keeps the newer write, whatever order the files came in.
-        file_rows = _with_geometry(file_rows, api, points).sort_values(
-            "last_modified", ascending=False, kind="stable", ignore_index=True
-        )
         # An empty API frame has placeholder types, and concatenating it would
         # widen every file column to ``object``.
+        file_rows = _with_geometry(file_rows, api, points)
         parts = [file_rows] if api.empty else [combined, file_rows]
         combined = pd.concat(parts, ignore_index=True)
-        keep = ~combined.duplicated(["time_series_id", "time"], keep="first")
+        keep = _newest(combined, api_rows=len(api))
     for column, values in query.filters(_MUTABLE_FILTERS).items():
         keep &= combined[column].isin(values)
     combined = combined[keep]
     api = api.drop(columns=_OUTPUT_ID_BY_COLLECTION[query.collection], errors="ignore")
     combined = combined.reindex(columns=api.columns)
-    if not api.empty:
+    if api.empty:
+        # A file's strings may arrive as ``object`` with no API row to give
+        # ``_match_types`` a template.
+        combined = _infer_object_cols(combined)
+    else:
         combined = _match_types(combined, api)
-    # A file's strings may arrive as ``object`` when no API row gives
-    # ``_match_types`` a template.
-    return _sort_rows(_infer_object_cols(combined), WATERDATA_DIALECT)
+    return _sort_rows(combined, WATERDATA_DIALECT)
+
+
+def _newest(combined: pd.DataFrame, api_rows: int) -> pd.Series:
+    """Which rows to keep: of a record in several rows, the newest version.
+
+    The first ``api_rows`` rows are the API's, whose version takes precedence;
+    among files, the larger ``last_modified`` does. ``current`` and
+    ``historical`` can both contain a record. Only the repeated records are
+    sorted, not the whole result.
+    """
+    key = ["time_series_id", "time"]
+    repeated = combined.duplicated(key, keep=False)
+    keep = ~repeated
+    if repeated.any():
+        rows = combined.loc[repeated, [*key, "last_modified"]]
+        rows = rows.assign(api=rows.index < api_rows).sort_values(
+            ["api", "last_modified"], ascending=False, kind="stable"
+        )
+        keep.loc[rows.index[~rows.duplicated(key, keep="first")]] = True
+    return keep
 
 
 def _typed_like(api: pd.DataFrame, file_rows: pd.DataFrame) -> pd.DataFrame:

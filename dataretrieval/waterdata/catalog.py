@@ -111,24 +111,26 @@ def format_time(time: Any, *, service: str) -> str | None:
 
 def _search_params(
     collection: str,
-    filter_str: str | None,
     limit: int,
     *,
     time_str: str | None,
     bbox: list[float] | None,
 ) -> dict[str, Any]:
-    """The query parameters of one ``/search`` request over *collection*."""
+    """The query parameters every ``/search`` request of one search shares."""
     query_params: dict[str, Any] = {
         "collections": collection,
         "limit": min(limit, MAX_PAGE_SIZE),
     }
-    if filter_str is not None:
-        query_params["filter"] = filter_str
     if time_str is not None:
         query_params["datetime"] = time_str
     if bbox is not None:
         query_params["bbox"] = ",".join(map(str, bbox))
     return query_params
+
+
+def _with_filter(base: dict[str, Any], filter_str: str | None) -> dict[str, Any]:
+    """``base`` with ``filter_str`` as its ``filter``, if there is one."""
+    return base if filter_str is None else {**base, "filter": filter_str}
 
 
 def _search_request(params: dict[str, Any]) -> httpx.Request:
@@ -191,8 +193,7 @@ def search(
     collection: str,
     monitoring_location_id: str | Iterable[str] | None = None,
     *,
-    before: str | None = None,
-    after: str | None = None,
+    condition: str | None = None,
     time_str: str | None = None,
     bbox: list[float] | None = None,
     limit: int,
@@ -203,9 +204,8 @@ def search(
     """Search one collection of the catalog and return every matching item.
 
     The filter is ``monitoring_location_id IN (...)`` joined by ``AND`` to the
-    CQL2-text expressions ``before`` and ``after``, which name where each one
-    goes relative to the identifier list. Any of the three may be omitted; with
-    none, the search has no filter.
+    CQL2-text expression ``condition``. Either may be omitted; with neither,
+    the search has no filter.
 
     ``limit`` is the page size, clamped to the service maximum. Each search
     follows its ``next`` link until it runs out, so a result larger than one
@@ -224,29 +224,16 @@ def search(
         CQL-text literal. ``remedy`` ends the first message with the action
         the getter's caller can take.
     """
+    base = _search_params(collection, limit, time_str=time_str, bbox=bbox)
     if monitoring_location_id is None:
-        filter_str = " AND ".join(part for part in (before, after) if part) or None
-        _require_url_fits(
-            filter_str, collection, limit, time_str=time_str, bbox=bbox, remedy=remedy
-        )
-        filters: list[str | None] = [filter_str]
+        _require_url_fits(base, condition, remedy=remedy)
+        params = [_with_filter(base, condition)]
     else:
-        filters = [
-            *_chunk_in_filters(
-                _as_list(monitoring_location_id),
-                collection,
-                limit,
-                lead=f"{before} AND " if before else "",
-                tail=f" AND {after}" if after else "",
-                time_str=time_str,
-                bbox=bbox,
-                remedy=remedy,
-            )
+        ids = _as_list(monitoring_location_id)
+        params = [
+            _with_filter(base, f)
+            for f in _chunk_in_filters(ids, base, condition=condition, remedy=remedy)
         ]
-    params = [
-        _search_params(collection, f, limit, time_str=time_str, bbox=bbox)
-        for f in filters
-    ]
     items, response = _run_search(params, ssl_check=ssl_check, service=service)
     if len(params) > 1:
         unique = {(item.get("collection"), item.get("id")): item for item in items}
@@ -260,23 +247,16 @@ def _as_list(value: str | Iterable[str]) -> list[str]:
 
 
 def _require_url_fits(
-    filter_str: str | None,
-    collection: str,
-    limit: int,
-    *,
-    time_str: str | None,
-    bbox: list[float] | None,
-    remedy: str,
+    base: dict[str, Any], filter_str: str | None, *, remedy: str
 ) -> int:
-    """The length of one search with *filter_str*; ``ValueError`` if over the limit.
+    """The length of the search ``base`` with *filter_str*; ``ValueError`` if over.
 
     Called before any request, because the firewall responds to an over-long URL with
     an HTTP 403 that names no cause. ``remedy`` ends the message with the
     action the caller can take.
     """
-    params = _search_params(collection, filter_str, limit, time_str=time_str, bbox=bbox)
     # httpx does not build a URL component over 64 KB.
-    request = _try_build(_search_request, {"params": params})
+    request = _try_build(_search_request, {"params": _with_filter(base, filter_str)})
     length = None if request is None else len(str(request.url))
     if length is None or length > FIREWALL_URL_LIMIT:
         size = "over 64 KB" if length is None else f"{length:,} characters"
@@ -293,27 +273,22 @@ def _encoded_length(text: str) -> int:
 
 def _chunk_in_filters(
     ids: Iterable[str],
-    collection: str,
-    limit: int,
+    base: dict[str, Any],
     *,
-    lead: str,
-    tail: str,
-    time_str: str | None,
-    bbox: list[float] | None,
+    condition: str | None,
     remedy: str,
 ) -> list[str]:
     """Split a ``monitoring_location_id IN (...)`` search into filters that fit.
 
     One filter is returned per chunk of the search, each of the form
-    ``{lead}monitoring_location_id IN ('a', 'b'){tail}``. A chunk contains as many
+    ``monitoring_location_id IN ('a', 'b') AND {condition}``. A chunk contains as many
     ids as keep the URL within :data:`FIREWALL_URL_LIMIT` less a small margin,
     sized by each id's URL-encoded length (ids run 13 to 21 characters), and
-    at most one page (``limit``) of them, so one page contains a chunk. A repeated
+    at most one page of them, so one page contains a chunk. A repeated
     id is sent once. An empty *ids* gives one filter with an empty list, as
     before.
 
-    ``lead`` and ``tail`` carry the rest of the filter, and the endpoint,
-    collection, page size, ``time_str`` and ``bbox`` are counted too.
+    ``condition`` and the rest of the search, ``base``, are counted too.
 
     Raises
     ------
@@ -322,15 +297,14 @@ def _chunk_in_filters(
         cannot be written as a CQL-text literal. ``remedy`` ends the message.
     """
     unique = list(dict.fromkeys(str(i) for i in ids))
-    page = max(1, min(limit, MAX_PAGE_SIZE))
+    page = max(1, base["limit"])
 
     def build(chunk: Sequence[str]) -> str:
-        return f"{lead}{_cql_in_clause(_ID_PROPERTY, chunk, remedy=_ID_REMEDY)}{tail}"
+        ids = _cql_in_clause(_ID_PROPERTY, chunk, remedy=_ID_REMEDY)
+        return f"{ids} AND {condition}" if condition else ids
 
-    base = _require_url_fits(
-        build([]), collection, limit, time_str=time_str, bbox=bbox, remedy=remedy
-    )
-    budget = FIREWALL_URL_LIMIT - _URL_MARGIN - base
+    rest = _require_url_fits(base, build([]), remedy=remedy)
+    budget = FIREWALL_URL_LIMIT - _URL_MARGIN - rest
     separator = _encoded_length(", ")
 
     chunks: list[list[str]] = [[]]
