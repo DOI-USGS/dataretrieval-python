@@ -204,9 +204,9 @@ def multi_value_chunked(
     Callable
         A *synchronous* wrapper ``wrapper(args, *, finalize=..., chunks=1) ->
         (df, response)`` that executes the underlying plan
-        over the decorated async fetcher. ``chunks`` is the most chunks the
-        caller allows, as ``parallel_chunks(chunks)`` would set; the setting
-        is used instead when it is larger.
+        over the decorated async fetcher. ``chunks`` is the maximum number of
+        chunks the caller allows, as ``parallel_chunks(chunks)`` would set; the
+        setting is used instead when it is larger.
 
     Raises
     ------

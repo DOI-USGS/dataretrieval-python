@@ -309,9 +309,9 @@ def get_ogc_data(
     adapter : str, optional
         The settings table the call reads (ADR 0010).
     chunks : int, optional
-        The most chunks to split the query into, as ``parallel_chunks(chunks)`` would
-        set; the ``parallel_chunks`` setting is used instead when it is larger. Defaults
-        to 1.
+        The maximum number of chunks to split the query into, as
+        ``parallel_chunks(chunks)`` would set; the ``parallel_chunks`` setting is used
+        instead when it is larger. Defaults to 1.
 
     Returns
     -------
