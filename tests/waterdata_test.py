@@ -1179,6 +1179,27 @@ def test_get_continuous_sends_bbox_and_skip_geometry(httpx_mock):
     assert "geometry" not in df.columns
 
 
+def test_get_continuous_keeps_bbox_when_a_list_is_posted(httpx_mock):
+    """A list of monitoring locations is sent as a CQL2 POST, and ``bbox`` and
+    ``skipGeometry`` stay in its query string."""
+    _mock_items(httpx_mock, "continuous")
+
+    get_continuous(
+        monitoring_location_id=["USGS-01646500", "USGS-01646305"],
+        bbox=[-77.2, 38.9, -77.1, 39.0],
+        skip_geometry=True,
+    )
+
+    (req,) = _items_requests(httpx_mock, "continuous")
+    assert req.method == "POST"
+    assert _cql2_in(req) == {
+        "monitoring_location_id": ["USGS-01646500", "USGS-01646305"]
+    }
+    sent = parse_qs(urlsplit(str(req.url)).query)
+    assert sent["bbox"] == ["-77.2,38.9,-77.1,39.0"]
+    assert sent["skipGeometry"] == ["true"]
+
+
 def test_get_latest_continuous(httpx_mock):
     _mock_items(httpx_mock, "latest-continuous")
 
