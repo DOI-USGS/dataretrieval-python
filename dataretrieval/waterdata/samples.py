@@ -185,7 +185,7 @@ def get_samples(
     Parameters
     ----------
     ssl_check : bool, optional
-        Verify the server's SSL certificate.
+        Verify the server's TLS certificate.
     service : string
         One of the available Samples services: "results", "locations", "activities",
         "projects", or "organizations". Defaults to "results".
@@ -206,16 +206,12 @@ def get_samples(
         Call ``get_codes("samplemedia")`` for the valid inputs.
         Example: "Water". (Samples API: ``activityMediaName``)
     activity_start_date_lower : string, optional
-        The start date if using a date range. Takes the format YYYY-MM-DD.
-        The logic is inclusive, i.e. it will also return results that
-        match the date. If left as None, will pull all data on or before
-        ``activity_start_date_upper``, if populated.
+        The start of a date range, as YYYY-MM-DD. Results on this date are
+        included. If None, the range has no start.
         (Samples API: ``activityStartDateLower``)
     activity_start_date_upper : string, optional
-        The end date if using a date range. Takes the format YYYY-MM-DD.
-        The logic is inclusive, i.e. it will also return results that
-        match the date. If left as None, will pull all data after
-        ``activity_start_date_lower`` up to the most recent available results.
+        The end of a date range, as YYYY-MM-DD. Results on this date are
+        included. If None, the range runs to the most recent results.
         (Samples API: ``activityStartDateUpper``)
     activity_type_code : string or iterable of strings, optional
         Text code that describes type of field activity performed.
@@ -382,9 +378,8 @@ def get_samples_summary(
     https://api.waterdata.usgs.gov/samples-data/docs. The service returns one
     row per (characteristic group, characteristic, user-supplied characteristic)
     combination with result and activity counts and the first / most recent
-    activity dates. Use it to take inventory of what discrete-sample data
-    exists at a monitoring location before pulling the underlying observations
-    with :func:`get_samples`.
+    activity dates. Use it to check what discrete-sample data a monitoring
+    location has before requesting the observations with :func:`get_samples`.
 
     The summary service is single-site only: it accepts exactly one monitoring
     location per request.
@@ -399,7 +394,7 @@ def get_samples_summary(
         are accepted by the service but return an empty result, so a prefix
         is effectively required. (Samples API: ``monitoringLocationIdentifier``)
     ssl_check : bool, optional
-        Verify the server's SSL certificate. Default is True.
+        Verify the server's TLS certificate. Default is True.
 
     Returns
     -------

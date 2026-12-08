@@ -237,7 +237,7 @@ def query(
     delimiter: string
         Delimiter to use with lists.
     ssl_check: bool
-        Whether to check SSL certificates. Default is True.
+        Whether to check TLS certificates. Default is True.
 
     Returns
     -------

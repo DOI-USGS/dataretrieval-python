@@ -1761,7 +1761,7 @@ def test_real_queryables_still_pass_through(name):
     assert _flatten_queryables({"queryables": {name: "v"}}) == {name: "v"}
 
 
-class TestWireIdSwitch:
+class TestIdSwitch:
     """The API keys every collection on ``id``; callers name it after the
     collection (``monitoring_location_id``). The switch happens here, and
     dropping an alias without moving its value to ``id`` sends an

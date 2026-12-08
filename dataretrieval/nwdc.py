@@ -180,7 +180,7 @@ def get_wateruse(
         Maximum number of HUC12s returned per page. Queries spanning more than
         ``limit`` HUC12s are split across pages and reassembled. Default 600.
     ssl_check : bool, optional
-        If True (default), verify SSL certificates; set False to skip
+        If True (default), verify TLS certificates; set False to skip
         verification (e.g. behind a TLS-intercepting proxy).
 
     Returns
