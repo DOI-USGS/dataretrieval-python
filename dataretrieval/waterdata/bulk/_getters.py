@@ -106,17 +106,17 @@ def get_daily(
     .. code::
 
         >>> # The whole discharge record (no ``time``) of every stream gage in Ohio
-        >>> sites, _ = dataretrieval.waterdata.get_monitoring_locations(
+        >>> locations, _ = dataretrieval.waterdata.get_monitoring_locations(
         ...     state="Ohio", site_type="Stream"
         ... )
         >>> df, md = dataretrieval.waterdata.bulk.get_daily(
-        ...     sites["monitoring_location_id"].tolist(),
+        ...     locations["monitoring_location_id"].tolist(),
         ...     parameter_code="00060",
         ... )
 
         >>> # The same, since 1990
         >>> df, md = dataretrieval.waterdata.bulk.get_daily(
-        ...     sites["monitoring_location_id"].tolist(),
+        ...     locations["monitoring_location_id"].tolist(),
         ...     parameter_code="00060",
         ...     time="1990-01-01/..",
         ... )

@@ -4,18 +4,18 @@ A caller turns a getter's request arguments into a :class:`Query` with
 :func:`parse`, then answers it with :func:`read`. In short:
 
 1. Search the STAC catalog for each location's files, as concurrent chunks.
-2. Download every file, one fan-out chunk per file, reading only the rows the
-   query's stable filters and ``time`` match.
-3. Take each location's snapshot time ``T`` as the largest
-   ``last_modified`` in its ``current`` file, or in its only file. A record
-   changed after the snapshot has a larger one.
+2. Download every file, one fan-out chunk per file, reading only the rows that
+   match ``time`` and the query's filters on immutable columns.
+3. Take each location's *cutoff*: the largest ``last_modified`` in its
+   ``current`` file, or in its only file, which is the newest change the
+   snapshot contains. A record changed later has a larger ``last_modified``.
 4. Send one OGC query, the *change query*: a CQL ``OR`` clause per cutoff
    day selecting the changes, one per gap between a location's two files,
    and one for the whole query at locations without a file. The OGC
-   chunker splits it at ``OR`` and fans the pieces out. A ``time`` the API
+   chunker splits it at ``OR`` and fans the chunks out. A ``time`` the API
    would reject is sent as comparisons in every clause instead.
 5. Combine, keeping the API's version of any record in both, then apply the
-   filters on columns a record can change after it is written.
+   filters on mutable columns, which a record can change after it is written.
 
 Limits: the result has no ``daily_id`` / ``continuous_id`` column, which the
 files do not contain, and a record removed from the API since the files were
@@ -76,27 +76,29 @@ __all__ = ["Query", "accepts", "parse", "read"]
 #: The install command for pyarrow, which reads the files.
 INSTALL_PYARROW = 'pip install "dataretrieval[pyarrow]"'
 
-#: Row filters the bulk getters accept on columns fixed when a record is written.
-_STABLE_FILTERS = frozenset(
+#: Row filters the bulk getters accept on immutable columns, fixed when a record
+#: is written.
+_IMMUTABLE_FILTERS = frozenset(
     {"parameter_code", "statistic_id", "time_series_id", "unit_of_measure"}
 )
-#: Row filters on columns a record can change later: applied after the merge.
-_CHANGEABLE_FILTERS = frozenset({"approval_status", "method_category"})
+#: Row filters on mutable columns, which a record can change later: applied after
+#: the merge.
+_MUTABLE_FILTERS = frozenset({"approval_status", "method_category"})
 #: The other arguments the bulk getters accept.
 _ACCEPTED = frozenset({"monitoring_location_id", "time", "skip_geometry"})
 
-#: Most monitoring locations in one ``IN`` clause of the change query. The
-#: OGC chunker splits a filter only at top-level ``OR``, so each clause must
-#: fit one ~8 KB request; 100 of the longest ids (``OH015-383638082103300``)
-#: are about 2.5 KB.
-_SITES_PER_CLAUSE = 100
+#: The maximum number of monitoring locations in one ``IN`` clause of the change
+#: query. The OGC chunker splits a filter only at top-level ``OR``, so each
+#: clause must fit one ~8 KB request; 100 of the longest ids
+#: (``OH015-383638082103300``) are about 2.5 KB.
+_LOCATIONS_PER_CLAUSE = 100
 
 #: A change query is split into up to ``_CHANGE_REQUESTS`` concurrent requests,
-#: then into requests of ``_SITES_PER_CHANGE_REQUEST`` locations, but no more
+#: then into requests of ``_LOCATIONS_PER_CHANGE_REQUEST`` locations, but no more
 #: requests than the concurrency cap: the API's time to answer one grows with
 #: the locations it names.
 _CHANGE_REQUESTS = 8
-_SITES_PER_CHANGE_REQUEST = 10
+_LOCATIONS_PER_CHANGE_REQUEST = 10
 
 #: ``current`` contains about the last 150 days. Skip ``historical`` only when the
 #: query starts well inside that window.
@@ -132,7 +134,7 @@ class _Layout:
     bounds_changes: bool
 
 
-_ROW_FILTERS = _STABLE_FILTERS | _CHANGEABLE_FILTERS
+_ROW_FILTERS = _IMMUTABLE_FILTERS | _MUTABLE_FILTERS
 _LAYOUTS = {
     "daily": _Layout(
         # ``daily`` has no ``method_category`` column.
@@ -165,7 +167,7 @@ class Query:
     layout: _Layout
     #: The getter's request arguments, as built by ``_get_args``.
     args: dict[str, Any]
-    sites: list[str]
+    locations: list[str]
     #: The inclusive ``time`` interval in UTC; ``None`` for an open side.
     start: pd.Timestamp | None
     end: pd.Timestamp | None
@@ -226,10 +228,10 @@ class _File:
 
 
 @dataclass(frozen=True)
-class _FileFacts:
-    """What one whole file says about itself, whatever rows the query read."""
+class _FileMetadata:
+    """The metadata of one whole file, whichever of its rows the query read."""
 
-    #: The largest ``last_modified``: when the snapshot was taken.
+    #: The largest ``last_modified``: the newest change the file contains.
     cutoff: pd.Timestamp
     #: The smallest and largest ``time``.
     first: pd.Timestamp
@@ -237,35 +239,35 @@ class _FileFacts:
 
 
 @dataclass
-class _Snapshot:
-    """What the downloads learned beside the rows, by location and file."""
+class _Downloads:
+    """The metadata of the downloaded files, by location and asset."""
 
-    files: dict[str, dict[str, _FileFacts]] = field(default_factory=dict)
+    files: dict[str, dict[str, _FileMetadata]] = field(default_factory=dict)
     #: Locations with a catalog entry whose file could not be read.
     failed: set[str] = field(default_factory=set)
 
     def cutoffs(self) -> dict[str, pd.Timestamp]:
-        """Each location's ``T``: its ``current`` file's, else its only file's.
+        """Each location's cutoff: its ``current`` file's, else its only file's.
 
         ``current`` is rewritten every night and ``historical`` only after
         one of its records changes, so ``current`` says when the pair was
         last brought up to date.
         """
         return {
-            site: (
+            location: (
                 by_asset.get("current")
-                or max(by_asset.values(), key=lambda facts: facts.cutoff)
+                or max(by_asset.values(), key=lambda metadata: metadata.cutoff)
             ).cutoff
-            for site, by_asset in self.files.items()
+            for location, by_asset in self.files.items()
         }
 
     def gaps(self) -> list[tuple[str, pd.Timestamp, pd.Timestamp]]:
         """``(location, after, before)`` where its two files leave a gap."""
         found: list[tuple[str, pd.Timestamp, pd.Timestamp]] = []
-        for site, by_asset in sorted(self.files.items()):
+        for location, by_asset in sorted(self.files.items()):
             old, new = by_asset.get("historical"), by_asset.get("current")
             if old and new and new.first - old.last > _BOUNDARY_GAP:
-                found.append((site, old.last, new.first))
+                found.append((location, old.last, new.first))
         return found
 
 
@@ -290,30 +292,30 @@ def read(query: Query) -> tuple[pd.DataFrame, BaseMetadata]:
     items, searched = _search(query)
     files = _plan(items, skip_historical=not query.needs_historical)
     points = _points(items)
-    snapshot = _Snapshot()
-    # A weak reference: the downloads hold this hook, and a strong one would
+    downloads = _Downloads()
+    # A weak reference: the call holds this callback, and a strong one would
     # keep every file's rows alive until a garbage collection.
-    downloads: weakref.ref[FanOut[_File]] | None = None
+    call_ref: weakref.ref[FanOut[_File]] | None = None
 
     def complete(
         file_rows: pd.DataFrame, downloaded: httpx.Response | None
     ) -> tuple[pd.DataFrame, BaseMetadata]:
         """The rest of the query, once every file is read.
 
-        It is the downloads' ``finalize`` hook (ADR 0008), so
+        It is the download call's ``finalize`` callback (ADR 0008), so
         ``exc.call.resume()`` after an interruption returns the whole
         result, not only the files.
         """
         # A location whose only file failed has no cutoff; one with two files
         # and one failure has a cutoff but incomplete rows. Both get the whole
         # query.
-        cutoffs = snapshot.cutoffs()
-        missing = (set(query.sites) - cutoffs.keys()) | snapshot.failed
+        cutoffs = downloads.cutoffs()
+        missing = (set(query.locations) - cutoffs.keys()) | downloads.failed
         try:
-            api, md = _query_api(query, cutoffs, missing, snapshot.gaps())
+            api, md = _query_api(query, cutoffs, missing, downloads.gaps())
         except FanOutInterrupted as e:
             # Resuming the downloads (all complete) re-runs the change query.
-            if downloads is not None and (call := downloads()) is not None:
+            if call_ref is not None and (call := call_ref()) is not None:
                 e._bind(call)
             raise
         return _merge(file_rows, api, query, points), _metadata(
@@ -324,14 +326,14 @@ def read(query: Query) -> tuple[pd.DataFrame, BaseMetadata]:
         return complete(pd.DataFrame(), None)
     call = FanOut(
         files,
-        _fetcher(snapshot, query),
+        _fetcher(downloads, query),
         RetryPolicy.from_configuration(adapter="waterdata"),
         finalize=complete,
         canonical_url=files[0].url,
         service=f"bulk {query.collection}",
         adapter="waterdata",
     )
-    downloads = weakref.ref(call)
+    call_ref = weakref.ref(call)
     return call.resume()
 
 
@@ -347,7 +349,7 @@ def parse(collection: str, args: dict[str, Any]) -> Query:
         For no ``monitoring_location_id``, or a ``time`` the files cannot
         answer, such as an ISO 8601 duration.
     """
-    sites = require_argument(
+    locations = require_argument(
         "monitoring_location_id",
         args.get("monitoring_location_id") or None,
         context="because the files are published per location",
@@ -357,7 +359,9 @@ def parse(collection: str, args: dict[str, Any]) -> Query:
         ),
     )
     start, end = _time_bounds(args.get("time"), collection)
-    return Query(collection, _LAYOUTS[collection], args, _as_list(sites), start, end)
+    return Query(
+        collection, _LAYOUTS[collection], args, _as_list(locations), start, end
+    )
 
 
 def _time_bounds(
@@ -384,7 +388,7 @@ def _search(query: Query) -> tuple[list[dict[str, Any]], httpx.Response]:
     try:
         return search(
             query.collection,
-            query.sites,
+            query.locations,
             limit=MAX_PAGE_SIZE,
             ssl_check=True,
             service=f"bulk {query.collection}",
@@ -405,9 +409,9 @@ def _refused(error: HTTPError, collection: str) -> HTTPError:
     return HTTPError(f"{error} {remedy}", status_code=error.status_code or 0)
 
 
-def _parts(sites: list[str], step: int = _SITES_PER_CLAUSE) -> list[list[str]]:
-    """``sites`` in pieces of at most ``step``."""
-    return [sites[i : i + step] for i in range(0, len(sites), step)]
+def _parts(locations: list[str], step: int = _LOCATIONS_PER_CLAUSE) -> list[list[str]]:
+    """``locations`` in lists of at most ``step``."""
+    return [locations[i : i + step] for i in range(0, len(locations), step)]
 
 
 def _plan(items: list[dict[str, Any]], *, skip_historical: bool) -> list[_File]:
@@ -423,12 +427,12 @@ def _plan(items: list[dict[str, Any]], *, skip_historical: bool) -> list[_File]:
 
 
 def _fetcher(
-    snapshot: _Snapshot, query: Query
+    downloads: _Downloads, query: Query
 ) -> Callable[[_File], Awaitable[tuple[pd.DataFrame, httpx.Response]]]:
     """The fan-out's per-file fetch: the file's matching rows.
 
-    The run combines the rows of every file; the file's ``T`` goes to
-    ``snapshot``, since it describes the whole file rather than those rows.
+    The run combines the rows of every file; the file's metadata goes to
+    ``downloads``, since it describes the whole file rather than those rows.
     """
     filters, dated = _arrow_filters(query), query.layout.dated
 
@@ -442,17 +446,17 @@ def _fetcher(
         empty = empty_response(
             response.status_code, item.url, response.headers, response.elapsed
         )
-        site = item.monitoring_location_id
+        location = item.monitoring_location_id
         if not _file_exists(response, query.collection):
-            snapshot.failed.add(site)
+            downloads.failed.add(location)
             return pd.DataFrame(), empty
         content = response.content
         del response  # only ``empty`` is kept; the body is released with ``content``
-        rows, facts = await anyio.to_thread.run_sync(
+        rows, metadata = await anyio.to_thread.run_sync(
             _read_file, content, filters, dated
         )
-        if facts is not None:
-            snapshot.files.setdefault(site, {})[item.asset] = facts
+        if metadata is not None:
+            downloads.files.setdefault(location, {})[item.asset] = metadata
         return rows, empty
 
     return fetch
@@ -477,14 +481,14 @@ def _file_exists(response: httpx.Response, collection: str) -> bool:
 
 
 def _arrow_filters(query: Query) -> list[tuple[str, str, Any]]:
-    """pyarrow row filters for the query's stable-column and time filters.
+    """pyarrow row filters for the query's ``time`` and immutable-column filters.
 
-    Changeable columns are filtered after the merge instead: a file row that
+    Mutable columns are filtered after the merge instead: a file row that
     fails the filter now may have been revised to pass it.
     """
     filters: list[tuple[str, str, Any]] = [
         (column, "in", values)
-        for column, values in query.filters(_STABLE_FILTERS).items()
+        for column, values in query.filters(_IMMUTABLE_FILTERS).items()
     ]
     for op, bound in ((">=", query.start), ("<=", query.end)):
         if bound is not None:
@@ -495,11 +499,11 @@ def _arrow_filters(query: Query) -> list[tuple[str, str, Any]]:
 
 def _read_file(
     content: bytes, filters: list[tuple[str, str, Any]], dated: bool
-) -> tuple[pd.DataFrame, _FileFacts | None]:
-    """The matching rows of one file, and the whole file's facts.
+) -> tuple[pd.DataFrame, _FileMetadata | None]:
+    """The matching rows of one file, and the file's metadata.
 
     The filters are applied while reading, so row groups outside them are not
-    decoded. The facts describe the whole file, not those rows; an empty file
+    decoded. The metadata describes the whole file, not those rows; an empty file
     has none. Runs in a worker thread, so the rows are shaped here.
     """
     # pyarrow is optional; ``read`` checked it is installed.
@@ -509,17 +513,17 @@ def _read_file(
     # ``BufferReader`` reads the downloaded bytes in place, without a copy.
     table = pq.read_table(pa.BufferReader(content), filters=filters or None)
     source = pq.ParquetFile(pa.BufferReader(content))
-    facts = None
+    metadata = None
     if source.metadata.num_rows:
         first, last = _column_range(source, "time")
-        facts = _FileFacts(
+        metadata = _FileMetadata(
             cutoff=pd.Timestamp(_column_range(source, "last_modified")[1]).tz_convert(
                 "UTC"
             ),
             first=pd.Timestamp(first),
             last=pd.Timestamp(last),
         )
-    return _frame(table, dated), facts
+    return _frame(table, dated), metadata
 
 
 def _frame(table: Any, dated: bool) -> pd.DataFrame:
@@ -579,9 +583,9 @@ def _cql_time(time: pd.Timestamp) -> str:
     return _format_one(time, date=False, name="time")
 
 
-def _clause(sites: list[str], *conditions: str) -> str:
-    """One top-level ``OR`` clause: ``sites`` and every condition."""
-    ids = _cql_in_clause("monitoring_location_id", sites, remedy=_ID_REMEDY)
+def _clause(locations: list[str], *conditions: str) -> str:
+    """One top-level ``OR`` clause: ``locations`` and every condition."""
+    ids = _cql_in_clause("monitoring_location_id", locations, remedy=_ID_REMEDY)
     return f"({' AND '.join([ids, *conditions])})"
 
 
@@ -589,27 +593,31 @@ def _change_clauses(
     cutoffs: dict[str, pd.Timestamp], missing: set[str], bounds: list[str]
 ) -> list[str]:
     """One clause per cutoff day: the records changed since the snapshot."""
-    changing = {site: cutoff for site, cutoff in cutoffs.items() if site not in missing}
+    changing = {
+        location: cutoff
+        for location, cutoff in cutoffs.items()
+        if location not in missing
+    }
     days = pd.DatetimeIndex(list(changing.values())).floor("D")
     by_day: dict[pd.Timestamp, list[str]] = {}
-    for site, day in zip(changing, days, strict=True):
-        by_day.setdefault(day, []).append(site)
+    for location, day in zip(changing, days, strict=True):
+        by_day.setdefault(day, []).append(location)
     step = _change_step(len(changing))
     return [
         _clause(part, f"last_modified >= '{_cql_time(day)}'", *bounds)
-        for day, sites in sorted(by_day.items())
-        for part in _parts(sites, step)
+        for day, locations in sorted(by_day.items())
+        for part in _parts(locations, step)
     ]
 
 
 def _change_step(changing: int) -> int:
     """How many locations each change clause names."""
-    step = min(_SITES_PER_CHANGE_REQUEST, -(-changing // _CHANGE_REQUESTS))
+    step = min(_LOCATIONS_PER_CHANGE_REQUEST, -(-changing // _CHANGE_REQUESTS))
     # Requests beyond the concurrency cap wait their turn, so they add only quota.
     cap = configuration.concurrency(adapter="waterdata")
     if cap is not None:
         step = max(step, -(-changing // cap))
-    return min(step, _SITES_PER_CLAUSE)
+    return min(step, _LOCATIONS_PER_CLAUSE)
 
 
 def _gap_clauses(
@@ -618,12 +626,12 @@ def _gap_clauses(
     """One clause per gap between a location's two files: every record in it."""
     return [
         _clause(
-            [site],
+            [location],
             f"time > '{_cql_time(after)}'",
             f"time < '{_cql_time(before)}'",
             *bounds,
         )
-        for site, after, before in gaps
+        for location, after, before in gaps
     ]
 
 
@@ -637,16 +645,17 @@ def _query_api(
 
     One query, whose CQL filter has one top-level ``OR`` clause per cutoff
     day, one per gap between a location's two files, and one for the
-    locations without a usable file. The OGC chunker
-    splits a filter at top-level ``OR`` when it outgrows a URL and fans the
-    pieces out under the concurrency cap, so the clauses run concurrently
-    without a fan-out of our own. Cutoffs are floored to the day, which gives
-    the window a margin and keeps a few stale files from widening the change
-    window for every other location.
+    locations without a usable file. The OGC chunker splits a filter too long
+    for one URL at its top-level ``OR`` and fans the chunks out under the
+    concurrency cap, so the clauses run concurrently without a fan-out of our
+    own. Cutoffs are floored to the day, which gives the window a margin and
+    keeps a few stale files from widening the change window for every other
+    location.
 
-    Changeable filters are sent only in the clause for locations without a
-    file. A change query must also return a record that has just left the filter,
-    so the merge can drop the file's stale copy; the merge applies them.
+    Filters on mutable columns are sent only in the clause for locations
+    without a file. A change query must also return a record that has just
+    left the filter, so the merge can drop the file's stale copy; the merge
+    applies them.
 
     How ``time`` is sent depends on the collection
     (:attr:`_Layout.bounds_changes`). A ``daily`` request sends none and its
@@ -657,18 +666,18 @@ def _query_api(
     """
     sends_time = query.layout.bounds_changes and query.time_fits_api
     bounds = [] if sends_time else query.time_clauses
-    changeable = [
+    mutable = [
         _cql_in_clause(column, values, remedy=f"Remove that value from {column}.")
-        for column, values in query.filters(_CHANGEABLE_FILTERS).items()
+        for column, values in query.filters(_MUTABLE_FILTERS).items()
     ]
     clauses = [
         *_change_clauses(
             cutoffs, missing, bounds if query.layout.bounds_changes else []
         ),
         *_gap_clauses(gaps, bounds),
-        *(_clause(part, *changeable, *bounds) for part in _parts(sorted(missing))),
+        *(_clause(part, *mutable, *bounds) for part in _parts(sorted(missing))),
     ]
-    dropped = {"monitoring_location_id", *_CHANGEABLE_FILTERS}
+    dropped = {"monitoring_location_id", *_MUTABLE_FILTERS}
     if not sends_time:
         dropped.add("time")
     request = {k: v for k, v in query.args.items() if k not in dropped}
@@ -742,7 +751,8 @@ def _merge(
 ) -> pd.DataFrame:
     """Concatenate, keep the newest version of shared records, filter, sort.
 
-    The API's version beats a file's, and a newer file's beats an older one's.
+    The API's version takes precedence over a file's, and a newer file's over an
+    older file's.
     """
     if not (file_rows.empty or api.empty):
         api = _typed_like(api, file_rows)
@@ -759,7 +769,7 @@ def _merge(
         parts = [file_rows] if api.empty else [combined, file_rows]
         combined = pd.concat(parts, ignore_index=True)
         keep = ~combined.duplicated(["time_series_id", "time"], keep="first")
-    for column, values in query.filters(_CHANGEABLE_FILTERS).items():
+    for column, values in query.filters(_MUTABLE_FILTERS).items():
         keep &= combined[column].isin(values)
     combined = combined[keep]
     api = api.drop(columns=_OUTPUT_ID_BY_COLLECTION[query.collection], errors="ignore")
@@ -819,14 +829,17 @@ def _with_geometry(
     if not GEOPANDAS:
         # The last slot is ``None``, which a code of -1 selects.
         coordinates = np.full(len(locations) + 1, None, dtype=object)
-        for i, site in enumerate(locations):
-            coordinates[i] = points.get(site, {}).get("coordinates")
+        for i, location in enumerate(locations):
+            coordinates[i] = points.get(location, {}).get("coordinates")
         return file_rows.assign(geometry=coordinates[codes])
     import geopandas as gpd
     from shapely.geometry import shape
 
     shapes = gpd.array.from_shapely(
-        [shape(points[site]) if site in points else None for site in locations]
+        [
+            shape(points[location]) if location in points else None
+            for location in locations
+        ]
     )
     return gpd.GeoDataFrame(
         file_rows,

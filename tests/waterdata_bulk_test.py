@@ -177,7 +177,7 @@ def test_file_rows_merge_with_api_changes_and_the_api_wins(httpx_mock, ogc):
     assert query["filter_lang"] == "cql-text"
 
 
-def test_a_filter_on_a_changeable_column_is_applied_after_the_merge(httpx_mock, ogc):
+def test_a_filter_on_a_mutable_column_is_applied_after_the_merge(httpx_mock, ogc):
     """A record Provisional in the file and Approved since must not be
     returned for approval_status='Provisional'."""
     site = "USGS-01"
@@ -234,7 +234,7 @@ def test_locations_without_a_file_get_the_whole_query(httpx_mock, ogc):
 
     (query,) = ogc.queries
     # One query: a change clause for USGS-01, the whole query for USGS-02.
-    # The changeable filter goes only into the whole-query clause.
+    # The mutable-column filter goes only into the whole-query clause.
     assert query["filter"] == (
         "(monitoring_location_id IN ('USGS-01') AND "
         "last_modified >= '2026-11-21T00:00:00Z') OR "
@@ -774,7 +774,7 @@ def test_a_value_no_float_spells_is_nan(httpx_mock, ogc):
 
 
 def test_a_location_whose_file_is_empty_gets_the_whole_query(httpx_mock, ogc):
-    """An empty file has no ``T``, so it says nothing about the location."""
+    """An empty file has no cutoff, so its location gets the whole query."""
     site = "USGS-01"
     _daily_file(httpx_mock, site, [])
 
@@ -796,7 +796,8 @@ def test_a_refused_catalog_search_names_the_call_that_avoids_it(httpx_mock, ogc)
 
 def test_a_refused_file_raises_instead_of_falling_back(httpx_mock, ogc):
     """Only a 404 means the file is gone. A 403 (a firewall, a refused key)
-    would otherwise turn the call into the full API pull without a word."""
+    would otherwise turn the call into a download of the whole query from the
+    API, with no warning."""
     site = "USGS-01"
     _daily_file(httpx_mock, site, status_code=403)
 

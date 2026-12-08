@@ -151,7 +151,7 @@ def test_a_blank_filter_is_ignored(httpx_mock, blank):
 # --- URL-length chunking -------------------------------------------------
 # The catalog firewall responds with HTTP 403 to a search URL over 2,094 characters.
 
-EDGE_LIMIT = 2094
+FIREWALL_URL_LIMIT = 2094
 
 
 def _long_ids(n):
@@ -180,7 +180,7 @@ def test_many_long_ids_are_split_across_searches_that_fit_the_url_limit(httpx_mo
 
     requests = httpx_mock.get_requests()
     assert len(requests) > 1
-    assert all(len(str(r.url)) <= EDGE_LIMIT for r in requests)
+    assert all(len(str(r.url)) <= FIREWALL_URL_LIMIT for r in requests)
     sent = [i for r in requests for i in _ids_in(r)]
     assert sorted(sent) == ids
     assert df["monitoring_location_id"].tolist() == ids
@@ -213,7 +213,7 @@ def test_the_user_filter_and_dates_are_kept_in_every_chunk(httpx_mock):
         assert query["filter"][0].startswith("(state_code = '39') AND ")
         assert query["datetime"] == ["2004-01-01T00:00:00Z/.."]
         assert query["bbox"] == ["-85.0,38.0,-80.0,42.0"]
-        assert len(str(requests[i].url)) <= EDGE_LIMIT
+        assert len(str(requests[i].url)) <= FIREWALL_URL_LIMIT
 
 
 def test_a_repeated_id_is_sent_once(httpx_mock):
@@ -255,7 +255,7 @@ def test_ratings_with_many_ids_are_chunked(httpx_mock):
 
     requests = httpx_mock.get_requests()
     assert len(requests) > 1
-    assert all(len(str(r.url)) <= EDGE_LIMIT for r in requests)
+    assert all(len(str(r.url)) <= FIREWALL_URL_LIMIT for r in requests)
     assert all(
         parse_qs(urlsplit(str(r.url)).query)["collections"] == ["ratings"]
         for r in requests

@@ -138,7 +138,7 @@ def refuse_credential_keywords(names: Iterable[str]) -> None:
 
 
 def api_key(target_url: str | httpx.URL | None) -> str | None:
-    """The configured token for ``target_url``, or ``None``.
+    """The configured API key for ``target_url``, or ``None``.
 
     Defined here, next to the host check and
     :func:`strip_api_key_from_untrusted_host`, so reading the key and the rules
@@ -168,7 +168,7 @@ def key_variables(target_url: str | httpx.URL | None) -> str:
 
 
 def stac_key_would_help(target_url: str | httpx.URL | None) -> bool:
-    """Whether a STAC key is advice this caller can act on for ``target_url``.
+    """Whether to suggest a STAC key to a caller sending a request to ``target_url``.
 
     True for a catalog search or file download that is sent ``api_key`` because
     no STAC key is set: it counts against the ``api_key`` quota, which a second
