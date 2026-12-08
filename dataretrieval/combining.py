@@ -116,20 +116,34 @@ def _merge_response(
     return merged
 
 
+def _infer_object_cols(frame: pd.DataFrame) -> pd.DataFrame:
+    """Give each ``object`` column the type pandas infers from its values.
+
+    Column by column, because ``DataFrame.infer_objects`` leaves ``object``
+    columns that share one block as they are (pandas 3.1.1), and a reindex or
+    a column assignment can put them in one.
+    """
+    for column, dtype in frame.dtypes.items():
+        if pd.api.types.is_object_dtype(dtype):
+            frame[column] = frame[column].infer_objects()
+    return frame
+
+
 def _concat_frames(frames: list[pd.DataFrame]) -> pd.DataFrame:
     """Concatenate *frames* so a column's type depends on its values, not the split.
 
     pandas 3 no longer ignores an all-null frame when typing a concatenated column
     (pandas 2.1 deprecated that, GH 40893), so a page or chunk with only nulls in a
-    column widens it to ``object``. ``infer_objects`` re-types each ``object``
-    column from its values, so the type does not depend on how the rows were split.
+    column widens it to ``object``. :func:`_infer_object_cols` re-types each
+    ``object`` column from its values, so the type does not depend on how the rows
+    were split.
 
     It re-types every ``object`` column, not only widened ones. A ``bool``
     column concatenated with an all-``None`` frame stays ``object``. With an
     all-NaN ``float64`` frame it is ``float64`` or ``object`` depending on frame
     order (measured on pandas 3.1.2).
     """
-    return pd.concat(frames, ignore_index=True).infer_objects()
+    return _infer_object_cols(pd.concat(frames, ignore_index=True))
 
 
 def _combine_chunk_frames(frames: list[pd.DataFrame]) -> pd.DataFrame:
