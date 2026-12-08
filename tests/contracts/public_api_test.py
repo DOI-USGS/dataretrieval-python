@@ -99,9 +99,9 @@ _CROSS_CUTTING_PARAMETERS = (
     "skip_geometry",
 )
 
-#: The continuous endpoint returns no geometries, so it exposes neither the
-#: spatial filter nor the switch for dropping a geometry it never sends.
-_NO_GEOMETRY_PARAMETERS = {"get_continuous": {"bbox", "skip_geometry"}}
+#: Getters whose collection has no geometry, so they have neither the ``bbox``
+#: filter nor the ``skip_geometry`` parameter.
+_NO_GEOMETRY_PARAMETERS: dict[str, set[str]] = {}
 
 
 def _collection_getters() -> list[str]:

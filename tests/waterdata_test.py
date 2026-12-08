@@ -1161,6 +1161,24 @@ def test_get_continuous_sends_method_category(httpx_mock):
     assert _cql2_in(req) == {"method_category": ["STNRD", "LMTUS"]}
 
 
+def test_get_continuous_sends_bbox_and_skip_geometry(httpx_mock):
+    """The ``continuous`` collection has point geometry, so ``bbox`` filters it
+    and ``skip_geometry`` drops it, returning a plain frame."""
+    _mock_items(httpx_mock, "continuous")
+
+    df, _ = get_continuous(
+        parameter_code="00065",
+        bbox=[-77.2, 38.9, -77.1, 39.0],
+        skip_geometry=True,
+    )
+
+    (sent,) = _sent(httpx_mock, "continuous")
+    assert sent["bbox"] == ["-77.2,38.9,-77.1,39.0"]
+    assert sent["skipGeometry"] == ["true"]
+    assert type(df) is DataFrame
+    assert "geometry" not in df.columns
+
+
 def test_get_latest_continuous(httpx_mock):
     _mock_items(httpx_mock, "latest-continuous")
 
