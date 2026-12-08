@@ -50,6 +50,7 @@ BLOCK_ONLY_SETTINGS: tuple[str, ...] = ("base_url",)
 #: sources for it.
 ENV_VARS: dict[str, str] = {
     "api_key": "API_USGS_PAT",
+    "stac_api_key": "STAC_USGS_PAT",
     "concurrency": "API_USGS_CONCURRENT",
     "retries": "API_USGS_RETRIES",
     "progress": "API_USGS_PROGRESS",
@@ -160,7 +161,7 @@ _ScopeKey = str | tuple[str, str]
 # same shape the file source returns (:func:`_adapter_file_settings`). The
 # label is built while the configuration object is still available, the only
 # point where the *profile* is known. Once a value is in the frame, one from
-# ``WaterdataConfiguration.load("bulk")`` and one from
+# ``WaterdataConfiguration.load("large")`` and one from
 # ``WaterdataConfiguration(...)`` are indistinguishable.
 _Frame = Mapping[_ScopeKey, tuple[_SettingValue, str]]
 _scope: Ambient[tuple[_Frame, ...]] = Ambient("dataretrieval_configuration", ())
@@ -337,7 +338,7 @@ class BaseConfiguration:
         Parameters
         ----------
         profile : str
-            The name after the adapter, so ``[waterdata.bulk]`` is ``"bulk"``.
+            The name after the adapter, so ``[waterdata.large]`` is ``"large"``.
 
         Returns
         -------
@@ -367,7 +368,7 @@ class BaseConfiguration:
     def _provenance(self) -> str:
         """How :func:`show_configuration` reports a value this supplied.
 
-        The profile is named in the file's own notation, ``[waterdata.bulk]``,
+        The profile is named in the file's own notation, ``[waterdata.large]``,
         so the report names the profile that set a value and the name can be
         searched for in the file that defines it. A configuration written in
         code has no profile, so it names its adapter alone; the package-wide one
@@ -447,6 +448,13 @@ class Configuration(BaseConfiguration):
         ``api.waterdata.usgs.gov``. Prefer reading it from a secret store, the
         environment, or the configuration file over writing a literal into a
         script. Pass ``None`` to make a call without an ambient key.
+    stac_api_key : str, optional
+        The STAC key, a second Water Data API key, sent in place of
+        ``api_key`` on requests for the published files and their catalog
+        (``/stac-files/`` and ``/stac/``). The service counts requests per
+        key, so file downloads and catalog searches under their own key leave
+        the ``api_key`` quota for the OGC API. R ``dataRetrieval`` reads the
+        same ``STAC_USGS_PAT`` variable. Unset, both use ``api_key``.
     concurrency : int or str, optional
         Maximum number of chunks fetched concurrently: a positive integer, or
         ``"unbounded"`` to disable the cap.
@@ -481,6 +489,7 @@ class Configuration(BaseConfiguration):
     # groups declare are absent by construction here, because there is no
     # package-wide base URL.
     api_key: str | None = _UNSET
+    stac_api_key: str | None = _UNSET
     concurrency: int | str | None = _UNSET
     retries: int | None = _UNSET
     progress: bool | str | None = _UNSET
@@ -770,6 +779,7 @@ def _coerce_count(value: object, label: str, optional: str) -> str:
 #: cannot change a TOML outcome.)
 _TYPES: dict[str, Callable[[object, str, str], str]] = {
     "api_key": _coerce_string,
+    "stac_api_key": _coerce_string,
     "api_version": _coerce_string,
     "base_url": _coerce_string,
     "progress": _coerce_progress,
@@ -963,7 +973,7 @@ def _validate_raw(name: str, raw: str, label: str) -> None:
 def _named_profiles(parsed: _ParsedFile, adapter: str) -> dict[str, dict[str, Any]]:
     """The named profiles the file defines for *adapter*, by name.
 
-    A sub-table of an adapter's table is a named profile: ``[waterdata.bulk]``
+    A sub-table of an adapter's table is a named profile: ``[waterdata.large]``
     parses as a sub-table of ``[waterdata]``, and everything else in that table
     is a setting of the adapter's default profile. The two readers of that rule
     (selecting a profile and reporting which ones exist) share this one
@@ -1011,7 +1021,7 @@ def _named_profile(
 
     # A profile is one flat set of settings for one adapter, so a table inside
     # one is a shape the grammar does not define, most likely a file migrated
-    # from the retired ``[profiles.bulk.ngwmn]``, where a profile did contain
+    # from the retired ``[profiles.large.ngwmn]``, where a profile did contain
     # per-service detail. Dropping it without an error would leave the author
     # believing they had tuned something. Checked here, not when the file is
     # parsed, so that a malformed profile for one adapter cannot fail another
@@ -1243,7 +1253,7 @@ def _accepted_keys(
     out: dict[str, Any] = {}
     for key, value in table.items():
         if isinstance(value, dict):
-            # A named profile: ``[waterdata.bulk]`` parses as a sub-table of
+            # A named profile: ``[waterdata.large]`` parses as a sub-table of
             # ``[waterdata]``. Unused until a caller selects it, so it is neither
             # a setting here nor an error. Only an adapter's table can be passed
             # here: the top level rejects unknown tables when it parses, and
@@ -1356,11 +1366,12 @@ def _holds_api_key(parsed: _ParsedFile) -> bool:
     what this run resolves. A key in a profile nobody selected is as readable to
     another user on the machine.
     """
-    if "api_key" in parsed.base:
+    keys = {"api_key", "stac_api_key"}
+    if keys & parsed.base.keys():
         return True
     return any(
-        "api_key" in table
-        or any("api_key" in p for p in table.values() if isinstance(p, dict))
+        keys & table.keys()
+        or any(keys & p.keys() for p in table.values() if isinstance(p, dict))
         for table in parsed.adapters.values()
     )
 

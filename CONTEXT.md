@@ -41,6 +41,11 @@ that predates the entry is listed under *Known legacy names*.
 `(DataFrame, metadata)`. The package's unit of public API. `waterdata.get_daily`
 and `wqp.get_results` are getters; the helpers they call are not.
 
+**Bulk getter**: A getter that reads every query's result from the files a
+service publishes, plus the records changed since the files were written:
+`waterdata.bulk.get_daily` and `get_continuous`. Its signature lists only the
+arguments the files can filter on.
+
 **Query**: One logical request a caller makes by calling a getter. A query may
 reach the service as several requests; it is still one query.
 
@@ -173,6 +178,14 @@ a service names a thing `site-types` or `site_type_code`, that is its vocabulary
 and is reproduced unchanged. Prose that is not about one particular
 adapter says *monitoring location*.
 
+**Catalog item**: One entry of the Water Data STAC catalog, in the form the
+catalog returns it: a GeoJSON Feature with `id`, `collection`, `geometry`,
+`properties` and `assets`. `waterdata.catalog.search_items` returns them
+unchanged; `waterdata.bulk.get_urls` flattens them to one row per file.
+
+*Domain term.* STAC names it *item*; the catalog's collections are `daily`,
+`continuous` and `ratings`.
+
 **Metadata**: The second half of every getter's return: the request URL, the
 elapsed time, and the response headers. Describes the *retrieval*, not the data.
 
@@ -187,7 +200,7 @@ full term wherever a reader could take it either way.
 
 **Default profile**: The profile an adapter uses when no other is selected:
 the `[<adapter>]` table's own keys. Always in effect. A **named profile**
-(`[<adapter>.bulk]`) is in effect only when a caller selects it, so adding one
+(`[<adapter>.large]`) is in effect only when a caller selects it, so adding one
 to a file never changes an existing script.
 
 **Effective configuration**: The resolved set of settings a call will use:

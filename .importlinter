@@ -121,6 +121,17 @@ forbidden_modules =
     dataretrieval._querying
     dataretrieval.utils
 
+[importlinter:contract:waterdata-bulk]
+name = Water Data bulk getters do not depend on the getters that page the API
+type = forbidden
+; ``waterdata.bulk`` reads the files for every query. A getter that pages the
+; API may call it, so it must not import one.
+source_modules =
+    dataretrieval.waterdata.bulk
+forbidden_modules =
+    dataretrieval.waterdata.api
+    dataretrieval.waterdata.time_series
+
 [importlinter:contract:waterdata-families]
 name = Water Data collection families do not reach through each other (ADR 0007)
 type = independence
