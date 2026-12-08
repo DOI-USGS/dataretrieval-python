@@ -70,7 +70,7 @@ class OgcDialect:
         firewall rejects ``"../"`` with HTTP 403.
     time_chunk_days : Mapping[str, int]
         Collections whose closed ``time_param`` interval a ``parallel_chunks``
-        setting above 1 divides, each mapped to its shortest time chunk in
+        setting above 1 divides, each mapped to its minimum chunk length in
         days. An interval in a collection not listed is never divided. Empty by
         default.
     time_param : str

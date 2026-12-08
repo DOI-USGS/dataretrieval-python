@@ -1180,7 +1180,7 @@ def test_get_continuous_splits_time_under_parallel_chunks(httpx_mock):
         (get_field_measurements, "field-measurements", "1985-01-01/2019-12-31", 1),
     ],
 )
-def test_parallel_chunks_divides_time_by_the_collections_shortest_chunk(
+def test_parallel_chunks_divides_time_by_the_collections_minimum_chunk_length(
     httpx_mock, getter, collection, time, requests
 ):
     """Continuous chunks are at least 30 days and daily chunks at least 10

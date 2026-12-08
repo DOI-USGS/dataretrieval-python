@@ -160,8 +160,8 @@ opts a single call into that finer split: up to `n` chunks. The finer split
 helps only when the result is large enough to span many pages *and* the query
 has something to divide: a multi-value argument, such as a list of monitoring
 locations, or the closed `time` interval of continuous or daily values, which is
-divided into runs of whole days. On a small query, or one with nothing to split,
-it only adds requests, so `parallel_chunks` applies only to the calls inside its
+divided at UTC midnights. On a small query, or one with nothing to split, it only
+adds requests, so `parallel_chunks` applies only to the calls inside its
 `with` block.
 
 ```python
@@ -180,8 +180,8 @@ with waterdata.parallel_chunks(32):  # split into up to 32 chunks
 ```
 
 `n` is the number of chunks to split the query into, capped by how many
-values there are to split and by how many shortest chunks the `time` interval
-contains. Each chunk counts as one request against your hourly
+values there are to split and by the length of the `time` interval. Each chunk
+counts as one request against your hourly
 [rate limit](https://api.waterdata.usgs.gov/signup/). How many run concurrently is
 capped separately by `API_USGS_CONCURRENT` (default 32), so the useful range is
 roughly `2` up to that value.
@@ -218,9 +218,9 @@ with waterdata.parallel_chunks(12):  # about a month per chunk
 
 For a year of 15-minute discharge (about 100,000 rows), on windows the service
 had not cached, this ran at 29,000 to 41,000 rows per second against 6,000 to
-7,800 without `parallel_chunks` (3 runs each). A list argument divides first;
-the interval then multiplies the chunk count by the largest whole factor of `n`
-that is left.
+7,800 without `parallel_chunks` (3 runs each). A multi-value argument is divided
+first; the interval then multiplies the chunk count by the largest whole factor
+that keeps the total within `n`.
 
 A continuous chunk is at least 30 days long and a daily chunk at least 3,650
 days, so each contains about 3,000 records of a time series. Shorter chunks sent

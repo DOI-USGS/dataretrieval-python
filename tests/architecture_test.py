@@ -276,7 +276,7 @@ def test_chunk_planner_has_no_date_handling() -> None:
     assert not leaked, (
         f"ogc.planning imports date handling: {leaked}. Put what a range "
         "measures in a RangeAxis implementation, such as "
-        "ogc.dates._interval_axis, and pass its reader to ChunkPlan as read_range."
+        "ogc.dates._interval_axis, and pass it to ChunkPlan as build_range_axis."
     )
 
 

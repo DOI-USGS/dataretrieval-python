@@ -17,8 +17,8 @@ is ADR 0008.
 
 Parallel chunks: the planner is conservative by default and splits only as
 far as the byte limit forces. A caller who knows their result is large can opt
-into a finer split via the ``parallel_chunks(n)`` context manager, which fans
-the query out into ``n`` parallel chunks. ``n`` is the input to
+into a finer split via the ``parallel_chunks(n)`` context manager, which splits
+the query into up to ``n`` chunks. ``n`` is the input to
 :meth:`ChunkPlan._refine`; see ``parallel_chunks`` for when to use it. Under it
 the plan also divides a closed range, such as a time interval, when the
 adapter's dialect makes one divisible (:meth:`ChunkPlan._divide_range`).
@@ -28,9 +28,9 @@ Concurrency, retries, and interruption semantics are documented on
 settings are resolved there, through the chain in
 :mod:`dataretrieval.configuration`.
 
-Dedup: list-axis chunks don't overlap; filter-axis chunks can, and range
-chunks share their boundaries, so ``_combine_chunk_frames`` dedupes by
-feature ``id``. ``properties``,
+Duplicates: list-axis chunks don't overlap; filter-axis chunks can, and range
+chunks share their boundaries, so ``_combine_chunk_frames`` drops a feature
+whose ``id`` repeats. ``properties``,
 ``bbox``, date intervals, ``limit``, ``skip_geometry``, and
 ``filter``/``filter_lang`` themselves are never sliced as list axes
 (the filter is partitioned along its top-level OR axis instead).
@@ -77,7 +77,7 @@ _OGC_URL_BYTE_LIMIT = 8000
 @contextmanager
 def parallel_chunks(n: int) -> Iterator[None]:
     """
-    Fan the OGC getters' requests out into ``n`` chunks run concurrently.
+    Split the OGC getters' queries into up to ``n`` chunks.
 
     By default the Water Data / NGWMN getters chunk a request only as much as the
     server's ~8 KB URL-byte limit forces, so the plan has the fewest chunks that fit.
@@ -91,13 +91,13 @@ def parallel_chunks(n: int) -> Iterator[None]:
     line advances in smaller steps, the work is distributed more evenly across the
     concurrent requests, and a retry or resume repeats less.
 
-    A chunk divides a multi-value argument, such as a list of monitoring locations,
-    or a closed time interval, in the collections whose adapter sets a shortest
-    time chunk: for Water Data, continuous and daily values. The multi-value
-    arguments split first, as far as ``n`` allows; the interval then multiplies
-    their chunk count by the largest whole factor that stays within ``n``. A
-    duration such as ``"P7D"``, an open interval, and an interval shorter than
-    two chunks are not divided.
+    The plan divides a multi-value argument, such as a list of monitoring
+    locations, and a closed time interval in a collection whose adapter sets a
+    minimum chunk length: for Water Data, continuous and daily values. The
+    multi-value arguments are divided first, as far as ``n`` allows; the interval
+    then multiplies their chunk count by the largest whole factor that stays
+    within ``n``. A duration such as ``"P7D"``, an open interval, and an interval
+    shorter than two chunks are not divided.
 
     A per-call setting scoped to a ``with`` block, with no environment
     variable (ADR 0009). Outside any block the getters use the
@@ -107,15 +107,15 @@ def parallel_chunks(n: int) -> Iterator[None]:
     Parameters
     ----------
     n : int
-        The number of chunks to fan the whole call out into: a positive integer such as
+        The maximum number of chunks to split the call into: a positive integer such as
         ``2``, ``8``, or ``32``. It caps the plan's *total* chunk count (the cartesian
         product across every multi-value argument and the time interval combined), so
         several arguments cannot multiply past it. The cap is a ceiling, never
         exceeded: the actual count is bounded below by what the ~8 KB URL limit already
         forces and above by ``n``. So an ``n`` larger than the input allows yields one
-        chunk per value, or with a time interval one per value and shortest time
-        chunk, and the total may be somewhat below ``n`` because splits are whole (the
-        plan can't always divide evenly onto ``n``). ``n=1`` requests no extra fan-out.
+        chunk per value, times the number of minimum-length time chunks when there is
+        a time interval. The total may be somewhat below ``n`` because splits are whole
+        (the plan can't always divide evenly onto ``n``). ``n=1`` adds no chunks.
 
         Each chunk fetches at least one page, so each counts as at least one
         request against your hourly rate limit, and a larger ``n`` uses more
@@ -198,7 +198,7 @@ def multi_value_chunked(
     build_request: Callable[..., httpx.Request],
     url_limit: int | None = None,
     adapter: str | None = None,
-    read_range: Callable[[dict[str, Any]], RangeAxis | None] | None = None,
+    build_range_axis: Callable[[dict[str, Any]], RangeAxis | None] | None = None,
 ) -> Callable[[_Fetch[dict[str, Any]]], Callable[..., tuple[pd.DataFrame, Any]]]:
     """
     Decorate an async fetcher to chunk over-budget requests automatically.
@@ -223,8 +223,8 @@ def multi_value_chunked(
         (default), the module-level ``_OGC_URL_BYTE_LIMIT`` is
         resolved at call time so test patches via
         ``monkeypatch.setattr`` take effect.
-    read_range : callable, optional
-        Reads the request's range axis from ``args``, such as the time interval
+    build_range_axis : callable, optional
+        Builds the request's range axis from ``args``, such as the time interval
         of a collection whose dialect divides one. ``None`` (default) divides
         no range. See :class:`ChunkPlan`.
 
@@ -270,7 +270,7 @@ def multi_value_chunked(
                 build_request,
                 limit,
                 max_chunks=_configuration.parallel_chunks(adapter=adapter),
-                read_range=read_range,
+                build_range_axis=build_range_axis,
             )
             retry_policy = RetryPolicy.from_configuration(adapter=adapter)
             # The concurrency cap is resolved inside ``resume()`` through the

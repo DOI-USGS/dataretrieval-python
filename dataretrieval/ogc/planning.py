@@ -69,9 +69,9 @@ _LIST_SEP = ","
 _OR_SEP = " OR "
 
 
-# A divided range axis puts one piece in each chunk, so its pieces are never
-# joined; ``render`` sends the piece as it is.
-_NO_JOINER = ""
+# A divided range axis puts one subrange in each chunk, so its subranges are never
+# joined; ``render`` sends the subrange as it is.
+_NO_SEP = ""
 
 
 def _request_bytes(req: httpx.Request) -> int:
@@ -195,11 +195,11 @@ class _Axis:
     A single chunkable axis of one user-level request.
 
     An axis is a list of atomic units plus the separator that joins them in
-    the URL. Both multi-value list parameters (``sites=[...]``, joiner ``","``)
-    and the cql-text ``filter`` (split on top-level ``OR``, joiner
+    the URL. Both multi-value list parameters (``sites=[...]``, separator ``","``)
+    and the cql-text ``filter`` (split on top-level ``OR``, separator
     ``" OR "``) fit this shape, so a single greedy halving loop in
     ``ChunkPlan._plan`` handles both. A divided :class:`RangeAxis` is stored as
-    one too, after both passes, by :meth:`ChunkPlan._divide_range`, with one piece
+    one too, after both passes, by :meth:`ChunkPlan._divide_range`, with one subrange
     per chunk.
 
     Attributes
@@ -211,7 +211,7 @@ class _Axis:
         The smallest indivisible units along this axis (one monitoring
         location, one OR-clause, …). A "chunk" is a contiguous slice of
         ``atoms``.
-    joiner : str
+    sep : str
         Separator placed between atoms when they are joined back into
         URL text: ``","`` for list axes, ``" OR "`` for the filter
         axis, and none for a divided range axis.
@@ -219,7 +219,7 @@ class _Axis:
 
     arg_key: str
     atoms: tuple[str, ...]
-    joiner: str
+    sep: str
 
     def chunk_bytes(self, chunk: list[str]) -> int:
         """
@@ -237,9 +237,9 @@ class _Axis:
         Returns
         -------
         int
-            Length of ``quote_plus(self.joiner.join(chunk))``.
+            Length of ``quote_plus(self.sep.join(chunk))``.
         """
-        return len(quote_plus(self.joiner.join(map(str, chunk))))
+        return len(quote_plus(self.sep.join(map(str, chunk))))
 
     def render(self, chunk: list[str]) -> Any:
         """
@@ -247,7 +247,7 @@ class _Axis:
 
         List axes yield a new list of atoms (``build_request`` will comma-join); the
         filter axis yields a pre-joined string (CQL does not accept a list), and
-        a divided range axis its one piece.
+        a divided range axis its one subrange.
 
         Parameters
         ----------
@@ -257,31 +257,31 @@ class _Axis:
         Returns
         -------
         list of str or str
-            ``list(chunk)`` for list axes, ``self.joiner.join(chunk)``
+            ``list(chunk)`` for list axes, ``self.sep.join(chunk)``
             otherwise.
         """
-        return list(chunk) if self.joiner == _LIST_SEP else self.joiner.join(chunk)
+        return list(chunk) if self.sep == _LIST_SEP else self.sep.join(chunk)
 
 
 class RangeAxis(Protocol):
-    """One closed range in a request's args, which a plan may divide into pieces.
+    """One closed range in a request's args, which a plan may divide into subranges.
 
     The implementation defines what the range measures and where it may be cut;
-    the plan reads only the pieces. Each piece must be sent no longer than the
+    the plan reads only the subranges. Each subrange must be sent no longer than the
     whole range, so dividing it never breaks the byte budget
     (:meth:`ChunkPlan._divide_range`).
     """
 
     @property
     def arg_key(self) -> str:
-        """The args key each piece is sent under."""
+        """The args key each subrange is sent under."""
         ...
 
-    def divide(self, most: int) -> list[str]:
-        """Divide the range into contiguous pieces, in order: two to ``most``.
+    def divide(self, max_subranges: int) -> list[str]:
+        """Return two to ``max_subranges`` contiguous subranges of the range, in order.
 
-        The plan calls it only with ``most`` of two or more, and only on a
-        range its reader found divisible in two.
+        The plan calls it only with ``max_subranges`` of two or more, and only on
+        a range that ``build_range_axis`` found divisible in two.
         """
         ...
 
@@ -299,7 +299,7 @@ def _filter_axis(args: dict[str, Any]) -> _Axis | None:
     clauses = _split_top_level_or(filter_expr)
     if len(clauses) < 2:
         return None
-    return _Axis(arg_key="filter", atoms=tuple(clauses), joiner=_OR_SEP)
+    return _Axis(arg_key="filter", atoms=tuple(clauses), sep=_OR_SEP)
 
 
 def _extract_axes(args: dict[str, Any]) -> list[_Axis]:
@@ -326,7 +326,7 @@ def _extract_axes(args: dict[str, Any]) -> list[_Axis]:
         if present.
     """
     axes: list[_Axis] = [
-        _Axis(arg_key=key, atoms=tuple(value), joiner=_LIST_SEP)
+        _Axis(arg_key=key, atoms=tuple(value), sep=_LIST_SEP)
         for key, value in args.items()
         if key not in _NEVER_CHUNK
         and isinstance(value, (list, tuple))
@@ -392,12 +392,12 @@ class ChunkPlan:
         caller error and raises ``ValueError``. Set from the
         :func:`~dataretrieval.ogc.chunking.parallel_chunks` ``n``; see
         :meth:`_refine`.
-    read_range : callable, optional
-        Reads the request's range axis: ``read_range(args)`` returns a
+    build_range_axis : callable, optional
+        Builds the request's range axis: ``build_range_axis(args)`` returns a
         :class:`RangeAxis`, or ``None`` when ``args`` contains no range that
         divides in two.
         Called only when the multi-value axes leave room within ``max_chunks``
-        for two pieces. ``None`` (default) divides no range.
+        for two subranges. ``None`` (default) divides no range.
 
     Attributes
     ----------
@@ -433,7 +433,7 @@ class ChunkPlan:
         build_request: Callable[..., httpx.Request],
         url_limit: int,
         max_chunks: int = 1,
-        read_range: Callable[[dict[str, Any]], RangeAxis | None] | None = None,
+        build_range_axis: Callable[[dict[str, Any]], RangeAxis | None] | None = None,
     ) -> None:
         if max_chunks < 1:
             raise ValueError(
@@ -446,8 +446,8 @@ class ChunkPlan:
         self.canonical_url: str | None = None
 
         self._plan_axes(build_request, url_limit, max_chunks)
-        if read_range is not None:
-            self._divide_range(read_range, build_request, max_chunks)
+        if build_range_axis is not None:
+            self._divide_range(build_range_axis, build_request, max_chunks)
 
     def _plan_axes(
         self,
@@ -574,7 +574,7 @@ class ChunkPlan:
 
     def _divide_range(
         self,
-        read_range: Callable[[dict[str, Any]], RangeAxis | None],
+        build_range_axis: Callable[[dict[str, Any]], RangeAxis | None],
         build_request: Callable[..., httpx.Request],
         max_chunks: int,
     ) -> None:
@@ -583,20 +583,20 @@ class ChunkPlan:
         Runs after :meth:`_plan_axes`, so the multi-value axes keep the plan
         they had without it, and the range multiplies their chunk count by the
         largest whole factor within ``max_chunks`` that the range allows. Its
-        pieces need not be halves: a :class:`RangeAxis` sends no piece longer
+        subranges need not be halves: a :class:`RangeAxis` sends no subrange longer
         than the whole range.
         """
-        most = max_chunks // self.total
-        range_axis = read_range(self.args) if most > 1 else None
+        max_subranges = max_chunks // self.total
+        range_axis = build_range_axis(self.args) if max_subranges > 1 else None
         if range_axis is None:
             return
-        pieces = range_axis.divide(most)
+        subranges = range_axis.divide(max_subranges)
         if self.canonical_url is None:
             # The caller's whole range, as an undivided plan reports it.
             with suppress(httpx.InvalidURL):
                 self.canonical_url = str(build_request(**self.args).url)
-        self.axes.append(_Axis(range_axis.arg_key, tuple(pieces), _NO_JOINER))
-        self.chunks[range_axis.arg_key] = [[piece] for piece in pieces]
+        self.axes.append(_Axis(range_axis.arg_key, tuple(subranges), _NO_SEP))
+        self.chunks[range_axis.arg_key] = [[subrange] for subrange in subranges]
 
     @staticmethod
     def _largest_chunk_in(

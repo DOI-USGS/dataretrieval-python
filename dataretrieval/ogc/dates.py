@@ -3,7 +3,7 @@
 Pure helpers that render the OGC getters' time-shaped arguments (single
 instants, two-element ``[start, end]`` ranges, ISO-8601 durations, and open
 ``..`` bounds) into the form the API expects, and that divide a closed interval
-into runs for the chunk planner (:func:`_interval_axis`). No I/O, no engine
+into subranges for the chunk planner (:func:`_interval_axis`). No I/O, no engine
 state.
 """
 
@@ -287,11 +287,11 @@ def _format_api_dates(
 
 @dataclass(frozen=True)
 class _IntervalAxis:
-    """A closed time interval that divides into runs of whole UTC days.
+    """A closed time interval that divides into subranges of whole UTC days.
 
     The engine supplies it to the chunk planner as a
     :class:`~dataretrieval.ogc.planning.RangeAxis` for a collection whose
-    dialect lists a shortest time chunk (``OgcDialect.time_chunk_days``).
+    dialect sets a minimum chunk length (``OgcDialect.time_chunk_days``).
 
     Attributes
     ----------
@@ -299,29 +299,30 @@ class _IntervalAxis:
         The argument it came from, the dialect's ``time_param``.
     low, high : datetime
         Its bounds, in UTC.
-    most_runs : int
-        The most runs it divides into: how many of the collection's shortest
-        time chunks its whole UTC days contain.
+    max_subranges : int
+        The maximum number of subranges it divides into: how many minimum-length
+        subranges its whole UTC days contain.
     """
 
     arg_key: str
     low: datetime
     high: datetime
-    most_runs: int
+    max_subranges: int
 
-    def divide(self, most: int) -> list[str]:
-        """Divide the interval at UTC midnights into runs, as ``start/end``.
+    def divide(self, max_subranges: int) -> list[str]:
+        """Divide the interval at UTC midnights into subranges, as ``start/end``.
 
-        Returns ``min(most, most_runs)`` runs. The whole UTC days of each run
-        differ in number by at most one, and the first and last runs also take
-        the partial days at the interval's ends, so no run is shorter than the
-        shortest time chunk. Each run ends at the midnight the next one starts
-        at, which covers the interval whether a service includes the start, the
-        end, or both; a feature two runs return is dropped as a repeated ``id``
-        when the chunks are combined. A midnight is the shortest datetime the
-        request builder writes, so no run is sent longer than the interval.
+        Returns ``min(max_subranges, self.max_subranges)`` subranges. Their
+        numbers of whole UTC days differ by at most one. The first and last
+        subranges also take the partial days at the interval's ends, so no
+        subrange is shorter than the minimum chunk length. Each subrange ends at
+        the midnight the next one starts at, which covers the interval whether a
+        service includes the start, the end, or both; a feature two subranges
+        return is dropped as a repeated ``id`` when the chunks are combined. A
+        midnight is the shortest datetime the request builder writes, so no
+        subrange is sent longer than the interval.
         """
-        count = min(self.most_runs, most)
+        count = min(self.max_subranges, max_subranges)
         first, days = _whole_days(self.low, self.high)
         cuts = (first + timedelta(days=i * days // count) for i in range(1, count))
         bounds = [
@@ -344,7 +345,7 @@ def _whole_days(low: datetime, high: datetime) -> tuple[datetime, int]:
 def _interval_axis(
     args: dict[str, Any], *, param: str, chunk_days: int
 ) -> _IntervalAxis | None:
-    """Read the closed interval in ``args[param]`` as a range a plan can divide.
+    """Build the range axis for the closed interval in ``args[param]``.
 
     Returns ``None`` when ``param`` is not set, or when its value is an
     instant, a duration, an open interval, or contains fewer whole UTC days than
@@ -356,7 +357,7 @@ def _interval_axis(
     if not sep or _is_blank(start) or _is_blank(end):
         return None
     low, high = _to_datetime(start, name=param), _to_datetime(end, name=param)
-    most_runs = _whole_days(low, high)[1] // chunk_days
-    if most_runs < 2:
+    max_subranges = _whole_days(low, high)[1] // chunk_days
+    if max_subranges < 2:
         return None
-    return _IntervalAxis(param, low, high, most_runs)
+    return _IntervalAxis(param, low, high, max_subranges)

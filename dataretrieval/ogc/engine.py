@@ -370,8 +370,8 @@ def get_ogc_data(
             adapter=adapter,
         ).resume()
 
-    # Bind the API target and dialect into the request builder, fetcher, and range
-    # reader the same way ``finalize`` binds its own state: with
+    # Bind the API target and dialect into the request builder, fetcher, and
+    # range-axis builder the same way ``finalize`` binds its own state: with
     # ``functools.partial``.
     # The plan sizes candidate chunks and a later ``exc.call.resume()``
     # rebuilds them through these same bound callables, so the values the
@@ -388,7 +388,7 @@ def get_ogc_data(
         row_cap=max_rows,
     )
     chunk_days = dialect.time_chunk_days.get(collection)
-    read_range = (
+    build_range_axis = (
         None
         if chunk_days is None
         else functools.partial(
@@ -398,7 +398,7 @@ def get_ogc_data(
     run = chunking.multi_value_chunked(
         build_request=build_request,
         adapter=adapter,
-        read_range=read_range,
+        build_range_axis=build_range_axis,
     )(fetch)
     # No progress block here: the executor that emits the events manages the progress
     # line (see :meth:`~dataretrieval.transport.fanout.FanOut.resume`).

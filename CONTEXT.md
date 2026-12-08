@@ -63,8 +63,8 @@ is not, which is why the two are kept in separate modules.
 **Axis**: One argument a plan divides. A list axis is a multi-value argument,
 divided between its values. The filter axis is a CQL-text filter, divided
 between its top-level `OR` clauses. A range axis is one closed range, such as a
-time interval, divided into pieces; dividing it does not shorten a request, so
-the plan divides it only to fan out.
+time interval, divided into subranges; dividing it does not shorten a request, so
+the plan divides it only under `parallel_chunks`.
 
 *Core term.* The planner divides axes without information about what they
 measure. What a range measures and where it may be cut are defined by the range
@@ -303,7 +303,7 @@ service.
 **Dialect**: The per-API differences the shared OGC code needs to
 serve two services from one code path: which collections must be POSTed as
 CQL2, which render dates date-only, which columns to coerce and sort by, which
-argument contains the time interval, and the shortest time chunk for each
+argument contains the time interval, and the minimum chunk length for each
 collection whose interval divides. An adapter supplies one and the shared code
 reads it, so protocol code names no service.
 

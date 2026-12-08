@@ -170,9 +170,9 @@ def test_never_chunk_covers_all_date_range_params():
 
 
 def test_extract_axes_picks_up_list_dims_and_filter():
-    """Every multi-value list parameter becomes one axis with ``","``
-    joiner; the cql-text filter becomes one axis with ``" OR "`` joiner
-    and its atoms are the top-level OR-clauses."""
+    """Every multi-value list parameter becomes one axis with ``","`` as its
+    separator; the cql-text filter becomes one axis with ``" OR "`` as its
+    separator, and its atoms are the top-level OR-clauses."""
     args = {
         "monitoring_location_id": ["USGS-A", "USGS-B"],
         "parameter_code": ["00060", "00065"],
@@ -181,10 +181,10 @@ def test_extract_axes_picks_up_list_dims_and_filter():
     axes = _extract_axes(args)
     by_key = {ax.arg_key: ax for ax in axes}
     assert set(by_key) == {"monitoring_location_id", "parameter_code", "filter"}
-    assert by_key["monitoring_location_id"].joiner == _LIST_SEP
+    assert by_key["monitoring_location_id"].sep == _LIST_SEP
     assert by_key["monitoring_location_id"].atoms == ("USGS-A", "USGS-B")
-    assert by_key["parameter_code"].joiner == _LIST_SEP
-    assert by_key["filter"].joiner == _OR_SEP
+    assert by_key["parameter_code"].sep == _LIST_SEP
+    assert by_key["filter"].sep == _OR_SEP
     assert by_key["filter"].atoms == ("a='1'", "b='2'", "c='3'")
 
 
@@ -2498,19 +2498,19 @@ def test_cap_does_not_mask_unchunkable():
 
 # ---------------------------------------------------------------------------
 # Time axis: under ``parallel_chunks(n)`` a closed interval in the dialect's
-# ``time_param`` is divided into runs of whole UTC days, no shorter than the
-# collection's shortest time chunk, after the multi-value axes have taken their
+# ``time_param`` is divided into subranges of whole UTC days, no shorter than the
+# collection's minimum chunk length, after the multi-value axes have taken their
 # splits (``ChunkPlan._divide_range`` over ``ogc.dates._interval_axis``).
 # ---------------------------------------------------------------------------
 
 
-def _read_interval(chunk_days, param="time"):
-    """The range reader the engine binds from a collection's dialect."""
+def _interval_axis_builder(chunk_days, param="time"):
+    """The range-axis builder the engine binds from a collection's dialect."""
     return functools.partial(_interval_axis, param=param, chunk_days=chunk_days)
 
 
-# A plan whose shortest time chunk is one day, to test how runs are placed.
-_day_plan = functools.partial(ChunkPlan, read_range=_read_interval(1))
+# A plan whose minimum chunk length is one day, to test how subranges are placed.
+_day_plan = functools.partial(ChunkPlan, build_range_axis=_interval_axis_builder(1))
 
 
 def _intervals(plan, key="time"):
@@ -2518,14 +2518,14 @@ def _intervals(plan, key="time"):
     return [tuple(chunk[key].split("/")) for chunk in plan]
 
 
-def _run_days(plan):
+def _subrange_days(plan):
     """Each chunk's interval length in days."""
     return [(pd.Timestamp(b) - pd.Timestamp(a)).days for a, b in _intervals(plan)]
 
 
-def test_time_axis_splits_a_closed_interval_into_consecutive_runs():
+def test_time_axis_splits_a_closed_interval_into_consecutive_subranges():
     """The first and last chunks keep the caller's bounds, each chunk ends at the
-    midnight the next one starts at, and the runs differ in length by at most
+    midnight the next one starts at, and the subranges differ in length by at most
     one day. A shared boundary covers the interval whichever ends the service
     includes; combining drops a feature both chunks return."""
     args = {"time": "2023-01-01/2023-12-31"}
@@ -2538,7 +2538,7 @@ def test_time_axis_splits_a_closed_interval_into_consecutive_runs():
     for (_, end), (start, _) in itertools.pairwise(intervals):
         assert start == end
         assert start.endswith("T00:00:00Z")
-    days = _run_days(plan)
+    days = _subrange_days(plan)
     assert max(days) - min(days) <= 1
 
 
@@ -2571,23 +2571,23 @@ def test_time_axis_leaves_an_interval_shorter_than_two_chunks(value, chunk_days)
         _fake_build,
         url_limit=8000,
         max_chunks=12,
-        read_range=_read_interval(chunk_days),
+        build_range_axis=_interval_axis_builder(chunk_days),
     )
     assert list(plan) == [args]
     assert plan.canonical_url is None  # a passthrough, as without the time axis
 
 
-def test_time_axis_chunks_are_no_shorter_than_the_shortest_time_chunk():
-    """The shortest time chunk caps the run count below ``n``: a year contains
+def test_time_axis_chunks_are_no_shorter_than_the_minimum_length():
+    """The minimum chunk length caps the subrange count below ``n``: a year contains
     12 30-day chunks."""
     plan = ChunkPlan(
         {"time": "2023-01-01/2023-12-31"},
         _fake_build,
         url_limit=8000,
         max_chunks=52,
-        read_range=_read_interval(30),
+        build_range_axis=_interval_axis_builder(30),
     )
-    days = _run_days(plan)
+    days = _subrange_days(plan)
     assert len(days) == 12
     assert min(days) >= 30
 
@@ -2600,15 +2600,15 @@ def test_time_axis_chunks_are_no_shorter_than_the_shortest_time_chunk():
         "2023-01-01T00:00:00-05:00/2023-12-31T00:00:00-05:00",
     ],
 )
-def test_time_axis_chunk_off_midnight_is_no_shorter_than_the_shortest(value):
-    """A start or end off a UTC midnight does not shorten the first or last run
-    below the shortest time chunk: the partial days are added to those runs."""
+def test_time_axis_chunk_off_midnight_is_no_shorter_than_the_minimum(value):
+    """A start or end off a UTC midnight does not shorten the first or last subrange
+    below the minimum chunk length: the partial days are added to those subranges."""
     plan = ChunkPlan(
         {"time": value},
         _fake_build,
         url_limit=8000,
         max_chunks=12,
-        read_range=_read_interval(30),
+        build_range_axis=_interval_axis_builder(30),
     )
     lengths = [pd.Timestamp(b) - pd.Timestamp(a) for a, b in _intervals(plan)]
     assert all(length >= pd.Timedelta(days=30) for length in lengths)
@@ -2664,7 +2664,7 @@ def test_time_axis_divides_an_over_budget_cql_json_request():
 
 def test_time_axis_leaves_the_canonical_fallback_the_callers_interval():
     """When the whole request cannot be built, ``canonical_url`` falls back to
-    the largest chunk's URL; it keeps the caller's interval, not one run."""
+    the largest chunk's URL; it keeps the caller's interval, not one subrange."""
 
     def build(**kwargs):
         if len(kwargs["sites"]) > 1:
@@ -2674,7 +2674,7 @@ def test_time_axis_leaves_the_canonical_fallback_the_callers_interval():
 
     args = {"sites": ["A", "B"], "time": "2023-01-01/2023-12-31"}
     plan = _day_plan(args, build, url_limit=8000, max_chunks=8)
-    assert plan.total == 8  # 2 sites x 4 runs
+    assert plan.total == 8  # 2 sites x 4 subranges
     assert httpx.URL(plan.canonical_url).params["time"] == args["time"]
 
 
@@ -2683,13 +2683,13 @@ class _DepthRange:
 
     arg_key = "depth"
 
-    def divide(self, most):
-        cuts = [100 * i // most for i in range(most + 1)]
+    def divide(self, max_subranges):
+        cuts = [100 * i // max_subranges for i in range(max_subranges + 1)]
         return [f"{a}/{b}" for a, b in itertools.pairwise(cuts)]
 
 
 def test_plan_divides_a_range_that_is_not_a_time_interval():
-    """The planner reads only a range axis's pieces, so a new dimension needs
+    """The planner reads only a range axis's subranges, so a new dimension needs
     no edit to ``ChunkPlan``. A plan whose only axis is the range reports the
     whole request as its ``canonical_url``."""
 
@@ -2701,7 +2701,7 @@ def test_plan_divides_a_range_that_is_not_a_time_interval():
         build,
         url_limit=8000,
         max_chunks=4,
-        read_range=lambda args: _DepthRange(),
+        build_range_axis=lambda args: _DepthRange(),
     )
     assert [chunk["depth"] for chunk in plan] == ["0/25", "25/50", "50/75", "75/100"]
     assert httpx.URL(plan.canonical_url).params["depth"] == "0/100"
@@ -2715,7 +2715,7 @@ def test_time_axis_reads_the_dialects_time_param():
         _fake_build,
         url_limit=8000,
         max_chunks=4,
-        read_range=_read_interval(1, param="datetime"),
+        build_range_axis=_interval_axis_builder(1, param="datetime"),
     )
     assert [axis.arg_key for axis in plan.axes] == ["datetime"]
     assert len(_intervals(plan, key="datetime")) == 4
