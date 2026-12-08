@@ -66,9 +66,9 @@ between its top-level `OR` clauses. A range axis is one closed range, such as a
 time interval, divided into subranges; dividing it does not shorten a request, so
 the plan divides it only under `parallel_chunks`.
 
-*Core term.* The planner divides axes without information about what they
-measure. What a range measures and where it may be cut are defined by the range
-axis, so the planner names no dimension.
+*Core term.* The planner divides a range axis without information about what
+it measures. What a range measures and where it may be cut are defined by the
+range axis, so the planner imports no date handling.
 
 **Fan-out**: Executing a query's chunks concurrently. Chunking is how the work
 divides; fan-out is how it is distributed. The two are independent, and only

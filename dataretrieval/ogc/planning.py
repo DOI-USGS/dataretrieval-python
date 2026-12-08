@@ -270,6 +270,10 @@ class RangeAxis(Protocol):
     the plan reads only the subranges. Each subrange must be sent no longer than the
     whole range, so dividing it never breaks the byte budget
     (:meth:`ChunkPlan._divide_range`).
+
+    Subranges may share a boundary only in a collection whose features have an
+    ``id``. A feature that two subranges return is dropped as a repeated ``id``
+    when the chunks are combined; a feature without an ``id`` is kept twice.
     """
 
     @property
