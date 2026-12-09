@@ -15,7 +15,7 @@ import dataretrieval
 from dataretrieval import waterdata
 from dataretrieval.exceptions import HTTPError
 from dataretrieval.waterdata import WaterdataConfiguration, _routing
-from dataretrieval.waterdata.bulk import _retrieval
+from dataretrieval.waterdata.bulk import _query
 from dataretrieval.waterdata.utils import _get_args
 
 AUTO = WaterdataConfiguration(bulk="auto")
@@ -152,7 +152,7 @@ def frozen_now(monkeypatch):
 @pytest.mark.usefixtures("frozen_now")
 def test_auto_routes_by_eligibility_and_size(collection, kwargs, max_rows, expected):
     args = _get_args({"convert_type": True, **kwargs}, exclude=set())
-    query = None if max_rows is not None else _retrieval.files_query(collection, args)
+    query = None if max_rows is not None else _query.files_query(collection, args)
     if query is None:  # only the API accepts it
         assert expected is False
     else:
@@ -252,10 +252,9 @@ def test_the_default_is_auto(monkeypatch):
     assert sent == ["files"]
 
 
-def test_a_refused_file_under_auto_names_the_call_to_run_with_bulk_off(monkeypatch):
-    """The caller called ``waterdata.get_daily``, so the remedy is that call
-    with the setting off: calling it again under ``"auto"`` would route back
-    to the files."""
+def test_a_refused_file_under_auto_names_the_call_with_bulk_off(monkeypatch):
+    """Calling ``waterdata.get_daily`` again under ``"auto"`` would route back
+    to the files, so the remedy names the setting."""
 
     def refused(query, *, refused_remedy):
         raise HTTPError(f"HTTP 403. {refused_remedy}", status_code=403)
@@ -264,20 +263,20 @@ def test_a_refused_file_under_auto_names_the_call_to_run_with_bulk_off(monkeypat
     with dataretrieval.configure(AUTO), pytest.raises(HTTPError) as excinfo:
         waterdata.get_daily(monitoring_location_id=_HUNDRED)
     message = str(excinfo.value)
-    assert "run this waterdata.get_daily() call" in message
+    assert "waterdata.get_daily()" in message
     assert "WaterdataConfiguration(bulk='off')" in message
 
 
+@pytest.mark.usefixtures("no_pyarrow")
 def test_the_pyarrow_warning_names_the_caller_through_a_wrapper(monkeypatch):
     """The warning names the first frame outside the package, so one more of
     the package's own frames between the warning and the getter does not move
     it, as it would a fixed ``stacklevel``."""
-    monkeypatch.setattr(_routing, "has_pyarrow", lambda: False)
     _route_recorder(monkeypatch)
 
     # A wrapper whose frame belongs to the package, as a new helper would.
-    def warn_through(query):
-        return warn(query)  # noqa: F821 - bound in the function's globals
+    def warn_through():
+        return warn()  # noqa: F821 - bound in the function's globals
 
     package_globals = {
         "__name__": _routing.__name__,
