@@ -92,15 +92,45 @@ def test_named_characteristics_are_sent_separated_by_semicolons(
     assert _posted_labels(httpx_mock) == "DRNAREA;FOREST"
 
 
-def test_no_characteristics_sends_only_the_delineation(httpx_mock):
+def test_a_blank_code_is_not_sent(httpx_mock):
+    _mock_services(httpx_mock)
+
+    get_watershed("NY", -74.524, 43.939, includeparameters="DRNAREA,", format="object")
+
+    assert _posted_labels(httpx_mock) == "DRNAREA"
+
+
+@pytest.mark.parametrize("includeparameters", [False, [], [" "], ""])
+def test_no_characteristics_sends_only_the_delineation(httpx_mock, includeparameters):
     _mock_delineate(httpx_mock)
 
     watershed = get_watershed(
-        "NY", -74.524, 43.939, includeparameters=False, format="object"
+        "NY", -74.524, 43.939, includeparameters=includeparameters, format="object"
     )
 
     assert watershed.parameters == []
     assert len(httpx_mock.get_requests()) == 1
+
+
+def test_a_response_of_another_shape_raises_before_ss_hydro(httpx_mock):
+    point_only = json.loads(json.dumps(_DELINEATION))
+    (group,) = point_only["bcrequest"]["wsresp"]["featurecollection"]
+    del group[1]
+    httpx_mock.add_response(method="GET", url=_DELINEATE_URL, json=point_only)
+
+    with pytest.raises(ValueError, match="not an SS-Delineate response"):
+        get_watershed("NY", -74.524, 43.939, format="object")
+    assert httpx_mock.get_requests(method="POST") == []
+
+
+def test_the_region_code_is_escaped_in_the_path(httpx_mock):
+    httpx_mock.add_response(method="GET", json=_DELINEATION)
+
+    get_watershed("NY?x=1", -74.524, 43.939)
+
+    (request,) = httpx_mock.get_requests()
+    assert request.url.raw_path.startswith(b"/ss-delineate/v1/delineate/sshydro/NY%3F")
+    assert "x" not in request.url.params
 
 
 def test_a_named_characteristic_ss_hydro_did_not_compute_raises(httpx_mock):
