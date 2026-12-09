@@ -24,7 +24,7 @@ def refused_remedy(collection: str) -> str:
     """
     return (
         f"To page the API instead, call waterdata.get_{collection}() inside "
-        "`with dataretrieval.configure(WaterdataConfiguration(bulk='off')):`."
+        "`with dataretrieval.configure(waterdata.WaterdataConfiguration(bulk='off')):`."
     )
 
 

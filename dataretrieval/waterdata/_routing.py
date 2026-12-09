@@ -15,11 +15,13 @@ import sys
 import warnings
 from dataclasses import dataclass
 from types import FrameType
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
+import httpx2
 import pandas as pd
 
 from dataretrieval import configuration
+from dataretrieval.interruptions import FanOutInterrupted
 from dataretrieval.waterdata.bulk._getters import refused_remedy
 from dataretrieval.waterdata.bulk._query import Query, files_query
 from dataretrieval.waterdata.bulk._retrieval import (
@@ -32,6 +34,7 @@ from dataretrieval.waterdata.utils import _OUTPUT_ID_BY_COLLECTION, get_ogc_data
 
 if TYPE_CHECKING:
     from dataretrieval._response_metadata import BaseMetadata
+    from dataretrieval.transport.fanout import FanOut
 
 __all__ = ["get_data"]
 
@@ -96,16 +99,30 @@ def get_data(
     """
     if configuration.bulk(adapter="waterdata", default=_DEFAULT_BULK) == "off":
         return get_ogc_data(args, collection, max_rows=max_rows)
-    query = None if max_rows is not None else files_query(collection, args)
-    if query is not None and _prefers_files(query):
+    query = _files_route(args, collection, max_rows)
+    if query is not None:
         if has_pyarrow():
             return read(query, refused_remedy=refused_remedy(collection))
         error = files_only_error(query)
         if error is not None:
             raise error
         _warn_without_pyarrow()
-    answer = get_ogc_data(args, collection, max_rows=max_rows)
+    try:
+        answer = get_ogc_data(args, collection, max_rows=max_rows)
+    except FanOutInterrupted as exc:
+        _drop_id_on_resume(exc, args, collection)
+        raise
     return _without_id(answer, args, collection)
+
+
+def _files_route(
+    args: dict[str, Any], collection: str, max_rows: int | None
+) -> Query | None:
+    """The query to read from the files under ``"auto"``, ``None`` for the API."""
+    if max_rows is not None:
+        return None
+    query = files_query(collection, args)
+    return query if query is not None and _prefers_files(query) else None
 
 
 def _prefers_files(query: Query) -> bool:
@@ -128,7 +145,12 @@ _SERIES_ARGUMENTS = frozenset({"time_series_id", "parameter_code", "statistic_id
 
 def _estimated_rows(query: Query) -> float:
     estimate, locations = _ESTIMATES[query.collection], len(query.locations)
-    given = {name: len(v) for name, v in query.filters(_SERIES_ARGUMENTS).items()}
+    # An empty list filters nothing: the API returns every series.
+    given = {
+        name: len(values)
+        for name, values in query.filters(_SERIES_ARGUMENTS).items()
+        if values
+    }
     series: float = estimate.series_per_location
     if "time_series_id" in given:
         series = given["time_series_id"] / locations
@@ -153,6 +175,47 @@ def _without_id(
     if {column, "id"} & set(args.get("properties") or []):
         return df, md
     return df.drop(columns=column, errors="ignore"), md
+
+
+class _WithoutIdCall:
+    """An interrupted API call whose resumed result has no record id either.
+
+    ``exc.call.resume()`` returns the engine's own result, so without this an
+    interrupted call would return the id column that an uninterrupted one does
+    not. ``partial_frame`` is raw, before the id is renamed, so it passes through.
+    """
+
+    def __init__(self, inner: FanOut[Any], args: dict[str, Any], collection: str):
+        self._inner = inner
+        self._args = args
+        self._collection = collection
+
+    @property
+    def partial_frame(self) -> pd.DataFrame:
+        return self._inner.partial_frame
+
+    @property
+    def partial_response(self) -> httpx2.Response | None:
+        return self._inner.partial_response
+
+    def resume(self) -> tuple[pd.DataFrame, BaseMetadata]:
+        try:
+            answer = self._inner.resume()
+        except FanOutInterrupted as exc:
+            _drop_id_on_resume(exc, self._args, self._collection)
+            raise
+        return _without_id(answer, self._args, self._collection)
+
+
+def _drop_id_on_resume(
+    exc: FanOutInterrupted, args: dict[str, Any], collection: str
+) -> None:
+    """Make ``exc.call.resume()`` return the columns the call would have."""
+    if exc.call is not None:
+        # ``exc.call`` is typed as the fan-out; this wrapper has its interface.
+        # An interruption raised inside the wrapper is bound to the inner call,
+        # so this never wraps a wrapper.
+        cast("Any", exc).call = _WithoutIdCall(exc.call, args, collection)
 
 
 def _warn_without_pyarrow() -> None:
