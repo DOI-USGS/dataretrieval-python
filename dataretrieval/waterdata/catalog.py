@@ -30,8 +30,7 @@ import pandas as pd
 from dataretrieval.ogc.dates import _DURATION_RE, _coerce_to_list, _format_api_dates
 from dataretrieval.ogc.errors import _raise_for_non_200
 from dataretrieval.ogc.filters import _cql_in_clause, _cql_text_literal
-from dataretrieval.ogc.planning import _try_build
-from dataretrieval.transport.http import default_headers
+from dataretrieval.transport.http import _try_build, default_headers
 from dataretrieval.transport.links import resolve_next_url
 from dataretrieval.transport.pagination import run_paginated
 from dataretrieval.waterdata.endpoints import ratings_catalog_url
