@@ -1,66 +1,200 @@
 """Tests for ``dataretrieval.streamstats``."""
 
+import copy
 import json
+import re
+from pathlib import Path
 
 import pytest
 
 import dataretrieval
-from dataretrieval.streamstats import Watershed, get_watershed
+from dataretrieval import streamstats
+from dataretrieval._deprecation import REMOVALS
+from dataretrieval.streamstats import (
+    StreamstatsConfiguration,
+    Watershed,
+    get_watershed,
+)
 
-# Minimal StreamStats watershed payload shaped like the service response
-# (two-element featurecollection: point + delineated basin polygon).
-_SAMPLE = {
-    "featurecollection": [
-        {"name": "globalwatershedpoint", "feature": {"type": "Feature", "id": "pt"}},
-        {"name": "globalwatershed", "feature": {"type": "Feature", "id": "poly"}},
-    ],
-    "parameters": [{"code": "DRNAREA", "value": 12.3}],
-    "workspaceID": "WS-ABC",
-}
+_DATA = Path(__file__).parent / "data"
+# Trimmed from live responses for the documented NY sample point: the basin
+# ring is cut to five vertices and the characteristics to two.
+_DELINEATION = json.loads((_DATA / "streamstats_delineation.json").read_text())
+_CHARACTERISTICS = json.loads(
+    (_DATA / "streamstats_basin_characteristics.json").read_text()
+)
 
-
-def test_watershed_from_streamstats_json_builds_independent_instances():
-    """B3 regression: ``from_streamstats_json`` previously wrote *class*
-    attributes and returned the class object, so it produced no real
-    instance and a second parse overwrote the first. It must now return
-    an independent, populated ``Watershed`` instance."""
-    w1 = Watershed.from_streamstats_json(_SAMPLE)
-    assert isinstance(w1, Watershed)  # was the class object pre-fix
-    assert w1.watershed_point == {"type": "Feature", "id": "pt"}
-    assert w1.watershed_polygon == {"type": "Feature", "id": "poly"}
-    assert w1.parameters == [{"code": "DRNAREA", "value": 12.3}]
-    assert w1._workspaceID == "WS-ABC"
-
-    w2 = Watershed.from_streamstats_json(dict(_SAMPLE, workspaceID="WS-XYZ"))
-    assert w1 is not w2
-    assert w1._workspaceID == "WS-ABC"  # not overwritten by w2 (was shared class state)
-    assert w2._workspaceID == "WS-XYZ"
+_DELINEATE_URL = re.compile(
+    r"^https://streamstats\.usgs\.gov/ss-delineate/v1/delineate/sshydro/NY\?"
+)
+_HYDRO_URL = "https://streamstats.usgs.gov/ss-hydro/v1/basin-characteristics/calculate"
 
 
-def test_get_watershed_object_returns_instance(httpx_mock):
-    """``get_watershed(format='object')`` parses the response into a
-    populated ``Watershed`` instance."""
-    httpx_mock.add_response(text=json.dumps(_SAMPLE))
-    w = get_watershed("NY", -74.524, 43.939, format="object")
-    assert isinstance(w, Watershed)
-    assert w._workspaceID == "WS-ABC"
-    assert w.parameters == [{"code": "DRNAREA", "value": 12.3}]
+def _mock_services(httpx_mock, characteristics=_CHARACTERISTICS):
+    httpx_mock.add_response(method="GET", url=_DELINEATE_URL, json=_DELINEATION)
+    httpx_mock.add_response(method="POST", url=_HYDRO_URL, json=characteristics)
 
 
-def test_get_watershed_geojson_returns_raw_response(httpx_mock):
-    """The default ``format='geojson'`` returns the raw httpx2 response."""
-    httpx_mock.add_response(text=json.dumps(_SAMPLE))
-    r = get_watershed("NY", -74.524, 43.939)
-    assert r.status_code == 200
-    assert json.loads(r.text)["workspaceID"] == "WS-ABC"
+def _posted_labels(httpx_mock):
+    (post,) = httpx_mock.get_requests(method="POST")
+    return json.loads(post.content)["bcrequest"]["bcLabels"]
 
 
-def test_get_watershed_shape_raises_not_implemented(httpx_mock):
-    """B3: the unimplemented ``format='shape'`` must raise rather
-    than fall through to a (previously broken) ``Watershed``."""
-    httpx_mock.add_response(text=json.dumps(_SAMPLE))
+def test_default_format_returns_the_raw_delineation(httpx_mock):
+    """``format='geojson'`` sends one request, so it computes no characteristics."""
+    httpx_mock.add_response(url=_DELINEATE_URL, json=_DELINEATION)
+
+    response = get_watershed("NY", -74.524, 43.939)
+
+    assert response.json() == _DELINEATION
+    (request,) = httpx_mock.get_requests()
+    assert request.url.params["lat"] == "43.939"
+    assert request.url.params["lon"] == "-74.524"
+
+
+def test_object_format_delineates_and_computes_every_characteristic(httpx_mock):
+    _mock_services(httpx_mock)
+
+    watershed = get_watershed("NY", -74.524, 43.939, format="object")
+
+    assert isinstance(watershed, Watershed)
+    point = watershed.watershed_point["features"][0]["geometry"]
+    assert point["type"] == "Point"
+    basin = watershed.watershed_polygon["features"][0]["geometry"]
+    assert basin["type"] == "Polygon"
+    assert watershed.parameters == _CHARACTERISTICS
+    assert watershed._workspaceID == ""
+    # SS-Hydro computes from the whole delineation, with bcLabels set.
+    (post,) = httpx_mock.get_requests(method="POST")
+    body = json.loads(post.content)
+    assert body["stateAbbreviation"] == "ny"
+    assert body["bcrequest"]["wsresp"] == _DELINEATION["bcrequest"]["wsresp"]
+    assert body["bcrequest"]["bcLabels"] == "*"
+
+
+@pytest.mark.parametrize(
+    "includeparameters",
+    [["DRNAREA", "FOREST"], ("DRNAREA", "FOREST"), "DRNAREA, FOREST"],
+)
+def test_named_characteristics_are_sent_separated_by_semicolons(
+    httpx_mock, includeparameters
+):
+    """The StreamStats Services took a comma-separated string, so it still works."""
+    _mock_services(httpx_mock)
+
+    get_watershed(
+        "NY", -74.524, 43.939, includeparameters=includeparameters, format="object"
+    )
+
+    assert _posted_labels(httpx_mock) == "DRNAREA;FOREST"
+
+
+def test_no_characteristics_sends_only_the_delineation(httpx_mock):
+    httpx_mock.add_response(url=_DELINEATE_URL, json=_DELINEATION)
+
+    watershed = get_watershed(
+        "NY", -74.524, 43.939, includeparameters=False, format="object"
+    )
+
+    assert watershed.parameters == []
+    assert len(httpx_mock.get_requests()) == 1
+
+
+def test_a_named_characteristic_ss_hydro_did_not_compute_raises(httpx_mock):
+    """SS-Hydro reports an unknown code as a value of -999 in a 200 response."""
+    not_found = {
+        "name": "",
+        "description": "",
+        "code": "NOTACODE",
+        "unit": "",
+        "value": -999.0,
+        "msg": "Basin Characteristic not found in database",
+    }
+    _mock_services(httpx_mock, characteristics=[*_CHARACTERISTICS, not_found])
+
+    with pytest.raises(ValueError, match=r"NOTACODE \(Basin Characteristic not found"):
+        get_watershed(
+            "NY",
+            -74.524,
+            43.939,
+            includeparameters=["DRNAREA", "NOTACODE"],
+            format="object",
+        )
+
+
+def test_every_characteristic_keeps_the_values_ss_hydro_reports(httpx_mock):
+    """With ``True`` the caller named no code, so nothing is reported as missing."""
+    failed = {**_CHARACTERISTICS[0], "value": -999.0, "msg": "failed"}
+    _mock_services(httpx_mock, characteristics=[failed])
+
+    watershed = get_watershed("NY", -74.524, 43.939, format="object")
+
+    assert watershed.parameters == [failed]
+
+
+@pytest.mark.parametrize("crs", [4326, "4326", "EPSG:4326"])
+def test_wgs84_is_accepted(httpx_mock, crs):
+    httpx_mock.add_response(url=_DELINEATE_URL, json=_DELINEATION)
+    assert get_watershed("NY", -74.524, 43.939, crs=crs).status_code == 200
+
+
+def test_another_crs_raises_before_any_request(httpx_mock):
+    with pytest.raises(ValueError, match="reproject the point to EPSG:4326"):
+        get_watershed("NY", 586000, 4865000, crs=26918)
+    assert httpx_mock.get_requests() == []
+
+
+def test_flow_statistics_are_refused_before_any_request(httpx_mock):
+    with pytest.raises(ValueError, match="National Streamflow Statistics"):
+        get_watershed("NY", -74.524, 43.939, includeflowtypes=True)
+    assert httpx_mock.get_requests() == []
+
+
+@pytest.mark.parametrize(
+    "option",
+    [{"includeflowtypes": False}, {"includefeatures": True}, {"simplify": False}],
+)
+def test_a_streamstats_services_option_is_deprecated(httpx_mock, option):
+    httpx_mock.add_response(url=_DELINEATE_URL, json=_DELINEATION)
+    (name,) = option
+    horizon = REMOVALS[
+        "streamstats.get_watershed(includeflowtypes=, includefeatures=, simplify=)"
+    ]
+
+    with pytest.warns(DeprecationWarning, match=rf"\({name}=\).*{horizon}") as record:
+        get_watershed("NY", -74.524, 43.939, **option)
+
+    assert record[0].filename == __file__
+
+
+def test_shape_format_raises_not_implemented(httpx_mock):
     with pytest.raises(NotImplementedError):
         get_watershed("NY", -74.524, 43.939, format="shape")
+    assert httpx_mock.get_requests() == []
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "reason"),
+    [
+        (404, {"detail": "No watershed found for point"}, "No watershed found"),
+        (422, {"detail": "Delineation not allowed at this point."}, "not allowed"),
+        (
+            422,
+            {"detail": [{"loc": ["query", "lat"], "msg": "Input should be a number"}]},
+            "Input should be a number",
+        ),
+        (404, ["not", "an", "envelope"], None),
+    ],
+)
+def test_the_service_reason_is_in_the_error(httpx_mock, status, body, reason):
+    httpx_mock.add_response(url=_DELINEATE_URL, status_code=status, json=body)
+
+    with pytest.raises(dataretrieval.HTTPError) as excinfo:
+        get_watershed("NY", -74.524, 43.939)
+
+    assert excinfo.value.status_code == status
+    if reason is not None:
+        assert reason in str(excinfo.value)
 
 
 def test_get_watershed_does_not_retry_a_rejected_query(httpx_mock, monkeypatch):
@@ -79,50 +213,70 @@ def test_get_watershed_does_not_retry_a_rejected_query(httpx_mock, monkeypatch):
     assert len(httpx_mock.get_requests()) == 1
 
 
-def test_get_watershed_retries_transient_failure(httpx_mock, monkeypatch):
-    """StreamStats retries a bounded transient before returning normally."""
+@pytest.mark.parametrize("method", ["GET", "POST"])
+def test_each_request_retries_a_transient_failure(httpx_mock, monkeypatch, method):
     import dataretrieval.transport.retry as retry
 
-    httpx_mock.add_response(status_code=503)
-    httpx_mock.add_response(text=json.dumps(_SAMPLE))
+    url = _DELINEATE_URL if method == "GET" else _HYDRO_URL
+    httpx_mock.add_response(method=method, url=url, status_code=503)
+    _mock_services(httpx_mock)
     monkeypatch.setenv("API_USGS_RETRIES", "1")
     monkeypatch.setattr(retry, "_RETRY_BASE_BACKOFF", 0.0)
     monkeypatch.setattr(retry, "_RETRY_MAX_BACKOFF", 0.0)
 
-    response = get_watershed("NY", -74.524, 43.939)
+    watershed = get_watershed("NY", -74.524, 43.939, format="object")
 
-    assert response.status_code == 200
-    assert len(httpx_mock.get_requests()) == 2
+    assert watershed.parameters == _CHARACTERISTICS
+    assert len(httpx_mock.get_requests(method=method)) == 2
 
 
-def test_watershed_constructor_delineates_and_parses(monkeypatch):
-    """``Watershed(...)`` is the entry point that returns an object: it must issue the
-    geojson request and set the parsed fields on the instance, so a caller
-    never handles the raw response."""
-    import httpx2
+def test_a_base_url_redirects_both_services(httpx_mock):
+    mirror = "https://mirror.example/streamstats"
+    httpx_mock.add_response(method="GET", json=_DELINEATION)
+    httpx_mock.add_response(method="POST", json=_CHARACTERISTICS)
 
-    from dataretrieval import streamstats
+    with dataretrieval.configure(StreamstatsConfiguration(base_url=mirror)):
+        get_watershed("NY", -74.524, 43.939, format="object")
 
-    captured = {}
+    get, post = httpx_mock.get_requests()
+    assert str(get.url).startswith(f"{mirror}/ss-delineate/v1/delineate/sshydro/NY?")
+    assert str(post.url) == f"{mirror}/ss-hydro/v1/basin-characteristics/calculate"
 
-    def fake_get_watershed(rcode, x, y, **kwargs):
-        captured.update(rcode=rcode, x=x, y=y, format=kwargs.get("format"))
-        return httpx2.Response(200, text=json.dumps(_SAMPLE))
 
-    monkeypatch.setattr(streamstats, "get_watershed", fake_get_watershed)
+def test_from_streamstats_json_builds_independent_instances():
+    """Each parse returns its own populated instance, with no shared class state."""
+    w1 = Watershed.from_streamstats_json(_DELINEATION, parameters=_CHARACTERISTICS)
+    other = copy.deepcopy(_DELINEATION)
+    other["bcrequest"]["wsresp"]["workspace_id"] = "WS-XYZ"
+    w2 = Watershed.from_streamstats_json(other)
 
-    ws = Watershed("NY", -74.524, 43.939)
+    assert w1 is not w2
+    assert w1.parameters == _CHARACTERISTICS
+    assert w2.parameters == []
+    assert w1._workspaceID == ""
+    assert w2._workspaceID == "WS-XYZ"
 
-    assert captured == {"rcode": "NY", "x": -74.524, "y": 43.939, "format": "geojson"}
-    assert ws.watershed_point == _SAMPLE["featurecollection"][0]["feature"]
-    assert ws.parameters == _SAMPLE["parameters"]
+
+def test_a_streamstats_services_payload_is_rejected():
+    legacy = {"featurecollection": [], "parameters": [], "workspaceID": "WS"}
+    with pytest.raises(ValueError, match="not an SS-Delineate response"):
+        Watershed.from_streamstats_json(legacy)
+
+
+def test_watershed_constructor_delineates_and_computes_every_characteristic(
+    httpx_mock,
+):
+    _mock_services(httpx_mock)
+
+    watershed = Watershed("NY", -74.524, 43.939)
+
+    assert watershed.parameters == _CHARACTERISTICS
+    assert _posted_labels(httpx_mock) == "*"
 
 
 def test_get_sample_watershed_uses_the_documented_sample_location(monkeypatch):
     """The sample helper exists so a new user can get a real object in one
     call; it must keep requesting the location the docstring documents."""
-    from dataretrieval import streamstats
-
     captured = {}
 
     def fake_get_watershed(rcode, x, y, **kwargs):
@@ -133,3 +287,28 @@ def test_get_sample_watershed_uses_the_documented_sample_location(monkeypatch):
 
     assert streamstats.get_sample_watershed() == "sentinel"
     assert captured == {"rcode": "NY", "x": -74.524, "y": 43.939, "format": "object"}
+
+
+def test_download_workspace_is_deprecated_and_raises(httpx_mock):
+    horizon = REMOVALS["streamstats.download_workspace"]
+    with pytest.warns(DeprecationWarning, match=horizon):
+        with pytest.raises(dataretrieval.DataRetrievalError, match="get_watershed"):
+            streamstats.download_workspace("WS-ABC")
+    assert httpx_mock.get_requests() == []
+
+
+# --- live upstream monitor ---------------------------------------------------
+
+
+@pytest.mark.live
+def test_the_sample_point_still_delineates_and_computes_drainage_area():
+    """Fails when SS-Delineate or SS-Hydro moves or changes its response shape."""
+    watershed = get_watershed(
+        "NY", -74.524, 43.939, includeparameters=["DRNAREA"], format="object"
+    )
+
+    basin = watershed.watershed_polygon["features"][0]["geometry"]
+    assert basin["type"] == "Polygon"
+    (drainage_area,) = watershed.parameters
+    assert drainage_area["code"] == "DRNAREA"
+    assert drainage_area["value"] > 0
