@@ -140,7 +140,11 @@ def refuse_credential_keywords(names: Iterable[str]) -> None:
 
 
 def api_key(target_url: str | httpx2.URL | None) -> str | None:
-    """The configured API key for ``target_url``, or ``None``.
+    """The configured API key to send to ``target_url``, or ``None``.
+
+    ``None`` when no key is configured, and for every destination
+    :func:`accepts_api_key` refuses, so a caller needs no host check of its own
+    before it sends the result.
 
     Defined here, next to the host check and
     :func:`strip_api_key_from_untrusted_host`, so reading the key and the rules
@@ -151,9 +155,13 @@ def api_key(target_url: str | httpx2.URL | None) -> str | None:
     The service counts requests per key, not per endpoint, so a large file
     download can use up the quota the OGC API needs. A request for a published
     file, or a search of the files' catalog, therefore gets ``stac_api_key``
-    when one is configured, and ``api_key`` otherwise. With ``target_url``
-    ``None``, this is ``api_key``.
+    when one is configured, and ``api_key`` otherwise.
     """
+    # Before the key is resolved: resolution reads the configuration file, and a
+    # ``ConfigurationError`` there must not fail a request to a host that is
+    # never sent the key.
+    if not accepts_api_key(target_url):
+        return None
     if _for_stac(target_url):
         return _configuration.stac_api_key() or _configuration.api_key()
     return _configuration.api_key()
@@ -179,16 +187,18 @@ def stac_key_would_help(target_url: str | httpx2.URL | None) -> bool:
     a ``/stac/`` path on a host that is never sent a key.
     """
     return (
-        accepts_api_key(target_url)
-        and _for_stac(target_url)
+        _for_stac(target_url)
         and _configuration.stac_api_key() is None
         and _configuration.api_key() is not None
     )
 
 
 def _for_stac(target_url: str | httpx2.URL | None) -> bool:
-    return target_url is not None and httpx2.URL(target_url).path.startswith(
-        _STAC_PATHS
+    """Whether ``target_url`` is under :data:`_STAC_PATHS` on the authorized host."""
+    return (
+        target_url is not None
+        and accepts_api_key(target_url)
+        and httpx2.URL(target_url).path.startswith(_STAC_PATHS)
     )
 
 

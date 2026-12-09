@@ -18,7 +18,7 @@ import pytest
 
 import dataretrieval
 from dataretrieval import _configuration_core as _core
-from dataretrieval import configuration, streamstats, waterdata
+from dataretrieval import configuration, credentials, streamstats, waterdata
 from dataretrieval.configuration import Configuration
 from dataretrieval.ngwmn import NgwmnConfiguration
 from dataretrieval.nwdc import DEFAULT_CONCURRENT_REQUESTS, NwdcConfiguration
@@ -744,10 +744,31 @@ def test_catalog_searches_are_sent_the_stac_api_key():
         assert _default_headers(url)["X-Api-Key"] == "files"
 
 
-def test_the_stac_api_key_is_not_sent_to_another_host():
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://example.com/stac-files/a.parquet",
+        "https://example.com/stac/v0/search",
+        "https://example.com/ogcapi/v0/collections/daily/items",
+        "http://api.waterdata.usgs.gov/stac/v0/search",
+    ],
+)
+def test_no_key_is_sent_to_another_host(url):
+    """``credentials.api_key`` checks the host itself, so a caller that skips
+    ``accepts_api_key`` still gets no key for another host."""
     with dataretrieval.configure(Configuration(api_key="main", stac_api_key="files")):
-        headers = _default_headers("https://example.com/stac-files/a.parquet")
-    assert "X-Api-Key" not in headers
+        assert credentials.api_key(url) is None
+        assert "X-Api-Key" not in _default_headers(url)
+
+
+def test_a_message_names_the_stac_key_only_where_it_is_sent():
+    """The lookup that sends a key and the message that names one agree on the host."""
+    assert "STAC_USGS_PAT" in credentials.key_variables(
+        "https://api.waterdata.usgs.gov/stac/v0/search"
+    )
+    assert "STAC_USGS_PAT" not in credentials.key_variables(
+        "https://example.com/stac/v0/search"
+    )
 
 
 def test_show_configuration_reports_the_stac_key_without_its_value():
