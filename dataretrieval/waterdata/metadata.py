@@ -1159,9 +1159,8 @@ def get_time_series_revisions(
         The end of the revised interval, in UTC. Same grammar as ``begin``.
     properties : string or iterable of strings, optional
         The columns to return from the query. Available options are:
-        geometry, time_series_revision_id, monitoring_location_id,
-        time_series_id, revision_note, begin, end. The default (None) returns
-        all columns.
+        time_series_revision_id, monitoring_location_id, time_series_id,
+        revision_note, begin, end. The default (None) returns all columns.
     limit : int, optional
         The number of features returned in each page. The maximum allowable
         limit is 50000; the default (None) requests that maximum. This is a
@@ -1282,8 +1281,8 @@ def get_time_series_methods(
         Same grammar as ``begin``.
     properties : string or iterable of strings, optional
         The columns to return from the query. Available options are:
-        geometry, time_series_method_id, time_series_id, begin, end,
-        method_id, method_category. The default (None) returns all columns.
+        time_series_method_id, time_series_id, begin, end, method_id,
+        method_category. The default (None) returns all columns.
     limit : int, optional
         The number of features returned in each page. The maximum allowable
         limit is 50000; the default (None) requests that maximum. This is a
