@@ -202,9 +202,11 @@ def multi_value_chunked(
     Returns
     -------
     Callable
-        A *synchronous* wrapper ``wrapper(args, *, finalize=...) ->
+        A *synchronous* wrapper ``wrapper(args, *, finalize=..., max_chunks=1) ->
         (df, response)`` that executes the underlying plan
-        over the decorated async fetcher.
+        over the decorated async fetcher. ``max_chunks`` is the maximum number of
+        chunks the caller allows, as ``parallel_chunks(max_chunks)`` would set; the
+        setting is used instead when it is larger.
 
     Raises
     ------
@@ -229,18 +231,22 @@ def multi_value_chunked(
             args: dict[str, Any],
             *,
             finalize: _Finalize = _passthrough_result,
+            max_chunks: int = 1,
         ) -> tuple[pd.DataFrame, Any]:
             limit = _OGC_URL_BYTE_LIMIT if url_limit is None else url_limit
-            # Resolve the parallel_chunks setting ``n`` through the configuration
-            # chain (1 = off unless a ``parallel_chunks``/``configure`` block or
-            # the config file set it higher; otherwise the requested total chunk
-            # cap). It affects only planning, done here before execution, so a later
-            # resume, which re-issues the already-planned chunks, reuses this plan.
+            # The cap is the larger of the caller's ``max_chunks`` and the
+            # ``parallel_chunks`` setting, resolved through the configuration chain
+            # (1 unless a ``parallel_chunks``/``configure`` block or the config file
+            # set it higher). It affects only planning, done here before execution,
+            # so a later resume, which re-issues the already-planned chunks, reuses
+            # this plan.
             plan = ChunkPlan(
                 args,
                 build_request,
                 limit,
-                max_chunks=_configuration.parallel_chunks(adapter=adapter),
+                max_chunks=max(
+                    max_chunks, _configuration.parallel_chunks(adapter=adapter)
+                ),
             )
             retry_policy = RetryPolicy.from_configuration(adapter=adapter)
             # The concurrency cap is resolved inside ``resume()`` through the

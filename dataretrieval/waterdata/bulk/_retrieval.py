@@ -28,11 +28,12 @@ written is still returned.
 from __future__ import annotations
 
 import importlib.util
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import httpx2
 import pandas as pd
 
+from dataretrieval.interruptions import FanOutInterrupted
 from dataretrieval.transport.fanout import FanOut
 from dataretrieval.transport.retry import RetryPolicy
 from dataretrieval.waterdata.bulk._changes import call_metadata, merge, query_api
@@ -77,6 +78,8 @@ def read(query: Query) -> tuple[pd.DataFrame, BaseMetadata]:
     files = plan_downloads(items, skip_historical=not query.needs_historical)
     points = catalog_points(items)
     downloads = Downloads()
+    # The change query's own call, once it has been interrupted.
+    interrupted: FanOut[Any] | None = None
 
     def complete(
         file_rows: pd.DataFrame, downloaded: httpx2.Response | None
@@ -87,12 +90,22 @@ def read(query: Query) -> tuple[pd.DataFrame, BaseMetadata]:
         ``exc.call.resume()`` after an interruption returns the whole
         result, not only the files.
         """
-        # A location whose only file failed has no cutoff; one with two files
-        # and one failure has a cutoff but incomplete rows. Both get the whole
-        # query.
-        cutoffs = downloads.cutoffs()
-        missing = (set(query.locations) - cutoffs.keys()) | downloads.failed
-        api, md = query_api(query, cutoffs, missing, downloads.gaps())
+        nonlocal interrupted
+        try:
+            if interrupted is None:
+                # A location whose only file failed has no cutoff; one with two
+                # files and one failure has a cutoff but incomplete rows. Both
+                # get the whole query.
+                cutoffs = downloads.cutoffs()
+                missing = (set(query.locations) - cutoffs.keys()) | downloads.failed
+                api, md = query_api(query, cutoffs, missing, downloads.gaps())
+            else:
+                # Sends only the requests that did not complete.
+                api, md = interrupted.resume()
+        except FanOutInterrupted as e:
+            # Still the change query's call: ``FanOut`` rebinds it after this.
+            interrupted = e.call
+            raise
         return merge(file_rows, api, query, points), call_metadata(
             md, searched, downloaded
         )

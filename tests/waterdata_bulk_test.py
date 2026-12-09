@@ -680,21 +680,23 @@ def test_catalog_searches_for_many_locations_are_chunked(httpx_mock, ogc):
 
 
 def _change_query(mp, n_changing, n_missing=0):
-    """The request ``query_api`` sends, and the ``parallel_chunks`` it sets."""
+    """The clauses ``query_api`` sends, the chunk cap it asks for, and the
+    ``parallel_chunks`` setting in effect during the request."""
     day = pd.Timestamp("2026-11-21 04:00", tz="UTC")
     cutoffs = {f"USGS-{i:08d}": day for i in range(n_changing)}
     missing = {f"USGS-9{i:07d}" for i in range(n_missing)}
     sent = []
 
-    def get(request, collection):
-        sent.append((request, configuration.parallel_chunks(adapter="waterdata")))
+    def get(request, collection, *, max_chunks=1):
+        setting = configuration.parallel_chunks(adapter="waterdata")
+        sent.append((request, max_chunks, setting))
         return pd.DataFrame(), None
 
     mp.setattr(_changes, "get_ogc_data", get)
     query = _retrieval.parse("daily", {"monitoring_location_id": [*cutoffs]})
     _changes.query_api(query, cutoffs, missing, [])
-    ((request, chunks),) = sent
-    return request["filter"].split(" OR "), chunks
+    ((request, chunks, setting),) = sent
+    return request["filter"].split(" OR "), chunks, setting
 
 
 @pytest.mark.parametrize(
@@ -716,16 +718,103 @@ def test_a_change_query_is_one_request_per_clause(
 ):
     monkeypatch.setenv("API_USGS_CONCURRENT", str(concurrency))
 
-    clauses, chunks = _change_query(monkeypatch, locations)
+    clauses, chunks, _ = _change_query(monkeypatch, locations)
 
     assert [clause.count("'USGS-") for clause in clauses] == sizes
     assert chunks == len(sizes)
 
 
+def test_a_change_query_does_not_write_on_the_callers_configuration(monkeypatch):
+    """The chunk cap is an argument of the one call. A ``configure()`` block
+    for it would outrank the caller's own ``parallel_chunks``."""
+    with dataretrieval.configure(waterdata.WaterdataConfiguration(parallel_chunks=3)):
+        _, _, setting = _change_query(monkeypatch, 40)
+
+    assert setting == 3
+
+
+def _two_files_with_different_cutoffs(httpx_mock):
+    """Two locations whose files were written a day apart: two change clauses."""
+    sites = ["USGS-01", "USGS-02"]
+    httpx_mock.add_response(
+        url=SEARCH_RE, json={"features": [_item(site) for site in sites]}
+    )
+    for site, modified in zip(
+        sites, (SNAPSHOT, SNAPSHOT - timedelta(days=1)), strict=True
+    ):
+        row = {"site": site, "ts": site, "time": date(2020, 1, 1), "value": "1"}
+        httpx_mock.add_response(
+            url=f"{FILES}/daily/{site}/{site}.parquet",
+            content=_parquet([{**row, "modified": modified}]),
+        )
+    return sites
+
+
+def _changed(site):
+    """An API response with one changed record of ``site``."""
+    properties = {
+        "time_series_id": site,
+        "monitoring_location_id": site,
+        "parameter_code": "00060",
+        "statistic_id": "00003",
+        "time": "2020-01-02",
+        "value": "2",
+        "unit_of_measure": "ft^3/s",
+        "approval_status": "Approved",
+        "qualifier": None,
+        "last_modified": "2026-11-21T04:00:00+00:00",
+    }
+    feature = {
+        "type": "Feature",
+        "id": f"uuid-{site}",
+        "geometry": None,
+        "properties": properties,
+    }
+    return {"type": "FeatureCollection", "features": [feature]}
+
+
+def _change_requests(httpx_mock):
+    return [r for r in httpx_mock.get_requests() if ITEMS_RE.match(str(r.url))]
+
+
+def test_a_change_query_reaches_the_api_as_one_request_per_clause(httpx_mock):
+    """Through the OGC engine, whose chunker splits the filter at each clause."""
+    sites = _two_files_with_different_cutoffs(httpx_mock)
+    httpx_mock.add_response(url=ITEMS_RE, json=_changed(sites[0]))
+
+    bulk.get_daily(sites, skip_geometry=True)
+
+    filters = [r.url.params["filter"] for r in _change_requests(httpx_mock)]
+    assert sorted(f.count("'USGS-") for f in filters) == [1, 1]
+
+
+def test_resuming_an_interrupted_change_query_sends_only_its_unfinished_requests(
+    httpx_mock,
+):
+    """The change requests that completed are kept, as the downloads are, so
+    a resume after a 429 does not send them again on the same quota."""
+    sites = _two_files_with_different_cutoffs(httpx_mock)
+    httpx_mock.add_response(url=ITEMS_RE, json=_changed(sites[0]))
+    httpx_mock.add_response(url=ITEMS_RE, status_code=503)
+
+    with pytest.raises(ServiceInterrupted) as excinfo:
+        bulk.get_daily(sites, skip_geometry=True)
+    httpx_mock.add_response(url=ITEMS_RE, json=_changed(sites[1]))
+    df, _ = excinfo.value.call.resume()
+
+    assert len(_change_requests(httpx_mock)) == 3
+    assert sorted(zip(df["monitoring_location_id"], df["value"], strict=True)) == [
+        (sites[0], 1.0),
+        (sites[0], 2.0),
+        (sites[1], 1.0),
+        (sites[1], 2.0),
+    ]
+
+
 def test_clauses_for_locations_without_a_file_name_at_most_100_each(monkeypatch):
     """The OGC chunker splits a filter only at top-level OR, so one clause
     with every such location would be too long for any URL."""
-    clauses, _ = _change_query(monkeypatch, 250, n_missing=150)
+    clauses, _, _ = _change_query(monkeypatch, 250, n_missing=150)
 
     assert [clause.count("'USGS-") for clause in clauses[-2:]] == [100, 50]
     assert max(len(clause) for clause in clauses) < 2000
@@ -916,31 +1005,9 @@ def test_md_reports_the_catalog_search_url(httpx_mock):
         content=_parquet([{"site": site, "time": date(2020, 1, 1), "value": "1"}]),
         headers={"x-ratelimit-remaining": "800"},
     )
-    change = {
-        "time_series_id": "b",
-        "monitoring_location_id": "USGS-02",
-        "parameter_code": "00060",
-        "statistic_id": "00003",
-        "time": "2020-01-02",
-        "value": "2",
-        "unit_of_measure": "ft^3/s",
-        "approval_status": "Approved",
-        "qualifier": None,
-        "last_modified": "2026-11-21T04:00:00+00:00",
-    }
     httpx_mock.add_response(
         url=ITEMS_RE,
-        json={
-            "type": "FeatureCollection",
-            "features": [
-                {
-                    "type": "Feature",
-                    "id": "uuid-1",
-                    "geometry": None,
-                    "properties": change,
-                }
-            ],
-        },
+        json=_changed("USGS-02"),
         headers={"x-ratelimit-remaining": "950"},
     )
     kwargs = {

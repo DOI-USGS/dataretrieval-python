@@ -28,7 +28,6 @@ from dataretrieval.ogc import (
 from dataretrieval.transport.fanout import empty_response
 from dataretrieval.waterdata.bulk._query import MUTABLE_FILTERS, Query, cql_time
 from dataretrieval.waterdata.catalog import _ID_REMEDY
-from dataretrieval.waterdata.configuration import WaterdataConfiguration
 from dataretrieval.waterdata.utils import (
     _OUTPUT_ID_BY_COLLECTION,
     WATERDATA_DIALECT,
@@ -136,8 +135,8 @@ def query_api(
 
     How ``time`` is sent depends on the collection
     (:attr:`_Layout.bounds_changes`). A ``daily`` request sends none and its
-    change clauses include no bounds, so the rows are kept to the interval
-    here; the missing-location clause includes the bounds. A ``continuous``
+    change clauses include no bounds, so :func:`merge` keeps the rows to the
+    interval; the missing-location clause includes the bounds. A ``continuous``
     request sends ``time``, or, when the API rejects it, every clause
     includes the bounds instead.
     """
@@ -163,12 +162,8 @@ def query_api(
     request["filter"] = " OR ".join(clauses)
     request["filter_lang"] = "cql-text"
     # One request per clause: the chunker splits a filter at top-level ``OR``,
-    # and never into more chunks than it has clauses, so a larger
-    # ``parallel_chunks`` the caller set changes nothing.
-    chunks = WaterdataConfiguration(parallel_chunks=max(len(clauses), 1))
-    with configuration.configure(chunks):
-        api, md = get_ogc_data(request, query.collection)
-    return _within(api, query), md
+    # and never into more chunks than it has clauses.
+    return get_ogc_data(request, query.collection, max_chunks=len(clauses))
 
 
 def _within(api: pd.DataFrame, query: Query) -> pd.DataFrame:
@@ -219,8 +214,10 @@ def merge(
     """Concatenate, keep the newest version of shared records, filter, sort.
 
     The API's version takes precedence over a file's, and a newer file's over an
-    older file's.
+    older file's. ``api`` is the change query's result as the engine returned
+    it, so its rows outside the query's ``time`` are dropped first.
     """
+    api = _within(api, query)
     if not (file_rows.empty or api.empty):
         api = _typed_like(api, file_rows)
     combined = api.reset_index(drop=True)

@@ -2590,6 +2590,31 @@ def test_parallel_chunks_supports_arbitrary_n(n):
     assert sum(calls) == 8
 
 
+@pytest.mark.parametrize(
+    ("max_chunks", "setting", "expected"),
+    [(4, 1, 4), (2, 4, 4)],
+)
+def test_a_caller_chunk_cap_is_raised_by_a_larger_setting(
+    max_chunks, setting, expected
+):
+    """A library function sets its own chunk cap without entering the
+    caller's configuration; the caller's ``parallel_chunks`` still applies."""
+    calls: list[int] = []
+
+    @multi_value_chunked(build_request=_fake_build, url_limit=8000)
+    async def fetch(args):
+        calls.append(len(args["monitoring_location_id"]))
+        return pd.DataFrame(), _ok_response()
+
+    with parallel_chunks(setting):
+        fetch(
+            {"monitoring_location_id": [f"S{i:02d}" for i in range(8)]},
+            max_chunks=max_chunks,
+        )
+    assert len(calls) == expected
+    assert sum(calls) == 8
+
+
 class TestSetResponseUrl:
     """The combined response reports the canonical URL, not the last
     chunk's. ``httpx2.Response`` resolves ``.url`` through its bound request,

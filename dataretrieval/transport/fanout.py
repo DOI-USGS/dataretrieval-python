@@ -63,8 +63,8 @@ from dataretrieval.combining import (
 )
 from dataretrieval.interruptions import (
     FanOutInterrupted,
+    _bind,
     _classify_chunk_error,
-    _rebind,
     _walk_causes,
 )
 from dataretrieval.transport.http import network_error, open_async_client
@@ -256,7 +256,9 @@ class FanOut(Generic[_Chunk]):
         ``partial_*`` accessors skip it and return the raw frame and response. A
         ``finalize`` may send requests of its own. If those are interrupted, the
         interruption is bound to this call, so ``exc.call.resume()`` runs
-        ``finalize`` again and returns the finished shape.
+        ``finalize`` again and returns the finished shape. Its
+        ``completed_chunks`` and ``total_chunks`` still count the requests
+        ``finalize`` sent, and its partial frame is this call's.
     partial_frame : pandas.DataFrame
         Raw combined frame of completed chunks (live; recomputed per access).
         Not finalized; call :meth:`resume` for the finished shape.
@@ -655,7 +657,7 @@ class FanOut(Generic[_Chunk]):
         try:
             return self.finalize(*self._combine_raw())
         except FanOutInterrupted as e:
-            _rebind(e, self)
+            _bind(e, self)
             raise
 
 
