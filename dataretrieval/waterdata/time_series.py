@@ -282,15 +282,16 @@ def get_continuous(
     max_rows: int | None = None,
     *,
     method_category: str | Iterable[str] | None = None,
+    skip_geometry: bool | None = None,
+    bbox: list[float] | None = None,
     **queryables: Any,
 ) -> tuple[pd.DataFrame, BaseMetadata]:
     """Get continuous sensor observations, typically at a 15-minute interval.
 
     This is an early version of the continuous endpoint that is feature-complete
-    and is being made available for limited use. Geometries are not included
-    with the continuous endpoint. If the "time" input is left blank, the service
-    returns the most recent year of measurements. Users may request no more than
-    three years of data with each function call.
+    and is being made available for limited use. If the "time" input is left
+    blank, the service returns the most recent year of measurements. Users may
+    request no more than three years of data with each function call.
 
     Continuous data are collected at a high frequency, typically 15-minute
     intervals. Depending on the monitoring location, the data may be transmitted
@@ -421,6 +422,19 @@ def get_continuous(
         instead of downloading the whole result. Unlike ``limit`` (the
         per-page size), this bounds the total result across every page.
         The default (None) follows pagination to completion.
+    skip_geometry : boolean, optional
+        If True, the response omits the geometry of each feature (the point
+        location of its monitoring location) and the returned object is a data
+        frame with no spatial information. The USGS Water Data APIs use
+        camelCase "skipGeometry" in CQL2 queries.
+    bbox : list of numbers, optional
+        Only features whose geometry intersects the bounding box are selected.
+        The bounding box is provided as four or six numbers, depending on
+        whether the coordinate reference system includes a vertical axis (height
+        or depth). Coordinates are assumed to be in crs 4326. The expected
+        format is ``[xmin, ymin, xmax, ymax]``, i.e. ``[Western-most longitude,
+        Southern-most latitude, Eastern-most longitude, Northern-most
+        latitude]``.
     **queryables : string or iterable of strings, optional
         Any other queryable property of this collection, passed through as a
         server-side filter. Call :func:`get_queryables` to see the queryables a
