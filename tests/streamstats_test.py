@@ -76,17 +76,21 @@ def test_object_format_delineates_and_computes_every_characteristic(httpx_mock):
 
 
 @pytest.mark.parametrize(
-    "includeparameters",
+    "basin_characteristics",
     [["DRNAREA", "FOREST"], "DRNAREA, FOREST"],
 )
 def test_named_characteristics_are_sent_separated_by_semicolons(
-    httpx_mock, includeparameters
+    httpx_mock, basin_characteristics
 ):
     """The StreamStats Services took a comma-separated string, so it still works."""
     _mock_services(httpx_mock)
 
     get_watershed(
-        "NY", -74.524, 43.939, includeparameters=includeparameters, format="object"
+        "NY",
+        -74.524,
+        43.939,
+        basin_characteristics=basin_characteristics,
+        format="object",
     )
 
     assert _posted_labels(httpx_mock) == "DRNAREA;FOREST"
@@ -95,17 +99,25 @@ def test_named_characteristics_are_sent_separated_by_semicolons(
 def test_a_blank_code_is_not_sent(httpx_mock):
     _mock_services(httpx_mock)
 
-    get_watershed("NY", -74.524, 43.939, includeparameters="DRNAREA,", format="object")
+    get_watershed(
+        "NY", -74.524, 43.939, basin_characteristics="DRNAREA,", format="object"
+    )
 
     assert _posted_labels(httpx_mock) == "DRNAREA"
 
 
-@pytest.mark.parametrize("includeparameters", [False, [], [" "], ""])
-def test_no_characteristics_sends_only_the_delineation(httpx_mock, includeparameters):
+@pytest.mark.parametrize("basin_characteristics", [False, [], [" "], ""])
+def test_no_characteristics_sends_only_the_delineation(
+    httpx_mock, basin_characteristics
+):
     _mock_delineate(httpx_mock)
 
     watershed = get_watershed(
-        "NY", -74.524, 43.939, includeparameters=includeparameters, format="object"
+        "NY",
+        -74.524,
+        43.939,
+        basin_characteristics=basin_characteristics,
+        format="object",
     )
 
     assert watershed.parameters == []
@@ -166,7 +178,7 @@ def test_a_named_characteristic_ss_hydro_did_not_compute_raises(httpx_mock):
             "NY",
             -74.524,
             43.939,
-            includeparameters=["DRNAREA", "NOTACODE"],
+            basin_characteristics=["DRNAREA", "NOTACODE"],
             format="object",
         )
 
@@ -211,6 +223,51 @@ def test_a_streamstats_services_option_is_deprecated(httpx_mock, option):
     with pytest.warns(DeprecationWarning, match=rf"\({name}=\).*{horizon}") as record:
         get_watershed("NY", -74.524, 43.939, **option)
 
+    assert record[0].filename == __file__
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [("rcode", "region"), ("xlocation", "lon"), ("ylocation", "lat")],
+)
+def test_a_streamstats_services_name_still_works_with_a_warning(httpx_mock, old, new):
+    """The names of the retired service map to SS-Delineate's names."""
+    _mock_delineate(httpx_mock)
+    point = {"region": "NY", "lon": -74.524, "lat": 43.939}
+    point[old] = point.pop(new)
+    horizon = REMOVALS["streamstats.get_watershed(renamed arguments)"]
+
+    with pytest.warns(
+        DeprecationWarning, match=rf"'{old}'.*{horizon}.*'{new}'"
+    ) as record:
+        response = get_watershed(**point)
+
+    assert record[0].filename == __file__
+    assert response.status_code == 200
+
+
+def test_includeparameters_still_names_the_basin_characteristics(httpx_mock):
+    _mock_services(httpx_mock)
+    with pytest.warns(DeprecationWarning, match="'basin_characteristics'"):
+        get_watershed(
+            "NY", -74.524, 43.939, includeparameters=["DRNAREA"], format="object"
+        )
+    (post,) = httpx_mock.get_requests(method="POST")
+    assert json.loads(post.content)["bcrequest"]["bcLabels"] == "DRNAREA"
+
+
+def test_an_old_and_a_new_name_for_one_argument_raise(httpx_mock):
+    with pytest.raises(TypeError, match="'rcode'.*'region'"):
+        get_watershed(region="NY", rcode="NY", lon=-74.524, lat=43.939)
+    assert httpx_mock.get_requests() == []
+
+
+def test_the_watershed_constructor_takes_the_new_and_the_old_names(httpx_mock):
+    _mock_services(httpx_mock)
+    _mock_services(httpx_mock)
+    assert Watershed(region="NY", lon=-74.524, lat=43.939).parameters
+    with pytest.warns(DeprecationWarning, match="'xlocation'") as record:
+        Watershed("NY", xlocation=-74.524, lat=43.939)
     assert record[0].filename == __file__
 
 
@@ -320,14 +377,19 @@ def test_get_sample_watershed_uses_the_documented_sample_location(monkeypatch):
     call; it must keep requesting the location the docstring documents."""
     captured = {}
 
-    def fake_get_watershed(rcode, x, y, **kwargs):
-        captured.update(rcode=rcode, x=x, y=y, format=kwargs.get("format"))
+    def fake_get_watershed(region, lon, lat, **kwargs):
+        captured.update(region=region, lon=lon, lat=lat, format=kwargs.get("format"))
         return "sentinel"
 
     monkeypatch.setattr(streamstats, "get_watershed", fake_get_watershed)
 
     assert streamstats.get_sample_watershed() == "sentinel"
-    assert captured == {"rcode": "NY", "x": -74.524, "y": 43.939, "format": "object"}
+    assert captured == {
+        "region": "NY",
+        "lon": -74.524,
+        "lat": 43.939,
+        "format": "object",
+    }
 
 
 def test_download_workspace_is_deprecated_and_raises(httpx_mock):
@@ -345,7 +407,7 @@ def test_download_workspace_is_deprecated_and_raises(httpx_mock):
 def test_the_sample_point_still_delineates_and_computes_drainage_area():
     """Fails when SS-Delineate or SS-Hydro moves or changes its response shape."""
     watershed = get_watershed(
-        "NY", -74.524, 43.939, includeparameters=["DRNAREA"], format="object"
+        "NY", -74.524, 43.939, basin_characteristics=["DRNAREA"], format="object"
     )
 
     basin = watershed.watershed_polygon["features"][0]["geometry"]

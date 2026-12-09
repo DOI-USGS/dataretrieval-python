@@ -82,6 +82,20 @@ def _url_too_long_error(detail: str) -> URLTooLong:
     )
 
 
+def _json_detail(response: httpx2.Response) -> Any:
+    """The ``detail`` field of a JSON error body, or ``None``.
+
+    The ``{"detail": ...}`` envelope of the services that report errors this
+    way (NWDC, StreamStats). ``detail`` is a message, or a list of validation
+    errors; each adapter's ``detail_from`` decides what to show.
+    """
+    try:
+        body = response.json()
+    except ValueError:
+        return None
+    return body.get("detail") if isinstance(body, dict) else None
+
+
 def _raise_for_status(
     response: httpx2.Response,
     *,
