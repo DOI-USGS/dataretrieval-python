@@ -47,6 +47,7 @@ from __future__ import annotations
 import asyncio
 import functools
 from collections.abc import Awaitable, Callable, Iterator
+from datetime import timedelta
 from typing import Any, Generic, Protocol, TypeVar, cast
 
 import httpx2
@@ -141,6 +142,28 @@ def active_client() -> httpx2.AsyncClient | None:
     return _active_client.get()
 
 
+def empty_response(
+    status: int,
+    url: str,
+    headers: httpx2.Headers | None = None,
+    elapsed: timedelta | None = None,
+) -> httpx2.Response:
+    """A response with empty content, for a fetch to return to the executor.
+
+    The executor keeps every completed item's response until the run ends,
+    but its aggregation reads only status, headers, elapsed time, and URL --
+    never the body. A fetch that downloads a file returns this response so a
+    large run does not hold every file in memory. Without ``elapsed``, the
+    aggregate's ``_safe_elapsed`` counts the item as taking no time.
+    """
+    response = httpx2.Response(
+        status, headers=headers, request=httpx2.Request("GET", url)
+    )
+    if elapsed is not None:
+        response.elapsed = elapsed
+    return response
+
+
 # ---------------------------------------------------------------------------
 # Type aliases for the FanOut contract
 # ---------------------------------------------------------------------------
@@ -229,7 +252,10 @@ class FanOut(Generic[_Chunk]):
     finalize : Callable
         Transform applied to the combined result (see :data:`_Finalize`) at the terminal
         :meth:`_run` return, so a completed call yields the caller's finished shape. The
-        ``partial_*`` accessors skip it and return the raw frame and response.
+        ``partial_*`` accessors skip it and return the raw frame and response. A
+        ``finalize`` may send requests of its own. If those are interrupted, the
+        interruption is bound to this call, so ``exc.call.resume()`` runs
+        ``finalize`` again and returns the finished shape.
     partial_frame : pandas.DataFrame
         Raw combined frame of completed chunks (live; recomputed per access).
         Not finalized; call :meth:`resume` for the finished shape.
@@ -625,11 +651,16 @@ class FanOut(Generic[_Chunk]):
                 )
                 self._handle_gather_failures(results)
 
-        return self.finalize(*self._combine_raw())
+        try:
+            return self.finalize(*self._combine_raw())
+        except FanOutInterrupted as e:
+            e._bind(self)
+            raise
 
 
 __all__ = [
     "FanOut",
     "FanOutPlan",
     "active_client",
+    "empty_response",
 ]

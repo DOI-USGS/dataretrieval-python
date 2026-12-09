@@ -129,9 +129,18 @@ class FanOutInterrupted(DataRetrievalError):
         super().__init__(message)
         self.completed_chunks = completed_chunks
         self.total_chunks = total_chunks
-        self.call = call
         self.retry_after = retry_after
         self.status_code = self._resolve_status_code(cause)
+        self._bind(call)
+
+    def _bind(self, call: FanOut[Any] | None) -> None:
+        """Make ``call`` the one to resume, and snapshot its partial state.
+
+        :class:`~dataretrieval.transport.fanout.FanOut` calls this when its
+        ``finalize`` callback sends requests of its own and they are interrupted,
+        so that resuming the call runs the callback again.
+        """
+        self.call = call
         # Snapshot partial state at raise time so the exception stays a stable record of
         # the failure moment: ``exc.partial_frame`` / ``.partial_response`` do not
         # advance on a later ``call.resume()`` (that live view is on
