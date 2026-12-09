@@ -11,8 +11,10 @@ rule and its measurements are recorded in ADR 0014.
 
 from __future__ import annotations
 
+import sys
 import warnings
 from dataclasses import dataclass
+from types import FrameType
 from typing import TYPE_CHECKING, Any
 
 import pandas as pd
@@ -21,9 +23,9 @@ from dataretrieval import configuration
 from dataretrieval.waterdata.bulk._retrieval import (
     INSTALL_PYARROW,
     Query,
-    accepts,
+    files_only_error,
+    files_query,
     has_pyarrow,
-    parse,
     read,
 )
 from dataretrieval.waterdata.utils import _OUTPUT_ID_BY_COLLECTION, get_ogc_data
@@ -86,28 +88,13 @@ def get_data(
     """
     if configuration.bulk(adapter="waterdata") == "off":
         return get_ogc_data(args, collection, max_rows=max_rows)
-    query = _files_query(args, collection, max_rows)
+    query = None if max_rows is not None else files_query(collection, args)
     if query is not None and _prefers_files(query):
         if has_pyarrow():
-            return read(query)
+            return read(query, refused_remedy=_refused_remedy(collection))
         _warn_without_pyarrow(query)
     answer = get_ogc_data(args, collection, max_rows=max_rows)
     return _without_id(answer, args, collection)
-
-
-def _files_query(
-    args: dict[str, Any], collection: str, max_rows: int | None
-) -> Query | None:
-    """``args`` as a query the files can serve, ``None`` if only the API can."""
-    if max_rows is not None or args.get("convert_type") is False:
-        return None
-    if set(args) - accepts(collection) - {"convert_type"}:
-        return None
-    try:
-        return parse(collection, args)
-    except ValueError:
-        # No monitoring_location_id, or a ``time`` the files cannot answer.
-        return None
 
 
 def _prefers_files(query: Query) -> bool:
@@ -157,25 +144,46 @@ def _without_id(
     return df.drop(columns=column, errors="ignore"), md
 
 
+def _refused_remedy(collection: str) -> str:
+    """The call that pages the API, for a refused catalog search or file."""
+    return (
+        f"To page the API instead, run this waterdata.get_{collection}() call "
+        "inside `with dataretrieval.configure(WaterdataConfiguration(bulk='off')):`."
+    )
+
+
 def _warn_without_pyarrow(query: Query) -> None:
     """Warn that a query for the files pages the API instead.
 
     Raises ``ValueError`` before any request for a ``time`` the API rejects,
     which only the files can serve.
     """
-    install = f"Install it with {INSTALL_PYARROW}"
-    if not query.time_fits_api:
-        raise ValueError(
-            f"This {query.collection} query needs pyarrow, which is not "
-            f"installed: its time is wider than the {query.layout.max_days:,} "
-            "days the API accepts, or has an open start, so only the files can "
-            f"answer it. {install}, or pass a time of at most "
-            f"{query.layout.max_days:,} days with a start date."
-        )
+    error = files_only_error(query)
+    if error is not None:
+        raise error
     warnings.warn(
         "The bulk setting sent this query to the published files, but reading "
-        f"them needs pyarrow, which is not installed, so it paged the API. "
-        f"{install}.",
-        # This function, get_data, the getter, then the getter's caller.
-        stacklevel=4,
+        "them needs pyarrow, which is not installed, so it paged the API. "
+        f"Install it with {INSTALL_PYARROW}.",
+        stacklevel=_caller_stacklevel(),
     )
+
+
+def _caller_stacklevel() -> int:
+    """The ``stacklevel`` of the first frame outside ``dataretrieval``.
+
+    For a warning raised by the function that calls this one, so the warning
+    names the caller's line however many of the package's functions are
+    between them. ``warnings.warn``'s ``skip_file_prefixes`` does the same
+    from Python 3.12, and the package supports 3.11.
+    """
+    frame = sys._getframe(1)  # the function that warns: stacklevel 1
+    level = 1
+    while frame.f_back is not None and _in_package(frame):
+        frame, level = frame.f_back, level + 1
+    return level
+
+
+def _in_package(frame: FrameType) -> bool:
+    name = str(frame.f_globals.get("__name__", ""))
+    return name == "dataretrieval" or name.startswith("dataretrieval.")
