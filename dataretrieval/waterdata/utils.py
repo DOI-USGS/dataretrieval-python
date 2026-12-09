@@ -221,7 +221,7 @@ def get_ogc_data(
     *,
     spatial: bool = True,
     api_version: str | None = None,
-    max_chunks: int = 1,
+    max_chunks: int | None = None,
 ) -> tuple[pd.DataFrame, BaseMetadata]:
     """Water-Data wrapper over :func:`~dataretrieval.ogc.get_ogc_data`.
 
@@ -256,7 +256,8 @@ def get_ogc_data(
         through the configuration chain. See
         :func:`~dataretrieval.waterdata.endpoints.ogc_api_url`.
     max_chunks : int, optional
-        The maximum number of chunks to split this one query into; see
+        The chunk cap for this one query. ``None`` (the default) resolves it
+        through the configuration chain. See
         :func:`~dataretrieval.ogc.get_ogc_data`.
 
     Returns

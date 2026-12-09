@@ -2592,13 +2592,11 @@ def test_parallel_chunks_supports_arbitrary_n(n):
 
 @pytest.mark.parametrize(
     ("max_chunks", "setting", "expected"),
-    [(4, 1, 4), (2, 4, 4)],
+    [(4, 1, 4), (2, 4, 2), (None, 4, 4)],
 )
-def test_a_caller_chunk_cap_is_raised_by_a_larger_setting(
-    max_chunks, setting, expected
-):
-    """A library function sets its own chunk cap without entering the
-    caller's configuration; the caller's ``parallel_chunks`` still applies."""
+def test_a_call_chunk_cap_takes_the_place_of_the_setting(max_chunks, setting, expected):
+    """A library function sets the chunk cap of its own call as an argument,
+    without entering the caller's configuration. ``None`` is the setting."""
     calls: list[int] = []
 
     @multi_value_chunked(build_request=_fake_build, url_limit=8000)

@@ -226,7 +226,7 @@ def get_ogc_data(
     dialect: OgcDialect | None = None,
     cql_body: str | None = None,
     adapter: str | None = None,
-    max_chunks: int = 1,
+    max_chunks: int | None = None,
 ) -> tuple[pd.DataFrame, BaseMetadata]:
     """
     Retrieves OGC (Open Geospatial Consortium) data as a DataFrame with metadata.
@@ -273,12 +273,11 @@ def get_ogc_data(
     adapter : str, optional
         The settings table the call reads (ADR 0010).
     max_chunks : int, optional
-        The maximum number of chunks to split this one query into, as
-        ``parallel_chunks(max_chunks)`` would set; the ``parallel_chunks``
-        setting is used instead when it is larger. For an adapter function
-        that needs a split of its own; setting ``parallel_chunks`` in a
-        ``configure()`` block for it would outrank the caller's setting.
-        Defaults to 1.
+        The chunk cap for this one query, in place of the ``parallel_chunks``
+        setting. ``None`` (the default) resolves it through the configuration
+        chain. For an adapter function that sizes its own query; setting
+        ``parallel_chunks`` in a ``configure()`` block for it would outrank the
+        caller's setting.
 
     Returns
     -------

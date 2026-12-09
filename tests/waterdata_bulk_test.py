@@ -120,7 +120,7 @@ def ogc(monkeypatch):
             self.queries = []
             self.answers = []
 
-        def __call__(self, args, collection, *, max_chunks=1):
+        def __call__(self, args, collection, *, max_chunks=None):
             self.queries.append(dict(args))
             answer = self.answers.pop(0) if self.answers else _api_frame([])
             return answer, BaseMetadata(_response())
@@ -687,7 +687,7 @@ def _change_query(mp, n_changing, n_missing=0):
     missing = {f"USGS-9{i:07d}" for i in range(n_missing)}
     sent = []
 
-    def get(request, collection, *, max_chunks=1):
+    def get(request, collection, *, max_chunks=None):
         setting = configuration.parallel_chunks(adapter="waterdata")
         sent.append((request, max_chunks, setting))
         return pd.DataFrame(), None
@@ -786,6 +786,18 @@ def test_a_change_query_reaches_the_api_as_one_request_per_clause(httpx_mock):
 
     filters = [r.url.params["filter"] for r in _change_requests(httpx_mock)]
     assert sorted(f.count("'USGS-") for f in filters) == [1, 1]
+
+
+def test_a_callers_parallel_chunks_does_not_split_a_change_query_further(httpx_mock):
+    """The change query is sized by its clauses. A larger setting would split
+    it on ``parameter_code`` too, into more requests than clauses."""
+    sites = _two_files_with_different_cutoffs(httpx_mock)
+    httpx_mock.add_response(url=ITEMS_RE, json=_changed(sites[0]))
+
+    with waterdata.parallel_chunks(8):
+        bulk.get_daily(sites, parameter_code=["00060", "00065"], skip_geometry=True)
+
+    assert len(_change_requests(httpx_mock)) == 2
 
 
 def test_resuming_an_interrupted_change_query_sends_only_its_unfinished_requests(
