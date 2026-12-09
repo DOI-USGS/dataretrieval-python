@@ -17,9 +17,12 @@ Shared setup for the dataretrieval test suite.
 
 from __future__ import annotations
 
+import importlib.util
+
 import httpx2
 import pytest
 
+import dataretrieval
 from dataretrieval import configuration
 
 httpx2.alias_httpx()
@@ -66,3 +69,28 @@ def _pin_chunker_env(monkeypatch, tmp_path):
     # pointing the variable at a file they wrote.
     monkeypatch.setenv("DATARETRIEVAL_CONFIG", str(tmp_path / "no-such-config.toml"))
     configuration._reset_file_cache()
+
+
+@pytest.fixture
+def bulk_off():
+    """Run the test with the Water Data ``bulk`` setting ``"off"``.
+
+    For a test of the API path of ``get_daily`` or ``get_continuous``. Under the
+    default, ``"auto"``, a large query reads the files instead, and a query the
+    files can answer returns no record id (ADR 0014).
+    """
+    from dataretrieval.waterdata import WaterdataConfiguration
+
+    with dataretrieval.configure(WaterdataConfiguration(bulk="off")):
+        yield
+
+
+@pytest.fixture
+def no_pyarrow(monkeypatch):
+    """Run the test as if pyarrow, which reads the Water Data files, were absent."""
+    find_spec = importlib.util.find_spec
+    monkeypatch.setattr(
+        importlib.util,
+        "find_spec",
+        lambda name, *a: None if name == "pyarrow" else find_spec(name, *a),
+    )

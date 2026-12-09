@@ -69,8 +69,9 @@ metrics = [
 health = [
   "pyscn==1.32.4",
 ]
-# Named for the package, not for one use of it. ``waterdata.bulk`` needs it to
-# read the Parquet files, and with pandas 3 it also reduces a result's memory.
+# Named for the package, not for one use of it. ``waterdata.bulk`` and the
+# Water Data ``bulk`` setting need it to read the Parquet files, and with
+# pandas 3 it also reduces a result's memory.
 pyarrow = [
   "pyarrow",
 ]
@@ -101,6 +102,9 @@ doc = [
   # the [nldi] extra.
   "geopandas>=1.1.3",
   "mapclassify",
+  # Under the default bulk="auto", a large get_daily or get_continuous call in
+  # a demo reads the files; without pyarrow the page shows the fallback warning.
+  "dataretrieval[pyarrow]",
 ]
 nldi = [
   # 1.1.3 is the first release with geopandas' fixes for pandas 3.
