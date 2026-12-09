@@ -36,6 +36,12 @@ if TYPE_CHECKING:
 __all__ = ["get_data"]
 
 
+#: The ``bulk`` mode when nothing configured one: choose per query. Declared
+#: here, where the choice is made, as ``api_version``'s default is declared
+#: where the path is built.
+_DEFAULT_BULK = "auto"
+
+
 @dataclass(frozen=True)
 class _Estimate:
     """The terms of one collection's row estimate."""
@@ -81,12 +87,14 @@ def get_data(
     setting sends the query there, the API alone otherwise. ``args`` are the
     getter's request arguments, as built by ``_get_args``.
 
-    Under ``"auto"``, every result has the same columns whichever path
-    returned it: the record id, which the files do not contain, is left out of
-    an API result too, unless ``properties`` names it. Without pyarrow, a
-    query for the files pages the API, with a warning.
+    Choosing a path includes keeping the result's columns independent of the
+    choice. Under ``"auto"``, the record id, which the files do not contain, is
+    left out of an API result too, unless ``properties`` names it; otherwise
+    adding a location to a query could add or remove a column. This is why the
+    router, and not the getter, drops it. Without pyarrow, a query for the
+    files pages the API, with a warning.
     """
-    if configuration.bulk(adapter="waterdata") == "off":
+    if configuration.bulk(adapter="waterdata", default=_DEFAULT_BULK) == "off":
         return get_ogc_data(args, collection, max_rows=max_rows)
     query = None if max_rows is not None else files_query(collection, args)
     if query is not None and _prefers_files(query):

@@ -75,7 +75,6 @@ from dataretrieval._configuration_core import (
     BULK_MODES as BULK_MODES,
     CONFIG_PATH_ENV as CONFIG_PATH_ENV,
     CONCURRENCY_UNBOUNDED as CONCURRENCY_UNBOUNDED,
-    DEFAULT_BULK as DEFAULT_BULK,
     DEFAULT_CONCURRENCY as DEFAULT_CONCURRENCY,
     DEFAULT_PARALLEL_CHUNKS as DEFAULT_PARALLEL_CHUNKS,
     DEFAULT_RETRIES as DEFAULT_RETRIES,
@@ -707,18 +706,34 @@ def api_version(
     return _parse_api_version(raw, label)
 
 
-def bulk(*, adapter: str | None = None) -> str:
+@overload
+def bulk(*, adapter: str | None = ...) -> str | None: ...
+
+
+@overload
+def bulk(*, adapter: str | None = ..., default: str) -> str: ...
+
+
+def bulk(*, adapter: str | None = None, default: str | None = None) -> str | None:
     """When an adapter reads a query's history from published files.
 
-    One of :data:`BULK_MODES`; :data:`DEFAULT_BULK` (``"auto"``) when nothing
-    configured it. Settable from code or from the adapter's table in the file;
-    like :func:`api_version`, it has no environment variable. Both
-    :func:`show_configuration` and the adapter that reads the setting call
-    this function, so they cannot disagree about the default.
+    One of :data:`BULK_MODES`, falling back to *default*. Settable from code or
+    from the adapter's table in the file; like :func:`api_version`, it has no
+    environment variable and no package-wide default. The adapter passes its
+    own, as in ``bulk(adapter="waterdata", default="auto")``, so the default is
+    declared in the module that routes the query.
+
+    Parameters
+    ----------
+    adapter : str, optional
+        Whose setting to resolve.
+    default : str, optional
+        Returned when nothing configured the setting. If omitted, ``None`` is
+        returned; :func:`show_configuration` relies on this.
     """
     raw, label, _source = _resolve("bulk", adapter)
     if raw is None:
-        return DEFAULT_BULK
+        return default
     return _parse_bulk(raw, label)
 
 
@@ -914,7 +929,7 @@ _DISPLAYS: dict[str, Callable[[str | None], str]] = {
     "stall_timeout": lambda adapter: f"{stall_timeout(adapter=adapter):g}s",
     "base_url": lambda adapter: base_url(adapter=adapter) or "<service default>",
     "api_version": lambda adapter: api_version(adapter=adapter) or "<service default>",
-    "bulk": lambda adapter: bulk(adapter=adapter),
+    "bulk": lambda adapter: bulk(adapter=adapter) or "<service default>",
 }
 
 if set(_DISPLAYS) != set(_ALL_SETTINGS):  # pragma: no cover - guards a coding error

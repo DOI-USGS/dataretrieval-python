@@ -1577,13 +1577,27 @@ def test_api_version_is_refused_from_the_environment(monkeypatch):
         configuration.api_version(adapter="waterdata")
 
 
-def test_bulk_is_auto_unless_code_or_the_waterdata_table_sets_it(config_file):
-    assert configuration.bulk(adapter="waterdata") == "auto"
+def test_bulk_is_the_adapters_default_unless_code_or_its_table_sets_it(config_file):
+    """No package-wide default: unset, it is the default the adapter passes."""
+    assert configuration.bulk(adapter="waterdata") is None
+    assert configuration.bulk(adapter="waterdata", default="auto") == "auto"
     config_file('[waterdata]\nbulk = "off"\n')
-    assert configuration.bulk(adapter="waterdata") == "off"
+    assert configuration.bulk(adapter="waterdata", default="auto") == "off"
     with dataretrieval.configure(WaterdataConfiguration(bulk="auto")):
         assert configuration.bulk(adapter="waterdata") == "auto"
     assert configuration.bulk(adapter="waterdata") == "off"
+
+
+def test_show_configuration_reports_an_unset_bulk_as_the_adapters_default(
+    config_file,
+):
+    config_file('[waterdata]\nbulk = "off"\n')
+    out = io.StringIO()
+    dataretrieval.show_configuration(stream=out)
+    overrides = out.getvalue().split("adapter overrides", 1)[1]
+    assert "bulk" in overrides
+    assert "off" in overrides
+    assert configuration._DISPLAYS["bulk"]("ngwmn") == "<service default>"
 
 
 def test_bulk_must_be_a_known_mode():
