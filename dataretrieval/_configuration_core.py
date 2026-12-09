@@ -13,7 +13,6 @@ import math
 import os
 import re
 import stat
-import sys
 import warnings
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, fields
@@ -21,7 +20,7 @@ from functools import partial
 from numbers import Integral
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any, ClassVar, TypeVar
+from typing import Any, ClassVar, Self
 
 from dataretrieval._ambient import Ambient
 from dataretrieval.exceptions import ConfigurationError
@@ -223,12 +222,6 @@ _NO_FILE = _ParsedFile()
 # ``api_key`` belongs to the gateway for a host and is handled only in
 # ``credentials``; ``progress`` describes the caller's terminal.
 
-#: Bound to the concrete subclass so ``WaterdataConfiguration.load(...)`` is
-#: typed as a ``WaterdataConfiguration``. ``typing.Self`` would say this in one
-#: word but is new in 3.11; the minimum is 3.10.
-_C = TypeVar("_C", bound="BaseConfiguration")
-
-
 #: Memoized :meth:`BaseConfiguration.settings` results, keyed on the class.
 #: A hand-rolled dict rather than ``functools.cache`` only because typeshed's
 #: wrapper takes ``Hashable`` and mypy does not accept a class for that
@@ -323,7 +316,7 @@ class BaseConfiguration:
         }
 
     @classmethod
-    def load(cls: type[_C], profile: str) -> _C:
+    def load(cls, profile: str) -> Self:
         """Read a named profile for this adapter from the configuration file.
 
         ``[<adapter>.<profile>]``. Only the keys that table names are included,
@@ -565,19 +558,6 @@ def settings_for(adapter: str) -> frozenset[str] | None:
 def _env_label(env_var: str) -> str:
     """How a value read from ``env_var`` is reported as an origin label."""
     return f"${env_var}"
-
-
-def _toml_parser() -> Any:
-    """The TOML parser, imported on first use.
-
-    ``import dataretrieval`` imports this module, but the parser is needed only once a
-    configuration file exists, the minority case.
-    """
-    if sys.version_info >= (3, 11):
-        import tomllib
-    else:  # pragma: no cover - exercised only on Python 3.10
-        import tomli as tomllib
-    return tomllib
 
 
 def config_path() -> Path:
@@ -887,7 +867,7 @@ def _parse_base_url(raw: str, label: str) -> str:
 
     Only the scheme is checked. This module cannot know what a given service's
     paths look like, but it can reject the shapes that are never a base URL and
-    would fail later, in the request: a bare hostname that ``httpx`` would
+    would fail later, in the request: a bare hostname that ``httpx2`` would
     reject, or a ``file://``, which is not a service.
     """
     value = raw.strip()
@@ -1161,7 +1141,10 @@ def _parse_or_reuse_cache(path: Path, content: bytes) -> _ParsedFile:
     cached = _file_cache
     if cached is not None and cached[0] is path and cached[2] == content:
         return cached[3]
-    tomllib = _toml_parser()
+    # Imported here: ``import dataretrieval`` imports this module, but the parser
+    # is needed only once a configuration file exists -- the minority case.
+    import tomllib
+
     try:
         data = tomllib.loads(content.decode("utf-8"))
     except UnicodeDecodeError as exc:

@@ -49,7 +49,7 @@ __all__ = [
 
 
 if TYPE_CHECKING:
-    import httpx
+    import httpx2
     from pandas import DataFrame
 
 
@@ -693,7 +693,7 @@ class WQP_Metadata(BaseMetadata):
         Response url
     query_time : datetime.timedelta
         Response elapsed time
-    header : httpx.Headers
+    header : httpx2.Headers
         Response headers
     comment : None
         WQP does not return comments.
@@ -701,13 +701,13 @@ class WQP_Metadata(BaseMetadata):
         Site information (via ``what_sites``) if the query included a ``siteid``.
     """
 
-    def __init__(self, response: httpx.Response, **parameters: Any) -> None:
+    def __init__(self, response: httpx2.Response, **parameters: Any) -> None:
         """Generate the standard metadata set, plus WQP-specific metadata.
 
         Parameters
         ----------
-        response : ``httpx.Response``
-            Response object from the ``httpx`` module.
+        response : ``httpx2.Response``
+            Response object from the ``httpx2`` module.
 
         parameters : dict
             Unpacked dictionary of the parameters supplied in the request.
@@ -793,12 +793,12 @@ def _check_kwargs(kwargs: dict[str, Any]) -> dict[str, Any]:
 
 
 # WQP sends ``299 WQP "text"``, with a ``"`` in the text replaced by ``'`` and
-# no backslash escapes; httpx joins repeated headers with ", ". Warnings from
+# no backslash escapes; httpx2 joins repeated headers with ", ". Warnings from
 # other agents, such as a proxy, are not WQP's reason.
 _WARNING_TEXT = re.compile(r'299\s+WQP\s+"([^"]*)"')
 
 
-def _wqp_error_detail(response: httpx.Response) -> str | None:
+def _wqp_error_detail(response: httpx2.Response) -> str | None:
     """Read WQP's reason for rejecting a query, if the response includes one.
 
     The legacy interface sends it in a ``Warning`` header, such as
