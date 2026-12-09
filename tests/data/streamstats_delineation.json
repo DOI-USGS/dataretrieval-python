@@ -1,0 +1,82 @@
+{
+  "stateAbbreviation": "ny",
+  "bcrequest": {
+    "bcLabels": "*",
+    "wsresp": {
+      "workspace_id": "",
+      "featurecollection": [
+        [
+          {
+            "name": "globalwatershedpoint",
+            "feature": {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "geometry": {
+                    "type": "Point",
+                    "coordinates": [
+                      -74.52396,
+                      43.93906
+                    ]
+                  },
+                  "properties": {
+                    "HUCID": "04150305",
+                    "ExclusionType": 0,
+                    "WarningMsg": ""
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "globalwatershed",
+            "feature": {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "geometry": {
+                    "type": "Polygon",
+                    "coordinates": [
+                      [
+                        [
+                          -74.54572,
+                          43.93668
+                        ],
+                        [
+                          -74.52056,
+                          43.95161
+                        ],
+                        [
+                          -74.4995,
+                          43.95134
+                        ],
+                        [
+                          -74.52228,
+                          43.9391
+                        ],
+                        [
+                          -74.54572,
+                          43.93668
+                        ]
+                      ]
+                    ]
+                  },
+                  "properties": {
+                    "GlobalWshd": 1,
+                    "RELATEDOID": " ",
+                    "Shape_Area": 4826100.0,
+                    "Shape_Leng": 14700.0,
+                    "WarningMsg": "",
+                    "Edited": 0
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      ]
+    }
+  }
+}
