@@ -23,6 +23,7 @@ from dataretrieval import configuration as _configuration
 #: ``test_credential_policy_has_one_definition`` enforces the same rule for the
 #: authorized host, because two copies can stop agreeing without any error.
 API_KEY_ENV = _configuration.ENV_VARS["api_key"]
+STAC_API_KEY_ENV = _configuration.ENV_VARS["stac_api_key"]
 
 #: Where to register for a key. Printed once, by the progress reporter, when a query
 #: against the authorized host runs without one, because unauthenticated callers are
@@ -40,6 +41,12 @@ _AUTHORIZED_API_KEY_HOST = "api.waterdata.usgs.gov"
 #: somewhere nobody authorized. The adapters import this (enforced by
 #: ``test_credential_policy_has_one_definition``).
 WATERDATA_BASE_URL = f"https://{_AUTHORIZED_API_KEY_HOST}"
+
+#: Path prefixes of the published files and their catalog on the authorized
+#: host. A request under one is sent ``stac_api_key`` when one is configured
+#: (see :func:`api_key`), so only requests outside them, such as OGC queries,
+#: count against the ``api_key`` quota.
+_STAC_PATHS = ("/stac-files/", "/stac/")
 
 
 def accepts_api_key(target_url: str | httpx2.URL | None) -> bool:
@@ -132,16 +139,67 @@ def refuse_credential_keywords(names: Iterable[str]) -> None:
         )
 
 
-def api_key() -> str | None:
-    """The configured token, or ``None``.
+def api_key(target_url: str | httpx2.URL | None) -> str | None:
+    """The configured API key to send to ``target_url``, or ``None``.
+
+    ``None`` when no key is configured, and for every destination
+    :func:`accepts_api_key` refuses, so a caller needs no host check of its own
+    before it sends the result.
 
     Defined here, next to the host check and
     :func:`strip_api_key_from_untrusted_host`, so reading the key and the rules
     governing where it may be sent stay in one module. The value itself resolves
     through :func:`dataretrieval.configuration.api_key`, so host scoping applies
     identically no matter which source supplied the key.
+
+    The service counts requests per key, not per endpoint, so a large file
+    download can use up the quota the OGC API needs. A request for a published
+    file, or a search of the files' catalog, therefore gets ``stac_api_key``
+    when one is configured, and ``api_key`` otherwise.
     """
+    # Before the key is resolved: resolution reads the configuration file, and a
+    # ``ConfigurationError`` there must not fail a request to a host that is
+    # never sent the key.
+    if not accepts_api_key(target_url):
+        return None
+    if _for_stac(target_url):
+        return _configuration.stac_api_key() or _configuration.api_key()
     return _configuration.api_key()
+
+
+def key_variables(target_url: str | httpx2.URL | None) -> str:
+    """The environment variables whose key :func:`api_key` sends to ``target_url``.
+
+    For a message that names the key the caller should set or check.
+    """
+    if _for_stac(target_url):
+        return f"{STAC_API_KEY_ENV}, or {API_KEY_ENV} when it is unset"
+    return API_KEY_ENV
+
+
+def stac_key_would_help(target_url: str | httpx2.URL | None) -> bool:
+    """Whether to suggest a STAC key to a caller sending a request to ``target_url``.
+
+    True for a catalog search or file download that is sent ``api_key`` because
+    no STAC key is set: it counts against the ``api_key`` quota, which a second
+    key would keep separate. False with no ``api_key`` (the no-key hint
+    covers that case), with a STAC key, and for any other destination, including
+    a ``/stac/`` path on a host that is never sent a key.
+    """
+    return (
+        _for_stac(target_url)
+        and _configuration.stac_api_key() is None
+        and _configuration.api_key() is not None
+    )
+
+
+def _for_stac(target_url: str | httpx2.URL | None) -> bool:
+    """Whether ``target_url`` is under :data:`_STAC_PATHS` on the authorized host."""
+    return (
+        target_url is not None
+        and accepts_api_key(target_url)
+        and httpx2.URL(target_url).path.startswith(_STAC_PATHS)
+    )
 
 
 def strip_api_key_from_untrusted_host(request: httpx2.Request) -> None:
