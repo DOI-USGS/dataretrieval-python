@@ -1,7 +1,7 @@
 import datetime
 from unittest import mock
 
-import httpx
+import httpx2
 import pytest
 from pandas import DataFrame
 from pandas.testing import assert_frame_equal
@@ -180,7 +180,7 @@ def test_wqx3_get_results_repeats_list_query_parameters(httpx_mock):
     ],
 )
 def test_wqx3_get_results_repeats_iterable_query_parameters(httpx_mock, values_factory):
-    """WQX3 materializes non-list iterables before httpx serialization."""
+    """WQX3 materializes non-list iterables before httpx2 serialization."""
     with open("tests/data/wqp3_results.txt", encoding="utf-8") as text:
         httpx_mock.add_response(method="GET", text=text.read())
 
@@ -304,7 +304,7 @@ def test_wqp_rejection_reason_is_in_the_raised_message(httpx_mock):
     ],
 )
 def test_wqp_error_detail(headers, body, expected):
-    response = httpx.Response(500, headers=headers, text=body)
+    response = httpx2.Response(500, headers=headers, text=body)
     assert _wqp_error_detail(response) == expected
 
 

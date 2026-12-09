@@ -19,7 +19,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable
 from typing import Any
 
-import httpx
+import httpx2
 
 from dataretrieval.exceptions import (
     URLTooLong,
@@ -83,9 +83,9 @@ def _url_too_long_error(detail: str) -> URLTooLong:
 
 
 def _raise_for_status(
-    response: httpx.Response,
+    response: httpx2.Response,
     *,
-    detail_from: Callable[[httpx.Response], str | None] | None = None,
+    detail_from: Callable[[httpx2.Response], str | None] | None = None,
 ) -> None:
     """Raise the typed :class:`DataRetrievalError` for an HTTP error response.
 
@@ -136,16 +136,16 @@ def _single_request_policy(adapter: str | None = None) -> RetryPolicy:
 
 
 def _get_with_retry(
-    url: str | httpx.URL,
+    url: str | httpx2.URL,
     *,
-    detail_from: Callable[[httpx.Response], str | None] | None = None,
+    detail_from: Callable[[httpx2.Response], str | None] | None = None,
     retry_policy: RetryPolicy | None = None,
     adapter: str | None = None,
     **kwargs: Any,
-) -> httpx.Response:
+) -> httpx2.Response:
     """GET with status mapping and bounded retry on typed transients."""
 
-    def attempt() -> httpx.Response:
+    def attempt() -> httpx2.Response:
         response = _get(url, **kwargs)
         _raise_for_status(response, detail_from=detail_from)
         return response
@@ -155,8 +155,10 @@ def _get_with_retry(
             attempt,
             _single_request_policy(adapter) if retry_policy is None else retry_policy,
         )
-    except httpx.InvalidURL as exc:
-        raise _url_too_long_error(f"httpx rejected the URL client-side: {exc}") from exc
+    except httpx2.InvalidURL as exc:
+        raise _url_too_long_error(
+            f"httpx2 rejected the URL client-side: {exc}"
+        ) from exc
 
 
 def _materialize_query_iterables(payload: dict[str, Any]) -> dict[str, Any]:
@@ -175,15 +177,15 @@ def _query_with_retry(
     delimiter: str | None = ",",
     ssl_check: bool = True,
     *,
-    detail_from: Callable[[httpx.Response], str | None] | None = None,
+    detail_from: Callable[[httpx2.Response], str | None] | None = None,
     retry_policy: RetryPolicy | None = None,
     adapter: str | None = None,
-) -> httpx.Response:
+) -> httpx2.Response:
     """Send a query with bounded transient retry by default.
 
     When ``delimiter`` is ``None``, iterable values are materialized for
-    ``httpx`` to encode as repeated query parameters. Otherwise they are joined
-    with ``delimiter``. Strings and other scalars pass through for ``httpx`` to
+    ``httpx2`` to encode as repeated query parameters. Otherwise they are joined
+    with ``delimiter``. Strings and other scalars pass through for ``httpx2`` to
     encode, and a ``None`` value is dropped. A ``None`` inside an iterable is
     sent.
     """
@@ -195,7 +197,7 @@ def _query_with_retry(
             key: to_str(value, delimiter) if isinstance(value, Iterable) else value
             for key, value in payload.items()
         }
-    # httpx serializes None params as ``foo=``; USGS rejects with 400. Drop them.
+    # httpx2 serializes None params as ``foo=``; USGS rejects with 400. Drop them.
     payload = {key: value for key, value in payload.items() if value is not None}
 
     user_agent = {"user-agent": USER_AGENT}
@@ -219,12 +221,12 @@ def query(
     payload: dict[str, Any],
     delimiter: str = ",",
     ssl_check: bool = True,
-) -> httpx.Response:
+) -> httpx2.Response:
     """Send a query.
 
-    Wrapper for ``httpx.get`` that handles errors, joins list-like query
+    Wrapper for ``httpx2.get`` that handles errors, joins list-like query
     parameters with ``delimiter``, and returns the response. Numbers and
-    booleans are sent as ``httpx`` encodes them (``44.2``, ``true``), and a
+    booleans are sent as ``httpx2`` encodes them (``44.2``, ``true``), and a
     ``None`` value is left out of the request. It sends one attempt and does
     not retry, regardless of ``API_USGS_RETRIES``.
 
@@ -233,7 +235,7 @@ def query(
     url: string
         URL to query.
     payload: dict
-        Query parameters passed to ``httpx.get``.
+        Query parameters passed to ``httpx2.get``.
     delimiter: string
         Delimiter to use with lists.
     ssl_check: bool
@@ -241,8 +243,8 @@ def query(
 
     Returns
     -------
-    response: ``httpx.Response``
-        The response from the API query ``httpx.get`` function call.
+    response: ``httpx2.Response``
+        The response from the API query ``httpx2.get`` function call.
 
     Raises
     ------
@@ -251,7 +253,7 @@ def query(
         :func:`dataretrieval.exceptions.error_for_status` for the mapping); or
         :class:`~dataretrieval.exceptions.NetworkError`
         on a connection-level failure (timeout, DNS), with the underlying
-        ``httpx`` exception on ``__cause__``.
+        ``httpx2`` exception on ``__cause__``.
     """
     return _query_with_retry(
         url,
