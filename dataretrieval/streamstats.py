@@ -23,7 +23,7 @@ import httpx2
 
 from dataretrieval import configuration as _configuration
 from dataretrieval._deprecation import REMOVALS, warn_deprecated
-from dataretrieval._querying import _get_with_retry, _post_with_retry
+from dataretrieval._querying import _request_with_retry
 from dataretrieval._validation import require_one_of
 from dataretrieval.configuration import (
     BaseConfiguration,
@@ -57,9 +57,6 @@ _RETIRED_OPTIONS = {
     "includefeatures": "the features of the returned Watershed",
     "simplify": "shapely.simplify() on the geometry in Watershed.watershed_polygon",
 }
-_RETIRED_OPTIONS_REMOVAL = REMOVALS[
-    "streamstats.get_watershed(includeflowtypes=, includefeatures=, simplify=)"
-]
 
 
 def _service_base() -> str:
@@ -277,23 +274,33 @@ def _check_retired_options(**options: bool | None) -> None:
             warn_deprecated(
                 f"streamstats.get_watershed({name}=)",
                 replacement=_RETIRED_OPTIONS[name],
-                removal=_RETIRED_OPTIONS_REMOVAL,
+                removal=REMOVALS["streamstats.get_watershed(retired arguments)"],
                 detail="SS-Delineate, which replaced the StreamStats Services, "
                 "has no such option, so it has no effect.",
                 stacklevel=3,
             )
 
 
-def _delineate(rcode: str, xlocation: float, ylocation: float) -> httpx2.Response:
-    """Request the delineation of the watershed at a point from SS-Delineate."""
-    url = f"{_service_base()}/ss-delineate/v1/delineate/sshydro/{rcode}"
-    return _get_with_retry(
+def _request(method: str, path: str, **kwargs: Any) -> httpx2.Response:
+    """Send a request to ``path`` on the StreamStats host, with retry."""
+    url = f"{_service_base()}/{path}"
+    return _request_with_retry(
+        method,
         url,
-        params={"lat": ylocation, "lon": xlocation},
         headers=default_headers(url),
         detail_from=_error_detail,
         adapter="streamstats",
         **HTTPX_DEFAULTS,
+        **kwargs,
+    )
+
+
+def _delineate(rcode: str, xlocation: float, ylocation: float) -> httpx2.Response:
+    """Request the delineation of the watershed at a point from SS-Delineate."""
+    return _request(
+        "GET",
+        f"ss-delineate/v1/delineate/sshydro/{rcode}",
+        params={"lat": ylocation, "lon": xlocation},
     )
 
 
@@ -317,18 +324,12 @@ def _basin_characteristics(
             else includeparameters
         )
         labels = ";".join(code.strip() for code in codes)
-    url = f"{_service_base()}/ss-hydro/v1/basin-characteristics/calculate"
-    request = {
+    body = {
         **delineation,
         "bcrequest": {**delineation["bcrequest"], "bcLabels": labels},
     }
-    response = _post_with_retry(
-        url,
-        json=request,
-        headers=default_headers(url),
-        detail_from=_error_detail,
-        adapter="streamstats",
-        **HTTPX_DEFAULTS,
+    response = _request(
+        "POST", "ss-hydro/v1/basin-characteristics/calculate", json=body
     )
     parameters: list[dict[str, Any]] = response.json()
     if labels != "*":
@@ -351,19 +352,6 @@ def _require_computed(parameters: list[dict[str, Any]], *, region: str) -> None:
             "or pass includeparameters=True to receive every characteristic "
             "with the value SS-Hydro reports."
         )
-
-
-def _features_by_name(delineation: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    """Map each feature collection in an SS-Delineate response to its name."""
-    try:
-        groups = delineation["bcrequest"]["wsresp"]["featurecollection"]
-    except (KeyError, TypeError) as exc:
-        raise ValueError(
-            "streamstats_json is not an SS-Delineate response: it has no "
-            "bcrequest.wsresp.featurecollection. Pass the JSON body of "
-            "get_watershed(..., format='geojson')."
-        ) from exc
-    return {item["name"]: item["feature"] for group in groups for item in group}
 
 
 class Watershed:
@@ -420,11 +408,20 @@ class Watershed:
         self, delineation: dict[str, Any], parameters: list[dict[str, Any]]
     ) -> None:
         """Extract watershed fields from ``delineation`` onto this instance."""
-        features = _features_by_name(delineation)
+        try:
+            wsresp = delineation["bcrequest"]["wsresp"]
+            groups = wsresp["featurecollection"]
+        except (KeyError, TypeError) as exc:
+            raise ValueError(
+                "streamstats_json is not an SS-Delineate response: it has no "
+                "bcrequest.wsresp.featurecollection. Pass the JSON body of "
+                "get_watershed(..., format='geojson')."
+            ) from exc
+        features = {item["name"]: item["feature"] for group in groups for item in group}
         self.watershed_point = features["globalwatershedpoint"]
         self.watershed_polygon = features["globalwatershed"]
         self.parameters = parameters
-        self._workspaceID = delineation["bcrequest"]["wsresp"].get("workspace_id", "")
+        self._workspaceID = wsresp.get("workspace_id", "")
 
 
 @dataclass(frozen=True)
