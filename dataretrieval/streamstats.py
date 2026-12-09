@@ -18,6 +18,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any, ClassVar, NoReturn, cast
+from urllib.parse import quote
 
 import httpx2
 
@@ -82,7 +83,9 @@ def _error_detail(response: httpx2.Response) -> str | None:
     detail = body.get("detail") if isinstance(body, dict) else None
     if isinstance(detail, list):
         return "; ".join(
-            str(item.get("msg")) for item in detail if isinstance(item, dict)
+            str(item["msg"])
+            for item in detail
+            if isinstance(item, dict) and item.get("msg")
         )
     return detail if isinstance(detail, str) else None
 
@@ -253,22 +256,26 @@ def get_watershed(
         return response
 
     # format == "object" (and any other value): parse into a Watershed.
+    # Parse first, so a response of another shape raises the ValueError from
+    # _populate before SS-Hydro is called.
     delineation = response.json()
-    return Watershed.from_streamstats_json(
-        delineation, parameters=_basin_characteristics(delineation, includeparameters)
-    )
+    watershed = Watershed.from_streamstats_json(delineation)
+    watershed.parameters = _basin_characteristics(delineation, includeparameters)
+    return watershed
 
 
 def _check_retired_options(**options: bool | None) -> None:
     """Reject ``includeflowtypes=True``, and warn for each argument passed."""
-    if options["includeflowtypes"]:
-        raise ValueError(
-            "includeflowtypes requests flow statistics, which SS-Delineate does "
-            "not compute. Remove includeflowtypes, and compute flow statistics "
-            "with the National Streamflow Statistics services "
-            "(https://streamstats.usgs.gov/docs/nssservices/), as the "
-            "StreamStats example notebook does."
-        )
+    require_one_of(
+        options["includeflowtypes"],
+        (None, False),
+        name="includeflowtypes",
+        remedy="includeflowtypes requests flow statistics, which SS-Delineate "
+        "does not compute. Remove includeflowtypes, and compute flow statistics "
+        "with the National Streamflow Statistics services "
+        "(https://streamstats.usgs.gov/docs/nssservices/), as the "
+        "StreamStats example notebook does.",
+    )
     for name, value in options.items():
         if value is not None:
             warn_deprecated(
@@ -299,7 +306,7 @@ def _delineate(rcode: str, xlocation: float, ylocation: float) -> httpx2.Respons
     """Request the delineation of the watershed at a point from SS-Delineate."""
     return _request(
         "GET",
-        f"ss-delineate/v1/delineate/sshydro/{rcode}",
+        f"ss-delineate/v1/delineate/sshydro/{quote(rcode, safe='')}",
         params={"lat": ylocation, "lon": xlocation},
     )
 
@@ -313,17 +320,9 @@ def _basin_characteristics(
     ``bcrequest.bcLabels`` names the characteristics: ``*`` for every one, or
     codes separated by semicolons.
     """
-    if not includeparameters:
+    labels = _bc_labels(includeparameters)
+    if not labels:
         return []
-    if includeparameters is True:
-        labels = "*"
-    else:
-        codes = (
-            includeparameters.split(",")
-            if isinstance(includeparameters, str)
-            else includeparameters
-        )
-        labels = ";".join(code.strip() for code in codes)
     body = {
         **delineation,
         "bcrequest": {**delineation["bcrequest"], "bcLabels": labels},
@@ -337,10 +336,27 @@ def _basin_characteristics(
     return parameters
 
 
+def _bc_labels(includeparameters: bool | str | Iterable[str]) -> str:
+    """Render ``includeparameters`` as ``bcLabels``, or ``""`` for none.
+
+    A blank code, as in ``"DRNAREA,"``, is dropped.
+    """
+    if includeparameters is True:
+        return "*"
+    if not includeparameters:
+        return ""
+    codes = (
+        includeparameters.split(",")
+        if isinstance(includeparameters, str)
+        else includeparameters
+    )
+    return ";".join(code.strip() for code in codes if code.strip())
+
+
 def _require_computed(parameters: list[dict[str, Any]], *, region: str) -> None:
     """Raise if SS-Hydro did not compute a basin characteristic the caller named."""
     missing = [
-        f"{parameter['code']} ({parameter['msg']})"
+        f"{parameter.get('code')} ({parameter.get('msg', '')})"
         for parameter in parameters
         if parameter.get("value") == _NOT_COMPUTED
     ]
@@ -384,7 +400,8 @@ class Watershed:
         responses onto this instance.
         """
         delineation = _delineate(rcode, xlocation, ylocation).json()
-        self._populate(delineation, _basin_characteristics(delineation, True))
+        self._populate(delineation, [])
+        self.parameters = _basin_characteristics(delineation, True)
 
     @classmethod
     def from_streamstats_json(
@@ -410,16 +427,23 @@ class Watershed:
         """Extract watershed fields from ``delineation`` onto this instance."""
         try:
             wsresp = delineation["bcrequest"]["wsresp"]
-            groups = wsresp["featurecollection"]
+            features = {
+                item["name"]: item["feature"]
+                for group in wsresp["featurecollection"]
+                for item in group
+            }
+            self.watershed_point = features["globalwatershedpoint"]
+            self.watershed_polygon = features["globalwatershed"]
         except (KeyError, TypeError) as exc:
             raise ValueError(
-                "streamstats_json is not an SS-Delineate response: it has no "
-                "bcrequest.wsresp.featurecollection. Pass the JSON body of "
-                "get_watershed(..., format='geojson')."
+                "The delineation has no bcrequest.wsresp.featurecollection with "
+                "the globalwatershedpoint and globalwatershed features, so it is "
+                "not an SS-Delineate response. Watershed.from_streamstats_json "
+                "accepts the JSON body of get_watershed(..., format='geojson'). "
+                "If get_watershed raised this, SS-Delineate has changed its "
+                "response, so report it at "
+                "https://github.com/DOI-USGS/dataretrieval-python/issues."
             ) from exc
-        features = {item["name"]: item["feature"] for group in groups for item in group}
-        self.watershed_point = features["globalwatershedpoint"]
-        self.watershed_polygon = features["globalwatershed"]
         self.parameters = parameters
         self._workspaceID = wsresp.get("workspace_id", "")
 
