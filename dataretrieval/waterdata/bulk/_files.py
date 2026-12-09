@@ -111,8 +111,8 @@ def search_catalog(query: Query) -> tuple[list[dict[str, Any]], httpx2.Response]
 def _refused(error: HTTPError, collection: str) -> HTTPError:
     """A rejected catalog or file request, with the call that pages the API."""
     remedy = (
-        f"To page the API instead, call waterdata.get_{collection}() with the "
-        "same arguments."
+        f"To page the API instead, call waterdata.get_{collection}() inside "
+        "`with dataretrieval.configure(WaterdataConfiguration(bulk='off')):`."
     )
     return HTTPError(f"{error} {remedy}", status_code=error.status_code or 0)
 

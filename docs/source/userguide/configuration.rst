@@ -145,6 +145,12 @@ Settings
      - Which version of one service's API to request, as the segment of its
        path (``"v1"``). Per adapter; Water Data reads it for its OGC
        collections. See :ref:`configuration-api-version`.
+   * - ``bulk``
+     - ``"auto"``
+     - *(none; code or file)*
+     - Whether Water Data's ``get_daily`` and ``get_continuous`` read history
+       from the nightly Parquet files: ``"off"`` or ``"auto"``. See
+       :ref:`configuration-bulk`.
 
 
 Where settings come from
@@ -425,7 +431,7 @@ Checking what is in effect
 from. It never prints the key itself. The report below is what a file
 containing a key, a package-wide ``concurrency``, an ``[ngwmn]`` table and a
 ``[waterdata.large]`` profile produces, with ``API_USGS_RETRIES`` exported and
-the ``bulk`` profile selected for the block:
+the ``large`` profile selected for the block:
 
 .. code-block:: python
 
@@ -633,6 +639,32 @@ week. Reading the files needs ``pyarrow``
 (``pip install "dataretrieval[pyarrow]"``).
 :func:`~dataretrieval.waterdata.bulk.get_urls` lists the files, for a Parquet
 reader of your own.
+
+Under the ``bulk`` setting's default, ``"auto"``, ``waterdata.get_daily`` and
+``waterdata.get_continuous`` answer a large query the same way. A smaller
+query, and any query the bulk getters cannot take, pages the API. The choice
+is made per query, without a request. ``"off"`` always pages the API and
+returns the record id:
+
+.. code-block:: python
+
+   with dataretrieval.configure(WaterdataConfiguration(bulk="off")):
+       df, md = waterdata.get_daily(
+           monitoring_location_id=sites, parameter_code="00060"
+       )
+
+.. code-block:: toml
+
+   [waterdata]
+   bulk = "off"
+
+With ``"auto"``, a query the files can answer returns no ``daily_id`` /
+``continuous_id`` column, whether the files or the API answered it, unless
+``properties`` names it. Without ``pyarrow``, a query the setting sends to the
+files pages the API and warns. Like ``api_version``, ``bulk`` has no
+environment variable. The setting does not apply to the
+:mod:`dataretrieval.waterdata.bulk` getters, which read the files for every
+query.
 
 The service counts requests per key, with a different hourly rate limit for
 each endpoint: 1,000 for the API and 10,000 for the files in November 2026.

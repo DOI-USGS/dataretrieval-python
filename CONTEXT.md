@@ -44,7 +44,8 @@ and `wqp.get_results` are getters; the helpers they call are not.
 **Bulk getter**: A getter that reads every query's result from the files a
 service publishes, plus the records changed since the files were written:
 `waterdata.bulk.get_daily` and `get_continuous`. Its signature lists only the
-arguments the files can filter on.
+arguments the files can filter on. The getters of the same collections call the
+same code under the `bulk` setting (ADR 0014).
 
 **Query**: One logical request a caller makes by calling a getter. A query may
 reach the service as several requests; it is still one query.

@@ -25,7 +25,7 @@ from dataretrieval.configuration import Configuration
 from dataretrieval.exceptions import HTTPError
 from dataretrieval.interruptions import FanOutInterrupted, ServiceInterrupted
 from dataretrieval.transport.fanout import empty_response
-from dataretrieval.waterdata import bulk
+from dataretrieval.waterdata import WaterdataConfiguration, bulk
 from dataretrieval.waterdata.bulk import _changes, _retrieval
 
 SEARCH_RE = re.compile(r"^https://api\.waterdata\.usgs\.gov/stac/v0/search(\?.*)?$")
@@ -641,7 +641,8 @@ def test_live_bulk_matches_the_api(collection, kwargs):
     it ``object``, with no value to infer a type from, and the bulk getter
     keeps the type in the files' schema."""
     kwargs = {"monitoring_location_id": "USGS-01435000", **kwargs}
-    api, _ = getattr(waterdata, f"get_{collection}")(**kwargs)
+    with dataretrieval.configure(WaterdataConfiguration(bulk="off")):
+        api, _ = getattr(waterdata, f"get_{collection}")(**kwargs)
     files, _ = getattr(bulk, f"get_{collection}")(**kwargs)
 
     api = api.drop(columns=f"{collection}_id")
@@ -861,7 +862,7 @@ def test_a_refused_catalog_search_names_the_call_that_avoids_it(httpx_mock, ogc)
     """A bad ``stac_api_key`` is rejected at the search, before any download."""
     httpx_mock.add_response(url=SEARCH_RE, status_code=403)
 
-    with pytest.raises(HTTPError, match=r"waterdata\.get_daily\(\)") as excinfo:
+    with pytest.raises(HTTPError, match="bulk='off'") as excinfo:
         bulk.get_daily(monitoring_location_id="USGS-01", skip_geometry=True)
 
     assert excinfo.value.status_code == 403
@@ -880,7 +881,7 @@ def test_a_refused_file_raises_instead_of_falling_back(httpx_mock, ogc):
 
     assert excinfo.value.status_code == 403
     # The message names the call that pages the API instead.
-    assert "waterdata.get_daily()" in str(excinfo.value)
+    assert "bulk='off'" in str(excinfo.value)
     assert ogc.queries == []
 
 
