@@ -6,14 +6,14 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dataretrieval.streamstats &mdash; dataretrieval 0.1.dev1+g5a3b8ce04 documentation</title>
+  <title>dataretrieval.streamstats &mdash; dataretrieval 0.1.dev1+gec99265ac documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=10d2128f"></script>
+      <script src="../_static/documentation_options.js?v=3edbccea"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -333,7 +333,7 @@ being True. Not yet implemented.</p></li>
 <li><p><strong>includefeatures</strong> (<em>list</em><em>, </em><em>optional</em>) – Comma-separated list of features to include in the response.</p></li>
 <li><p><strong>simplify</strong> (<em>bool</em><em>, </em><em>optional</em>) – Whether to simplify the returned result.</p></li>
 <li><p><strong>format</strong> (<em>string</em><em>, </em><em>optional</em>) – Controls the return type, default is ‘geojson’. ‘geojson’ returns
-the raw <code class="docutils literal notranslate"><span class="pre">httpx.Response</span></code>; ‘object’ parses the response into a
+the raw <code class="docutils literal notranslate"><span class="pre">httpx2.Response</span></code>; ‘object’ parses the response into a
 <a class="reference internal" href="#dataretrieval.streamstats.Watershed" title="dataretrieval.streamstats.Watershed"><code class="xref py py-obj docutils literal notranslate"><span class="pre">dataretrieval.streamstats.Watershed</span></code></a>. ‘shape’ is not
 implemented and raises <code class="docutils literal notranslate"><span class="pre">NotImplementedError</span></code>.</p></li>
 </ul>
@@ -344,7 +344,7 @@ custom <code class="docutils literal notranslate"><span class="pre">Watershed</s
 extracted from the StreamStats JSON when <code class="docutils literal notranslate"><span class="pre">format='object'</span></code>.</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
-<dd class="field-odd"><p><code class="docutils literal notranslate"><span class="pre">httpx.Response</span></code> or <a class="reference internal" href="#dataretrieval.streamstats.Watershed" title="dataretrieval.streamstats.Watershed"><code class="xref py py-obj docutils literal notranslate"><span class="pre">dataretrieval.streamstats.Watershed</span></code></a></p>
+<dd class="field-odd"><p><code class="docutils literal notranslate"><span class="pre">httpx2.Response</span></code> or <a class="reference internal" href="#dataretrieval.streamstats.Watershed" title="dataretrieval.streamstats.Watershed"><code class="xref py py-obj docutils literal notranslate"><span class="pre">dataretrieval.streamstats.Watershed</span></code></a></p>
 </dd>
 <dt class="field-even">Raises<span class="colon">:</span></dt>
 <dd class="field-even"><p><strong>NotImplementedError</strong> – If <code class="docutils literal notranslate"><span class="pre">format='shape'</span></code>, which is not yet implemented.</p>

@@ -5,14 +5,14 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dataretrieval.nwdc &mdash; dataretrieval 0.1.dev1+g5a3b8ce04 documentation</title>
+  <title>dataretrieval.nwdc &mdash; dataretrieval 0.1.dev1+gec99265ac documentation</title>
       <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../_static/documentation_options.js?v=10d2128f"></script>
+      <script src="../../_static/documentation_options.js?v=3edbccea"></script>
       <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -117,7 +117,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">ClassVar</span>
 
-<span class="kn">import</span><span class="w"> </span><span class="nn">httpx</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">httpx2</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">pandas</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pd</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataretrieval</span><span class="w"> </span><span class="kn">import</span> <span class="n">configuration</span> <span class="k">as</span> <span class="n">_configuration</span>
@@ -148,7 +148,7 @@
 <span class="p">]</span>
 
 <span class="n">WATERUSE_URL</span> <span class="o">=</span> <span class="s2">"https://api.water.usgs.gov/nwaa-data/data"</span>
-<span class="n">_WATERUSE_HOST</span> <span class="o">=</span> <span class="n">httpx</span><span class="o">.</span><span class="n">URL</span><span class="p">(</span><span class="n">WATERUSE_URL</span><span class="p">)</span><span class="o">.</span><span class="n">host</span>
+<span class="n">_WATERUSE_HOST</span> <span class="o">=</span> <span class="n">httpx2</span><span class="o">.</span><span class="n">URL</span><span class="p">(</span><span class="n">WATERUSE_URL</span><span class="p">)</span><span class="o">.</span><span class="n">host</span>
 <span class="c1"># Hosts a ``rel="next"`` cursor may name for this same service; each is</span>
 <span class="c1"># rewritten to :data:`_WATERUSE_HOST` before it is followed.</span>
 <span class="n">_WATERUSE_HOST_ALIASES</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">({</span><span class="n">_WATERUSE_HOST</span><span class="p">,</span> <span class="s2">"water.usgs.gov"</span><span class="p">})</span>
@@ -329,7 +329,7 @@
     <span class="c1"># pagination, and concatenate the results.</span>
     <span class="n">headers</span> <span class="o">=</span> <span class="n">default_headers</span><span class="p">(</span><span class="n">service_url</span><span class="p">)</span>
     <span class="n">requests</span> <span class="o">=</span> <span class="p">[</span>
-        <span class="n">httpx</span><span class="o">.</span><span class="n">Request</span><span class="p">(</span>
+        <span class="n">httpx2</span><span class="o">.</span><span class="n">Request</span><span class="p">(</span>
             <span class="s2">"GET"</span><span class="p">,</span>
             <span class="n">service_url</span><span class="p">,</span>
             <span class="n">params</span><span class="o">=</span><span class="p">{</span><span class="o">**</span><span class="n">base_params</span><span class="p">,</span> <span class="s2">"location"</span><span class="p">:</span> <span class="n">location</span><span class="p">},</span>
@@ -337,7 +337,7 @@
         <span class="p">)</span>
         <span class="k">for</span> <span class="n">location</span> <span class="ow">in</span> <span class="n">_resolve_locations</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="n">county</span><span class="p">,</span> <span class="n">huc</span><span class="p">)</span>
     <span class="p">]</span>
-    <span class="k">return</span> <span class="n">_fan_out</span><span class="p">(</span><span class="n">requests</span><span class="p">,</span> <span class="n">headers</span><span class="p">,</span> <span class="n">ssl_check</span><span class="p">,</span> <span class="n">host</span><span class="o">=</span><span class="n">httpx</span><span class="o">.</span><span class="n">URL</span><span class="p">(</span><span class="n">service_url</span><span class="p">)</span><span class="o">.</span><span class="n">host</span><span class="p">)</span></div>
+    <span class="k">return</span> <span class="n">_fan_out</span><span class="p">(</span><span class="n">requests</span><span class="p">,</span> <span class="n">headers</span><span class="p">,</span> <span class="n">ssl_check</span><span class="p">,</span> <span class="n">host</span><span class="o">=</span><span class="n">httpx2</span><span class="o">.</span><span class="n">URL</span><span class="p">(</span><span class="n">service_url</span><span class="p">)</span><span class="o">.</span><span class="n">host</span><span class="p">)</span></div>
 
 
 
@@ -415,7 +415,7 @@
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_fan_out</span><span class="p">(</span>
-    <span class="n">requests</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">httpx</span><span class="o">.</span><span class="n">Request</span><span class="p">],</span>
+    <span class="n">requests</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">httpx2</span><span class="o">.</span><span class="n">Request</span><span class="p">],</span>
     <span class="n">headers</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span>
     <span class="n">ssl_check</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span>
     <span class="o">*</span><span class="p">,</span>
@@ -437,17 +437,17 @@
 <span class="sd">    is an upstream fault that re-sending can resolve.</span>
 <span class="sd">    """</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">parse</span><span class="p">(</span><span class="n">response</span><span class="p">:</span> <span class="n">httpx</span><span class="o">.</span><span class="n">Response</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">,</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">parse</span><span class="p">(</span><span class="n">response</span><span class="p">:</span> <span class="n">httpx2</span><span class="o">.</span><span class="n">Response</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">,</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]:</span>
         <span class="k">return</span> <span class="n">_read_csv_page</span><span class="p">(</span><span class="n">response</span><span class="p">),</span> <span class="n">_next_page_url</span><span class="p">(</span><span class="n">response</span><span class="p">,</span> <span class="n">host</span><span class="o">=</span><span class="n">host</span><span class="p">)</span>
 
-    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">follow</span><span class="p">(</span><span class="n">cursor</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">sess</span><span class="p">:</span> <span class="n">httpx</span><span class="o">.</span><span class="n">AsyncClient</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">httpx</span><span class="o">.</span><span class="n">Response</span><span class="p">:</span>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">follow</span><span class="p">(</span><span class="n">cursor</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">sess</span><span class="p">:</span> <span class="n">httpx2</span><span class="o">.</span><span class="n">AsyncClient</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">httpx2</span><span class="o">.</span><span class="n">Response</span><span class="p">:</span>
         <span class="k">return</span> <span class="k">await</span> <span class="n">sess</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">cursor</span><span class="p">,</span> <span class="n">headers</span><span class="o">=</span><span class="n">headers</span><span class="p">)</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">raise_for_status</span><span class="p">(</span><span class="n">response</span><span class="p">:</span> <span class="n">httpx</span><span class="o">.</span><span class="n">Response</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">raise_for_status</span><span class="p">(</span><span class="n">response</span><span class="p">:</span> <span class="n">httpx2</span><span class="o">.</span><span class="n">Response</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">_raise_for_status</span><span class="p">(</span><span class="n">response</span><span class="p">,</span> <span class="n">detail_from</span><span class="o">=</span><span class="n">_nwdc_error_detail</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">finalize</span><span class="p">(</span>
-        <span class="n">frame</span><span class="p">:</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">,</span> <span class="n">response</span><span class="p">:</span> <span class="n">httpx</span><span class="o">.</span><span class="n">Response</span>
+        <span class="n">frame</span><span class="p">:</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">,</span> <span class="n">response</span><span class="p">:</span> <span class="n">httpx2</span><span class="o">.</span><span class="n">Response</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">,</span> <span class="n">BaseMetadata</span><span class="p">]:</span>
         <span class="k">return</span> <span class="n">frame</span><span class="p">,</span> <span class="n">BaseMetadata</span><span class="p">(</span><span class="n">response</span><span class="p">)</span>
 
@@ -464,7 +464,7 @@
     <span class="p">)</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_read_csv_page</span><span class="p">(</span><span class="n">response</span><span class="p">:</span> <span class="n">httpx</span><span class="o">.</span><span class="n">Response</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_read_csv_page</span><span class="p">(</span><span class="n">response</span><span class="p">:</span> <span class="n">httpx2</span><span class="o">.</span><span class="n">Response</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Parse one CSV page through the shared code-preserving reader.</span>
 
 <span class="sd">    ``huc12_id`` is a code column by name, so its leading zeros are preserved</span>
@@ -485,11 +485,11 @@
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_next_page_url</span><span class="p">(</span>
-    <span class="n">response</span><span class="p">:</span> <span class="n">httpx</span><span class="o">.</span><span class="n">Response</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">host</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">_WATERUSE_HOST</span>
+    <span class="n">response</span><span class="p">:</span> <span class="n">httpx2</span><span class="o">.</span><span class="n">Response</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">host</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">_WATERUSE_HOST</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return the absolute URL of the next page, or None if this is the last.</span>
 
-<span class="sd">    Reads the standard ``Link: &lt;...&gt;; rel="next"`` header (parsed by httpx into</span>
+<span class="sd">    Reads the standard ``Link: &lt;...&gt;; rel="next"`` header (parsed by httpx2 into</span>
 <span class="sd">    ``response.links``). The cursor is normalized before it is used, because the service</span>
 <span class="sd">    writes it inconsistently. A relative reference is resolved against the page it came</span>
 <span class="sd">    from, and the bare ``water.usgs.gov`` host is rewritten to the public</span>
@@ -519,7 +519,7 @@
     <span class="p">)</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_nwdc_error_detail</span><span class="p">(</span><span class="n">response</span><span class="p">:</span> <span class="n">httpx</span><span class="o">.</span><span class="n">Response</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_nwdc_error_detail</span><span class="p">(</span><span class="n">response</span><span class="p">:</span> <span class="n">httpx2</span><span class="o">.</span><span class="n">Response</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Pull the ``detail`` message out of an NWDC JSON error envelope, if any.</span>
 
 <span class="sd">    The NWDC reports errors as ``{"detail": "Invalid model name: ..."}``. Passed</span>

@@ -6,14 +6,14 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ADR 0009: Layered configuration resolution &mdash; dataretrieval 0.1.dev1+g5a3b8ce04 documentation</title>
+  <title>ADR 0009: Layered configuration resolution &mdash; dataretrieval 0.1.dev1+gec99265ac documentation</title>
       <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../_static/documentation_options.js?v=10d2128f"></script>
+      <script src="../../_static/documentation_options.js?v=3edbccea"></script>
       <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -225,12 +225,11 @@ reliance it does not justify.</p></li>
 matched as well as the host, because redirects and server-supplied next-page
 links are attacker-influenced data and a downgrade to http would send the
 credential in clear text. Userinfo on a caller-supplied URL is
-stripped before the request is built, so <code class="docutils literal notranslate"><span class="pre">httpx</span></code> cannot build an
+stripped before the request is built, so <code class="docutils literal notranslate"><span class="pre">httpx2</span></code> cannot build an
 <code class="docutils literal notranslate"><span class="pre">Authorization</span></code> header nobody configured. This states the predicate ADR
 0006 defers to the credentials leaf.</p></li>
-<li><p><strong>TOML, read with</strong> <code class="docutils literal notranslate"><span class="pre">tomllib</span></code>. Stdlib from Python 3.11; the <code class="docutils literal notranslate"><span class="pre">tomli</span></code>
-backport is declared under an environment marker and is dropped when
-<code class="docutils literal notranslate"><span class="pre">requires-python</span></code> moves to <code class="docutils literal notranslate"><span class="pre">&gt;=3.11</span></code>. YAML was rejected because PyYAML is
+<li><p><strong>TOML, read with</strong> <code class="docutils literal notranslate"><span class="pre">tomllib</span></code>. Stdlib from Python 3.11, the minimum
+supported version, so no backport is needed. YAML was rejected because PyYAML is
 a dependency at every Python version and the settings are flat.</p></li>
 <li><p><strong>Not every setting gets an environment variable.</strong> <code class="docutils literal notranslate"><span class="pre">parallel_chunks</span></code>
 spends rate-limit quota and must stay a deliberate choice: the library cannot
@@ -260,10 +259,10 @@ splittable query in every process that reads the file. A
 <code class="docutils literal notranslate"><span class="pre">[profiles.&lt;name&gt;]</span></code> table is opt-in per run, which is the scope this setting
 needs; the top-level form still works, but warns.</p></li>
 <li><p><strong>``dataretrieval.configuration`` is a lightweight leaf.</strong> It uses only the
-standard library, the <code class="docutils literal notranslate"><span class="pre">tomli</span></code> backport on Python 3.10, and
-<code class="docutils literal notranslate"><span class="pre">dataretrieval.exceptions</span></code>, itself a dependency-free leaf, so this adds no
-dependencies and cannot create an import cycle. It is read by <code class="docutils literal notranslate"><span class="pre">utils</span></code>
-(headers), <code class="docutils literal notranslate"><span class="pre">ogc.chunking</span></code>, <code class="docutils literal notranslate"><span class="pre">ogc.retry</span></code>, and <code class="docutils literal notranslate"><span class="pre">ogc.progress</span></code>, so under
+standard library and <code class="docutils literal notranslate"><span class="pre">dataretrieval.exceptions</span></code>, itself a dependency-free
+leaf, so this adds no dependencies and cannot create an import cycle. It is
+read by <code class="docutils literal notranslate"><span class="pre">utils</span></code> (headers), <code class="docutils literal notranslate"><span class="pre">ogc.chunking</span></code>, <code class="docutils literal notranslate"><span class="pre">ogc.retry</span></code>, and
+<code class="docutils literal notranslate"><span class="pre">ogc.progress</span></code>, so under
 ADR 0003 it must import none of them. The public callable is named
 <code class="docutils literal notranslate"><span class="pre">configure</span></code> rather than <code class="docutils literal notranslate"><span class="pre">config</span></code> so it does not shadow the module. It is
 a scoped action, not a <code class="docutils literal notranslate"><span class="pre">Configuration</span></code> dataclass: a value object would imply
@@ -313,17 +312,16 @@ setting without ever printing the key.</p></li>
 existing environment-variable users are unaffected.</p></li>
 <li><p>A configuration file becomes a supported artifact whose format is now a
 compatibility surface.</p></li>
-<li><p>The minimum Python version and the file format are coupled: raising
-<code class="docutils literal notranslate"><span class="pre">requires-python</span></code> to <code class="docutils literal notranslate"><span class="pre">&gt;=3.11</span></code> drops the <code class="docutils literal notranslate"><span class="pre">tomli</span></code> dependency with no
-other change.</p></li>
+<li><p>The minimum Python version and the file format are coupled: the
+<code class="docutils literal notranslate"><span class="pre">tomli</span></code> backport was dropped when <code class="docutils literal notranslate"><span class="pre">requires-python</span></code> rose to <code class="docutils literal notranslate"><span class="pre">&gt;=3.11</span></code>,
+with no other change.</p></li>
 </ul>
 </section>
 <section id="compliance">
 <h2>Compliance<a class="headerlink" href="#compliance" title="Link to this heading"></a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">tests/architecture_test.py::test_config_is_a_standard_library_only_leaf</span></code>
 asserts the module imports nothing from <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> other than the
-<code class="docutils literal notranslate"><span class="pre">exceptions</span></code> taxonomy leaf, and no third-party package other than the
-<code class="docutils literal notranslate"><span class="pre">tomli</span></code> backport.
+<code class="docutils literal notranslate"><span class="pre">exceptions</span></code> taxonomy leaf, and no third-party package at all.
 <code class="docutils literal notranslate"><span class="pre">tests/configuration_test.py</span></code> covers the precedence chain, per-setting merging,
 thread and asyncio isolation, host scoping for file-sourced keys, redaction in
 <code class="docutils literal notranslate"><span class="pre">show_configuration</span></code>, and rejection of credential parameters on public getters.</p>

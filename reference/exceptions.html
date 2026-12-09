@@ -6,14 +6,14 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dataretrieval.exceptions &mdash; dataretrieval 0.1.dev1+g5a3b8ce04 documentation</title>
+  <title>dataretrieval.exceptions &mdash; dataretrieval 0.1.dev1+gec99265ac documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=10d2128f"></script>
+      <script src="../_static/documentation_options.js?v=3edbccea"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -136,7 +136,7 @@
 <p>Every service module raises a subclass of <a class="reference internal" href="#dataretrieval.exceptions.DataRetrievalError" title="dataretrieval.exceptions.DataRetrievalError"><code class="xref py py-class docutils literal notranslate"><span class="pre">DataRetrievalError</span></code></a> when a request
 fails, so one <code class="docutils literal notranslate"><span class="pre">except</span> <span class="pre">dataretrieval.DataRetrievalError</span></code> catches them all. That
 includes connection-level failures (timeouts, DNS, refused connections), which
-remain inside this taxonomy; no <code class="docutils literal notranslate"><span class="pre">httpx</span></code> exception reaches the caller. A
+remain inside this taxonomy; no <code class="docutils literal notranslate"><span class="pre">httpx2</span></code> exception reaches the caller. A
 permanent failure is <a class="reference internal" href="#dataretrieval.exceptions.NetworkError" title="dataretrieval.exceptions.NetworkError"><code class="xref py py-class docutils literal notranslate"><span class="pre">NetworkError</span></code></a>; a recoverable failure that
 exhausts retries during fan-out is a resumable <code class="docutils literal notranslate"><span class="pre">ServiceInterrupted</span></code>.</p>
 <p>Most failures are an <a class="reference internal" href="#dataretrieval.exceptions.HTTPError" title="dataretrieval.exceptions.HTTPError"><code class="xref py py-class docutils literal notranslate"><span class="pre">HTTPError</span></code></a> with the response’s <code class="docutils literal notranslate"><span class="pre">.status_code</span></code>,
@@ -153,7 +153,7 @@ because resolution is lazy, is inside whichever getter runs first. The
 batched retrieval, and <a class="reference internal" href="#dataretrieval.exceptions.DataCurrencyWarning" title="dataretrieval.exceptions.DataCurrencyWarning"><code class="xref py py-class docutils literal notranslate"><span class="pre">DataCurrencyWarning</span></code></a> for an upstream dataset
 that has stopped being updated.</p>
 <p>This module has no third-party dependencies, so any module can import it without
-importing pandas or httpx, and without risking an import cycle.</p>
+importing pandas or httpx2, and without risking an import cycle.</p>
 <dl class="py exception">
 <dt class="sig sig-object py" id="dataretrieval.exceptions.ConfigurationError">
 <span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">dataretrieval.exceptions.</span></span><span class="sig-name descname"><span class="pre">ConfigurationError</span></span><a class="reference internal" href="../_modules/dataretrieval/exceptions.html#ConfigurationError"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#dataretrieval.exceptions.ConfigurationError" title="Link to this definition"></a></dt>
@@ -267,7 +267,7 @@ of spanning every failure. See <a class="reference internal" href="#dataretrieva
 <p>The request never completed a round-trip to the service.</p>
 <p>A DNS failure, refused connection, or timeout stopped it, so no HTTP
 response arrived to classify.</p>
-<p>Wraps the underlying <code class="docutils literal notranslate"><span class="pre">httpx</span></code> transport exception, preserved on
+<p>Wraps the underlying <code class="docutils literal notranslate"><span class="pre">httpx2</span></code> transport exception, preserved on
 <code class="docutils literal notranslate"><span class="pre">__cause__</span></code>. Retryable (<a class="reference internal" href="#dataretrieval.exceptions.DataRetrievalError.retryable" title="dataretrieval.exceptions.DataRetrievalError.retryable"><code class="xref py py-attr docutils literal notranslate"><span class="pre">retryable</span></code></a> is
 <code class="docutils literal notranslate"><span class="pre">True</span></code>), but has no <code class="docutils literal notranslate"><span class="pre">.status_code</span></code> because no response came back.</p>
 <dl class="py attribute">
@@ -485,7 +485,7 @@ instruction it is, floored by
 <p>A fanned-out call raises these when a transient failure interrupts it
 partway; the exception preserves the completed work and
 <code class="docutils literal notranslate"><span class="pre">exc.call.resume()</span></code> continues it. <code class="docutils literal notranslate"><span class="pre">dataretrieval.interruptions</span></code> defines
-them (they have pandas/httpx state), and the top level exports them, e.g.
+them (they have pandas/httpx2 state), and the top level exports them, e.g.
 <code class="docutils literal notranslate"><span class="pre">from</span> <span class="pre">dataretrieval</span> <span class="pre">import</span> <span class="pre">FanOutInterrupted</span></code>.</p>
 <p><code class="docutils literal notranslate"><span class="pre">ChunkInterrupted</span></code> is a permanent alias of <code class="docutils literal notranslate"><span class="pre">FanOutInterrupted</span></code> (the same
 class object under the name it was first published as), so <code class="docutils literal notranslate"><span class="pre">except</span>
@@ -577,7 +577,7 @@ raised. A snapshot taken at raise time, which does not change on a later
 the finalized <code class="docutils literal notranslate"><span class="pre">(df,</span> <span class="pre">metadata)</span></code> result.)</p>
 <dl class="field-list simple">
 <dt class="field-odd">Type<span class="colon">:</span></dt>
-<dd class="field-odd"><p>httpx.Response or None</p>
+<dd class="field-odd"><p>httpx2.Response or None</p>
 </dd>
 </dl>
 </dd></dl>

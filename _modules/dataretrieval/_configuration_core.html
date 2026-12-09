@@ -5,14 +5,14 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dataretrieval._configuration_core &mdash; dataretrieval 0.1.dev1+g5a3b8ce04 documentation</title>
+  <title>dataretrieval._configuration_core &mdash; dataretrieval 0.1.dev1+gec99265ac documentation</title>
       <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../_static/documentation_options.js?v=10d2128f"></script>
+      <script src="../../_static/documentation_options.js?v=3edbccea"></script>
       <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -90,7 +90,6 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">stat</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">sys</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Mapping</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span><span class="p">,</span> <span class="n">field</span><span class="p">,</span> <span class="n">fields</span>
@@ -98,7 +97,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">numbers</span><span class="w"> </span><span class="kn">import</span> <span class="n">Integral</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">types</span><span class="w"> </span><span class="kn">import</span> <span class="n">MappingProxyType</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">ClassVar</span><span class="p">,</span> <span class="n">TypeVar</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">ClassVar</span><span class="p">,</span> <span class="n">Self</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataretrieval._ambient</span><span class="w"> </span><span class="kn">import</span> <span class="n">Ambient</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataretrieval.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">ConfigurationError</span>
@@ -300,12 +299,6 @@
 <span class="c1"># ``api_key`` belongs to the gateway for a host and is handled only in</span>
 <span class="c1"># ``credentials``; ``progress`` describes the caller's terminal.</span>
 
-<span class="c1">#: Bound to the concrete subclass so ``WaterdataConfiguration.load(...)`` is</span>
-<span class="c1">#: typed as a ``WaterdataConfiguration``. ``typing.Self`` would say this in one</span>
-<span class="c1">#: word but is new in 3.11; the minimum is 3.10.</span>
-<span class="n">_C</span> <span class="o">=</span> <span class="n">TypeVar</span><span class="p">(</span><span class="s2">"_C"</span><span class="p">,</span> <span class="n">bound</span><span class="o">=</span><span class="s2">"BaseConfiguration"</span><span class="p">)</span>
-
-
 <span class="c1">#: Memoized :meth:`BaseConfiguration.settings` results, keyed on the class.</span>
 <span class="c1">#: A hand-rolled dict rather than ``functools.cache`` only because typeshed's</span>
 <span class="c1">#: wrapper takes ``Hashable`` and mypy does not accept a class for that</span>
@@ -413,7 +406,7 @@
 <div class="viewcode-block" id="BaseConfiguration.load">
 <a class="viewcode-back" href="../../reference/config.html#dataretrieval.configuration.BaseConfiguration.load">[docs]</a>
     <span class="nd">@classmethod</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">load</span><span class="p">(</span><span class="bp">cls</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">_C</span><span class="p">],</span> <span class="n">profile</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">_C</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">load</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">profile</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Self</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Read a named profile for this adapter from the configuration file.</span>
 
 <span class="sd">        ``[&lt;adapter&gt;.&lt;profile&gt;]``. Only the keys that table names are included,</span>
@@ -669,19 +662,6 @@
 <span class="k">def</span><span class="w"> </span><span class="nf">_env_label</span><span class="p">(</span><span class="n">env_var</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""How a value read from ``env_var`` is reported as an origin label."""</span>
     <span class="k">return</span> <span class="sa">f</span><span class="s2">"$</span><span class="si">{</span><span class="n">env_var</span><span class="si">}</span><span class="s2">"</span>
-
-
-<span class="k">def</span><span class="w"> </span><span class="nf">_toml_parser</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""The TOML parser, imported on first use.</span>
-
-<span class="sd">    ``import dataretrieval`` imports this module, but the parser is needed only once a</span>
-<span class="sd">    configuration file exists, the minority case.</span>
-<span class="sd">    """</span>
-    <span class="k">if</span> <span class="n">sys</span><span class="o">.</span><span class="n">version_info</span> <span class="o">&gt;=</span> <span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="mi">11</span><span class="p">):</span>
-        <span class="kn">import</span><span class="w"> </span><span class="nn">tomllib</span>
-    <span class="k">else</span><span class="p">:</span>  <span class="c1"># pragma: no cover - exercised only on Python 3.10</span>
-        <span class="kn">import</span><span class="w"> </span><span class="nn">tomli</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">tomllib</span>
-    <span class="k">return</span> <span class="n">tomllib</span>
 
 
 <div class="viewcode-block" id="config_path">
@@ -994,7 +974,7 @@
 
 <span class="sd">    Only the scheme is checked. This module cannot know what a given service's</span>
 <span class="sd">    paths look like, but it can reject the shapes that are never a base URL and</span>
-<span class="sd">    would fail later, in the request: a bare hostname that ``httpx`` would</span>
+<span class="sd">    would fail later, in the request: a bare hostname that ``httpx2`` would</span>
 <span class="sd">    reject, or a ``file://``, which is not a service.</span>
 <span class="sd">    """</span>
     <span class="n">value</span> <span class="o">=</span> <span class="n">raw</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
@@ -1268,7 +1248,10 @@
     <span class="n">cached</span> <span class="o">=</span> <span class="n">_file_cache</span>
     <span class="k">if</span> <span class="n">cached</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">cached</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="ow">is</span> <span class="n">path</span> <span class="ow">and</span> <span class="n">cached</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span> <span class="o">==</span> <span class="n">content</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">cached</span><span class="p">[</span><span class="mi">3</span><span class="p">]</span>
-    <span class="n">tomllib</span> <span class="o">=</span> <span class="n">_toml_parser</span><span class="p">()</span>
+    <span class="c1"># Imported here: ``import dataretrieval`` imports this module, but the parser</span>
+    <span class="c1"># is needed only once a configuration file exists -- the minority case.</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">tomllib</span>
+
     <span class="k">try</span><span class="p">:</span>
         <span class="n">data</span> <span class="o">=</span> <span class="n">tomllib</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">content</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">))</span>
     <span class="k">except</span> <span class="ne">UnicodeDecodeError</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>

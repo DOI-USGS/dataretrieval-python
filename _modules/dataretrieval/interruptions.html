@@ -5,14 +5,14 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dataretrieval.interruptions &mdash; dataretrieval 0.1.dev1+g5a3b8ce04 documentation</title>
+  <title>dataretrieval.interruptions &mdash; dataretrieval 0.1.dev1+gec99265ac documentation</title>
       <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../_static/documentation_options.js?v=10d2128f"></script>
+      <script src="../../_static/documentation_options.js?v=3edbccea"></script>
       <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -102,8 +102,8 @@
 <span class="sd">0006 gives for ``combining``, ``progress``, and ``credentials``: adapters need</span>
 <span class="sd">it whether or not they go through transport, and an exception taxonomy is not</span>
 <span class="sd">HTTP execution policy. It stays out of :mod:`dataretrieval.exceptions` because</span>
-<span class="sd">its classes store pandas and httpx objects, which would make that leaf depend on</span>
-<span class="sd">pandas and httpx.</span>
+<span class="sd">its classes store pandas and httpx2 objects, which would make that leaf depend on</span>
+<span class="sd">pandas and httpx2.</span>
 <span class="sd">"""</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
@@ -112,7 +112,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Iterator</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">TYPE_CHECKING</span><span class="p">,</span> <span class="n">Any</span><span class="p">,</span> <span class="n">ClassVar</span>
 
-<span class="kn">import</span><span class="w"> </span><span class="nn">httpx</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">httpx2</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">pandas</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pd</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataretrieval.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">DataRetrievalError</span><span class="p">,</span> <span class="n">RateLimited</span><span class="p">,</span> <span class="n">TransientError</span>
@@ -156,7 +156,7 @@
 <span class="sd">        Combined frame of work completed by the moment this exception was</span>
 <span class="sd">        raised. A snapshot taken at raise time, which does not change on a later</span>
 <span class="sd">        ``call.resume()`` (use ``exc.call.partial_frame`` for the live view).</span>
-<span class="sd">    partial_response : httpx.Response or None</span>
+<span class="sd">    partial_response : httpx2.Response or None</span>
 <span class="sd">        Raw aggregate response covering the completed chunks at raise time;</span>
 <span class="sd">        ``None`` if nothing had completed yet. Same snapshot semantics as</span>
 <span class="sd">        ``partial_frame``. (Raw, not finalized. Use ``exc.call.resume()`` for</span>
@@ -221,7 +221,7 @@
         <span class="c1"># verbatim.</span>
         <span class="k">if</span> <span class="n">call</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">partial_frame</span><span class="p">:</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">()</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">partial_response</span><span class="p">:</span> <span class="n">httpx</span><span class="o">.</span><span class="n">Response</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">partial_response</span><span class="p">:</span> <span class="n">httpx2</span><span class="o">.</span><span class="n">Response</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
         <span class="k">else</span><span class="p">:</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">partial_frame</span> <span class="o">=</span> <span class="n">call</span><span class="o">.</span><span class="n">partial_frame</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">partial_response</span> <span class="o">=</span> <span class="n">call</span><span class="o">.</span><span class="n">partial_response</span>
@@ -252,7 +252,7 @@
         <span class="k">if</span> <span class="n">status</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">cause</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">status</span>
         <span class="c1"># The status is usually further down the chain: a typed error raised</span>
-        <span class="c1"># ``from`` the httpx failure that has the status.</span>
+        <span class="c1"># ``from`` the httpx2 failure that has the status.</span>
         <span class="k">for</span> <span class="n">current</span> <span class="ow">in</span> <span class="n">_walk_causes</span><span class="p">(</span><span class="n">cause</span><span class="p">):</span>
             <span class="n">found</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">current</span><span class="p">,</span> <span class="s2">"status_code"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">found</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
@@ -373,13 +373,13 @@
 <span class="sd">    Traverses ``__context__`` as well as ``__cause__``, because the original failure</span>
 <span class="sd">    is several links down the chain and not always an explicit</span>
 <span class="sd">    ``raise ... from``: a DNS failure arrives as ``NetworkError`` -&gt;</span>
-<span class="sd">    ``httpx.ConnectError`` -&gt; ``httpcore.ConnectError`` -&gt; ``socket.gaierror``,</span>
+<span class="sd">    ``httpx2.ConnectError`` -&gt; ``httpcore2.ConnectError`` -&gt; ``socket.gaierror``,</span>
 <span class="sd">    linked by implicit chaining. Following only the cause would follow the</span>
 <span class="sd">    explicit branch and miss a ``gaierror`` on the implicit one, using every</span>
 <span class="sd">    retry on a hostname that will never resolve.</span>
 <span class="sd">    """</span>
     <span class="k">for</span> <span class="n">current</span> <span class="ow">in</span> <span class="n">_walk_causes</span><span class="p">(</span><span class="n">exc</span><span class="p">,</span> <span class="n">follow_context</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
-        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">current</span><span class="p">,</span> <span class="p">(</span><span class="n">httpx</span><span class="o">.</span><span class="n">UnsupportedProtocol</span><span class="p">,</span> <span class="n">httpx</span><span class="o">.</span><span class="n">LocalProtocolError</span><span class="p">)):</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">current</span><span class="p">,</span> <span class="p">(</span><span class="n">httpx2</span><span class="o">.</span><span class="n">UnsupportedProtocol</span><span class="p">,</span> <span class="n">httpx2</span><span class="o">.</span><span class="n">LocalProtocolError</span><span class="p">)):</span>
             <span class="k">return</span> <span class="kc">True</span>
         <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">current</span><span class="p">,</span> <span class="n">socket</span><span class="o">.</span><span class="n">gaierror</span><span class="p">):</span>
             <span class="c1"># Return, not continue: the first resolver code found determines the</span>
@@ -396,7 +396,7 @@
         <span class="k">return</span> <span class="n">QuotaExhausted</span><span class="p">,</span> <span class="n">exc</span><span class="o">.</span><span class="n">retry_after</span>
     <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">exc</span><span class="p">,</span> <span class="n">TransientError</span><span class="p">):</span>
         <span class="k">return</span> <span class="n">ServiceInterrupted</span><span class="p">,</span> <span class="n">exc</span><span class="o">.</span><span class="n">retry_after</span>
-    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">exc</span><span class="p">,</span> <span class="p">(</span><span class="n">httpx</span><span class="o">.</span><span class="n">HTTPError</span><span class="p">,</span> <span class="n">httpx</span><span class="o">.</span><span class="n">InvalidURL</span><span class="p">)):</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">exc</span><span class="p">,</span> <span class="p">(</span><span class="n">httpx2</span><span class="o">.</span><span class="n">HTTPError</span><span class="p">,</span> <span class="n">httpx2</span><span class="o">.</span><span class="n">InvalidURL</span><span class="p">)):</span>
         <span class="c1"># Some failures will fail the same way every time: an unsupported scheme, a</span>
         <span class="c1"># hostname that doesn't resolve. Offering to resume one would replace the</span>
         <span class="c1"># underlying error with a retry that can never succeed.</span>

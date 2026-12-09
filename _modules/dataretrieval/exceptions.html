@@ -5,14 +5,14 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dataretrieval.exceptions &mdash; dataretrieval 0.1.dev1+g5a3b8ce04 documentation</title>
+  <title>dataretrieval.exceptions &mdash; dataretrieval 0.1.dev1+gec99265ac documentation</title>
       <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../_static/documentation_options.js?v=10d2128f"></script>
+      <script src="../../_static/documentation_options.js?v=3edbccea"></script>
       <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -80,7 +80,7 @@
 <span class="sd">Every service module raises a subclass of :class:`DataRetrievalError` when a request</span>
 <span class="sd">fails, so one ``except dataretrieval.DataRetrievalError`` catches them all. That</span>
 <span class="sd">includes connection-level failures (timeouts, DNS, refused connections), which</span>
-<span class="sd">remain inside this taxonomy; no ``httpx`` exception reaches the caller. A</span>
+<span class="sd">remain inside this taxonomy; no ``httpx2`` exception reaches the caller. A</span>
 <span class="sd">permanent failure is :class:`NetworkError`; a recoverable failure that</span>
 <span class="sd">exhausts retries during fan-out is a resumable ``ServiceInterrupted``.</span>
 
@@ -99,13 +99,13 @@
 <span class="sd">that has stopped being updated.</span>
 
 <span class="sd">This module has no third-party dependencies, so any module can import it without</span>
-<span class="sd">importing pandas or httpx, and without risking an import cycle.</span>
+<span class="sd">importing pandas or httpx2, and without risking an import cycle.</span>
 <span class="sd">"""</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">datetime</span><span class="p">,</span> <span class="n">timezone</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">UTC</span><span class="p">,</span> <span class="n">datetime</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">email.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">parsedate_to_datetime</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">ClassVar</span>
 
@@ -357,7 +357,7 @@
 <span class="sd">    A DNS failure, refused connection, or timeout stopped it, so no HTTP</span>
 <span class="sd">    response arrived to classify.</span>
 
-<span class="sd">    Wraps the underlying ``httpx`` transport exception, preserved on</span>
+<span class="sd">    Wraps the underlying ``httpx2`` transport exception, preserved on</span>
 <span class="sd">    ``__cause__``. Retryable (:attr:`~DataRetrievalError.retryable` is</span>
 <span class="sd">    ``True``), but has no ``.status_code`` because no response came back.</span>
 <span class="sd">    """</span>
@@ -527,8 +527,8 @@
     <span class="k">except</span> <span class="p">(</span><span class="ne">TypeError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">,</span> <span class="ne">OverflowError</span><span class="p">):</span>
         <span class="k">return</span> <span class="kc">None</span>
     <span class="k">if</span> <span class="n">retry_at</span><span class="o">.</span><span class="n">tzinfo</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="n">retry_at</span> <span class="o">=</span> <span class="n">retry_at</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="n">tzinfo</span><span class="o">=</span><span class="n">timezone</span><span class="o">.</span><span class="n">utc</span><span class="p">)</span>
-    <span class="n">delay</span> <span class="o">=</span> <span class="p">(</span><span class="n">retry_at</span> <span class="o">-</span> <span class="n">datetime</span><span class="o">.</span><span class="n">now</span><span class="p">(</span><span class="n">timezone</span><span class="o">.</span><span class="n">utc</span><span class="p">))</span><span class="o">.</span><span class="n">total_seconds</span><span class="p">()</span>
+        <span class="n">retry_at</span> <span class="o">=</span> <span class="n">retry_at</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="n">tzinfo</span><span class="o">=</span><span class="n">UTC</span><span class="p">)</span>
+    <span class="n">delay</span> <span class="o">=</span> <span class="p">(</span><span class="n">retry_at</span> <span class="o">-</span> <span class="n">datetime</span><span class="o">.</span><span class="n">now</span><span class="p">(</span><span class="n">UTC</span><span class="p">))</span><span class="o">.</span><span class="n">total_seconds</span><span class="p">()</span>
     <span class="k">return</span> <span class="n">delay</span> <span class="k">if</span> <span class="n">delay</span> <span class="o">&gt;</span> <span class="mi">0</span> <span class="k">else</span> <span class="kc">None</span></div>
 
 </pre></div>

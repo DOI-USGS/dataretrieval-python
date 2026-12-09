@@ -5,14 +5,14 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dataretrieval.configuration &mdash; dataretrieval 0.1.dev1+g5a3b8ce04 documentation</title>
+  <title>dataretrieval.configuration &mdash; dataretrieval 0.1.dev1+gec99265ac documentation</title>
       <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../_static/documentation_options.js?v=10d2128f"></script>
+      <script src="../../_static/documentation_options.js?v=3edbccea"></script>
       <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -126,11 +126,10 @@
 <span class="sd">(ADR 0011). The API key is not among them, because it belongs to the gateway for</span>
 <span class="sd">a host (ADR 0010).</span>
 
-<span class="sd">This module is a leaf: it imports only the standard library plus the Python 3.10</span>
-<span class="sd">``tomli`` backport (ADR 0009). That is also why it lists the adapter *names* but</span>
-<span class="sd">never imports an adapter (see :data:`ADAPTERS`). It centralizes each setting's</span>
-<span class="sd">parser while retaining legacy environment behavior and stricter validation for</span>
-<span class="sd">the new Python/TOML surfaces.</span>
+<span class="sd">This module is a leaf: it imports only the standard library (ADR 0009). That is</span>
+<span class="sd">also why it lists the adapter *names* but never imports an adapter (see</span>
+<span class="sd">:data:`ADAPTERS`). It centralizes each setting's parser while retaining legacy</span>
+<span class="sd">environment behavior and stricter validation for the new Python/TOML surfaces.</span>
 <span class="sd">"""</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>

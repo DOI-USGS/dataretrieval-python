@@ -5,14 +5,14 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dataretrieval.wqp &mdash; dataretrieval 0.1.dev1+g5a3b8ce04 documentation</title>
+  <title>dataretrieval.wqp &mdash; dataretrieval 0.1.dev1+gec99265ac documentation</title>
       <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../_static/documentation_options.js?v=10d2128f"></script>
+      <script src="../../_static/documentation_options.js?v=3edbccea"></script>
       <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -126,7 +126,7 @@
 
 
 <span class="k">if</span> <span class="n">TYPE_CHECKING</span><span class="p">:</span>
-    <span class="kn">import</span><span class="w"> </span><span class="nn">httpx</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">httpx2</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">pandas</span><span class="w"> </span><span class="kn">import</span> <span class="n">DataFrame</span>
 
 
@@ -805,7 +805,7 @@
 <span class="sd">        Response url</span>
 <span class="sd">    query_time : datetime.timedelta</span>
 <span class="sd">        Response elapsed time</span>
-<span class="sd">    header : httpx.Headers</span>
+<span class="sd">    header : httpx2.Headers</span>
 <span class="sd">        Response headers</span>
 <span class="sd">    comment : None</span>
 <span class="sd">        WQP does not return comments.</span>
@@ -815,13 +815,13 @@
 
 <div class="viewcode-block" id="WQP_Metadata.__init__">
 <a class="viewcode-back" href="../../reference/wqp.html#dataretrieval.wqp.WQP_Metadata.__init__">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">response</span><span class="p">:</span> <span class="n">httpx</span><span class="o">.</span><span class="n">Response</span><span class="p">,</span> <span class="o">**</span><span class="n">parameters</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">response</span><span class="p">:</span> <span class="n">httpx2</span><span class="o">.</span><span class="n">Response</span><span class="p">,</span> <span class="o">**</span><span class="n">parameters</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Generate the standard metadata set, plus WQP-specific metadata.</span>
 
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
-<span class="sd">        response : ``httpx.Response``</span>
-<span class="sd">            Response object from the ``httpx`` module.</span>
+<span class="sd">        response : ``httpx2.Response``</span>
+<span class="sd">            Response object from the ``httpx2`` module.</span>
 
 <span class="sd">        parameters : dict</span>
 <span class="sd">            Unpacked dictionary of the parameters supplied in the request.</span>
@@ -909,12 +909,12 @@
 
 
 <span class="c1"># WQP sends ``299 WQP "text"``, with a ``"`` in the text replaced by ``'`` and</span>
-<span class="c1"># no backslash escapes; httpx joins repeated headers with ", ". Warnings from</span>
+<span class="c1"># no backslash escapes; httpx2 joins repeated headers with ", ". Warnings from</span>
 <span class="c1"># other agents, such as a proxy, are not WQP's reason.</span>
 <span class="n">_WARNING_TEXT</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s1">'299\s+WQP\s+"([^"]*)"'</span><span class="p">)</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_wqp_error_detail</span><span class="p">(</span><span class="n">response</span><span class="p">:</span> <span class="n">httpx</span><span class="o">.</span><span class="n">Response</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_wqp_error_detail</span><span class="p">(</span><span class="n">response</span><span class="p">:</span> <span class="n">httpx2</span><span class="o">.</span><span class="n">Response</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Read WQP's reason for rejecting a query, if the response includes one.</span>
 
 <span class="sd">    The legacy interface sends it in a ``Warning`` header, such as</span>

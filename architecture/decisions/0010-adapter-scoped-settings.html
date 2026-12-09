@@ -6,14 +6,14 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ADR 0010: Adapter-scoped settings &mdash; dataretrieval 0.1.dev1+g5a3b8ce04 documentation</title>
+  <title>ADR 0010: Adapter-scoped settings &mdash; dataretrieval 0.1.dev1+gec99265ac documentation</title>
       <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../_static/documentation_options.js?v=10d2128f"></script>
+      <script src="../../_static/documentation_options.js?v=3edbccea"></script>
       <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -195,7 +195,7 @@ from shows the premise is false. The settings themselves differ:</p>
 single-shot adapters, because there is nothing to fan out. <code class="docutils literal notranslate"><span class="pre">ssl_check</span></code>
 applies to four adapters (<code class="docutils literal notranslate"><span class="pre">waterdata</span></code>, <code class="docutils literal notranslate"><span class="pre">nwdc</span></code>, <code class="docutils literal notranslate"><span class="pre">nwis</span></code>, <code class="docutils literal notranslate"><span class="pre">wqp</span></code>) and is
 currently a per-call keyword outside the chain entirely; it is passed to
-<code class="docutils literal notranslate"><span class="pre">httpx</span></code>’s <code class="docutils literal notranslate"><span class="pre">verify</span></code>, verified by spying on the client. A flat namespace
+<code class="docutils literal notranslate"><span class="pre">httpx2</span></code>’s <code class="docutils literal notranslate"><span class="pre">verify</span></code>, verified by spying on the client. A flat namespace
 accepts <code class="docutils literal notranslate"><span class="pre">configure(streamstats={&quot;parallel_chunks&quot;:</span> <span class="pre">8})</span></code> without error, which
 is the typo class ADR 0009 exists to catch.</p>
 <p>The credential is a separate axis, and measurement shows this. Probing the live
@@ -341,7 +341,7 @@ the package that reads <code class="docutils literal notranslate"><span class="p
 <li><p><strong>``ssl_check`` stays a per-call argument and does not become a setting.</strong>
 It is a defaulted keyword on 23 shipped getters across four adapters:
 <code class="docutils literal notranslate"><span class="pre">wqp</span></code> (9), <code class="docutils literal notranslate"><span class="pre">nwis</span></code> (10), <code class="docutils literal notranslate"><span class="pre">waterdata</span></code> (3) and <code class="docutils literal notranslate"><span class="pre">nwdc</span></code> (1). It is
-passed to <code class="docutils literal notranslate"><span class="pre">httpx</span></code>’s <code class="docutils literal notranslate"><span class="pre">verify</span></code>. It was added in 2023 to what were then the
+passed to <code class="docutils literal notranslate"><span class="pre">httpx2</span></code>’s <code class="docutils literal notranslate"><span class="pre">verify</span></code>. It was added in 2023 to what were then the
 only modules; the OGC getters were added later and never adopted it, so its
 distribution records the package’s history rather than a boundary.</p>
 <p>Three reasons not to promote it. It disables certificate verification, so as
@@ -353,7 +353,7 @@ narrows everything else. It does not follow adapter boundaries: within
 <code class="docutils literal notranslate"><span class="pre">[waterdata]</span> <span class="pre">ssl_check</span></code> would be applied by three getters and
 ignored by the rest, the pattern this ADR rejects elsewhere. And the
 need it serves is already met better: the legitimate case is a
-TLS-intercepting corporate proxy, and <code class="docutils literal notranslate"><span class="pre">httpx</span></code> natively reads
+TLS-intercepting corporate proxy, and <code class="docutils literal notranslate"><span class="pre">httpx2</span></code> natively reads
 <code class="docutils literal notranslate"><span class="pre">SSL_CERT_FILE</span></code> and <code class="docutils literal notranslate"><span class="pre">SSL_CERT_DIR</span></code> on both its sync and async clients,
 so that mechanism already covers <em>every</em> getter, including the OGC ones that
 have no <code class="docutils literal notranslate"><span class="pre">ssl_check</span></code>, and it trusts the corporate CA while keeping

@@ -6,14 +6,14 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ADR 0008: Separate fan-out execution from chunk planning &mdash; dataretrieval 0.1.dev1+g5a3b8ce04 documentation</title>
+  <title>ADR 0008: Separate fan-out execution from chunk planning &mdash; dataretrieval 0.1.dev1+gec99265ac documentation</title>
       <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../_static/documentation_options.js?v=10d2128f"></script>
+      <script src="../../_static/documentation_options.js?v=3edbccea"></script>
       <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -165,7 +165,7 @@ whether it was interrupted. Anything that must be true of the returned frame
 belongs in <code class="docutils literal notranslate"><span class="pre">finalize</span></code>.</p>
 <p><strong>The concurrency bound is an ``asyncio.Semaphore``, not the connection pool.</strong>
 The pool is sized to match the semaphore, because a
-pool smaller than the fan-out would queue chunks inside <code class="docutils literal notranslate"><span class="pre">httpx</span></code> and appear as
+pool smaller than the fan-out would queue chunks inside <code class="docutils literal notranslate"><span class="pre">httpx2</span></code> and appear as
 <code class="docutils literal notranslate"><span class="pre">PoolTimeout</span></code>, which the taxonomy classifies as a transient failure and
 reports as a resumable interruption. Such an interruption would be spurious,
 since the package’s own settings would cause it.</p>
@@ -179,7 +179,7 @@ identifiers along a comma.</p>
 item type: a sized, iterable collection of chunk descriptions. The executor
 passes each item to the adapter’s own <code class="docutils literal notranslate"><span class="pre">fetch</span></code> without inspecting it, so the
 item type is the adapter’s concern: the OGC getters yield kwargs dicts, Water
-Use yields ready <code class="docutils literal notranslate"><span class="pre">httpx.Request</span></code> objects.</p>
+Use yields ready <code class="docutils literal notranslate"><span class="pre">httpx2.Request</span></code> objects.</p>
 <p>The standard protocols, rather than custom members, are a deliberate choice.
 A plan declaring <code class="docutils literal notranslate"><span class="pre">total</span></code> and <code class="docutils literal notranslate"><span class="pre">iter_chunk_args()</span></code> would be defining <code class="docutils literal notranslate"><span class="pre">len</span></code>
 twice under a private name: the two could then report different counts, and a
