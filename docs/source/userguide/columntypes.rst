@@ -23,7 +23,7 @@ installed. Installing pyarrow alone can save considerable memory, and no
     pip install pyarrow
 
 In a daily-values query for one monitoring location (12,784 rows), the
-columns other than ``geometry`` used 6.2 MiB without pyarrow and 2.7 MiB with
+columns other than ``geometry`` used 5.1 MiB without pyarrow and 2.1 MiB with
 it, as reported by ``memory_usage(deep=True)``. To check which storage a text
 column uses with pandas 3:
 
@@ -68,10 +68,9 @@ NumPy types. To reduce memory further, convert the columns other than
     approval_status                          string[pyarrow]
     qualifier                                         object
     last_modified             timestamp[us, tz=UTC][pyarrow]
-    daily_id                                 string[pyarrow]
     dtype: object
 
-The conversion reduces the result above to 2.3 MiB.
+The conversion reduces the result above to 1.8 MiB.
 
 - ``convert_dtypes`` turns a float column whose values are all whole numbers
   into an integer column. ``to_arrow`` then casts the float columns to

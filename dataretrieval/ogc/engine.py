@@ -35,7 +35,7 @@ import httpx2
 import pandas as pd
 
 import dataretrieval.ogc.chunking as chunking
-from dataretrieval.ogc.errors import _raise_for_non_200
+from dataretrieval.ogc.errors import raise_for_non_200
 from dataretrieval.ogc.policy import (
     DEFAULT_DIALECT,
     OgcDialect,
@@ -209,7 +209,7 @@ async def _walk_pages(
         ),
         follow_up=follow_up,
         client=client,
-        raise_for_status=_raise_for_non_200,
+        raise_for_status=raise_for_non_200,
         row_cap=row_cap,
     )
 
@@ -226,6 +226,7 @@ def get_ogc_data(
     dialect: OgcDialect | None = None,
     cql_body: str | None = None,
     adapter: str | None = None,
+    max_chunks: int | None = None,
 ) -> tuple[pd.DataFrame, BaseMetadata]:
     """
     Retrieves OGC (Open Geospatial Consortium) data as a DataFrame with metadata.
@@ -269,6 +270,14 @@ def get_ogc_data(
         ``convert_type`` keys of ``args`` are read; there are no
         multi-value axes to chunk, and the body's size is for the server
         to accept or reject, as with the planner's cql-json passthrough.
+    adapter : str, optional
+        The settings table the call reads (ADR 0010).
+    max_chunks : int, optional
+        The chunk cap for this one query, in place of the ``parallel_chunks``
+        setting. ``None`` (the default) resolves it through the configuration
+        chain. For an adapter function that sizes its own query; setting
+        ``parallel_chunks`` in a ``configure()`` block for it would outrank the
+        caller's setting.
 
     Returns
     -------
@@ -390,7 +399,7 @@ def get_ogc_data(
     )
     # No progress block here: the executor that emits the events manages the progress
     # line (see :meth:`~dataretrieval.transport.fanout.FanOut.resume`).
-    return run(args, finalize=finalize)
+    return run(args, finalize=finalize, max_chunks=max_chunks)
 
 
 async def _fetch_once(

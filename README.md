@@ -84,7 +84,7 @@ from dataretrieval.ngwmn import NgwmnConfiguration
 from dataretrieval.waterdata import WaterdataConfiguration
 
 with dataretrieval.configure(
-    WaterdataConfiguration.load("overnight"),  # a profile in config.toml
+    WaterdataConfiguration.load("large"),  # a profile in config.toml
     NgwmnConfiguration(concurrency=2),  # built here
 ):
     ...
@@ -146,6 +146,21 @@ df, metadata = waterdata.get_continuous(
     time="2024-10-01/2025-09-30",
 )
 print(f"Retrieved {len(df)} continuous gage height measurements")
+```
+
+#### Whole period of record with `waterdata.bulk`
+
+`waterdata.bulk` reads the nightly Parquet files USGS publishes, so it can
+return a site's full record (omit `time`) without paging the API. It needs
+`pip install "dataretrieval[pyarrow]"`, and a `STAC_USGS_PAT` key (a second
+key from the same sign-up page; R `dataRetrieval` reads the same variable) keeps
+its downloads off your `API_USGS_PAT` quota:
+
+```python
+from dataretrieval.waterdata import bulk
+
+# Every continuous record of one gage
+df, metadata = bulk.get_continuous("USGS-0208458892")
 ```
 
 #### Speeding up large downloads with `parallel_chunks`

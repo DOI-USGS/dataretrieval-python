@@ -17,14 +17,14 @@ import dataretrieval
 from dataretrieval import configuration
 from dataretrieval.ogc.policy import OgcDialect
 from dataretrieval.ogc.requests import (
-    _check_monitoring_location_id,
-    _normalize_str_iterable,
-)
-from dataretrieval.ogc.requests import (
     _construct_api_requests as _construct_api_requests_explicit,
 )
 from dataretrieval.ogc.requests import (
     _construct_cql_request as _construct_cql_request_explicit,
+)
+from dataretrieval.ogc.requests import (
+    _normalize_str_iterable,
+    check_monitoring_location_id,
 )
 from dataretrieval.waterdata import (
     WaterdataConfiguration,
@@ -742,7 +742,7 @@ def test_construct_api_requests_two_element_date_list_becomes_interval():
         time=["2024-01-01", "2024-01-31"],
     )
     assert req.method == "GET"
-    # `/` URL-encodes to %2F. Confirms _format_api_dates ran before the join.
+    # `/` URL-encodes to %2F. Confirms format_api_dates ran before the join.
     assert "time=2024-01-01%2F2024-01-31" in str(req.url)
 
 
@@ -921,6 +921,7 @@ def test_samples_service_profile_routes_to_its_endpoint(
 # --- daily / continuous ------------------------------------------------------
 
 
+@pytest.mark.usefixtures("bulk_off")
 def test_get_daily(httpx_mock):
     """A daily query returns rows with the collection id renamed to
     ``daily_id`` and moved last, dates as ``date`` objects, values numeric."""
@@ -971,6 +972,7 @@ def test_get_daily_rejects_an_unreadable_time_before_any_request(httpx_mock, tim
     assert httpx_mock.get_requests() == []
 
 
+@pytest.mark.usefixtures("bulk_off")
 def test_get_daily_value_is_float_when_every_value_is_whole(httpx_mock):
     """Issue #428: whole-number values used to infer ``int64``, so ``value``
     changed dtype between calls. It is ``float64`` regardless of the data."""
@@ -1090,6 +1092,7 @@ def test_get_daily_properties_id(httpx_mock):
     assert df.columns[1] == "daily_id"
 
 
+@pytest.mark.usefixtures("bulk_off")
 def test_get_daily_no_geometry(httpx_mock):
     """``skip_geometry=True`` is forwarded and drops the geometry column,
     yielding a plain DataFrame."""
@@ -1105,6 +1108,7 @@ def test_get_daily_no_geometry(httpx_mock):
     assert _sent(httpx_mock, "daily")[0]["skipGeometry"] == ["true"]
 
 
+@pytest.mark.usefixtures("bulk_off")
 def test_get_daily_empty_no_geometry(httpx_mock):
     """An empty skip-geometry request has the same plain shape as a non-empty result."""
     httpx_mock.add_response(
@@ -1128,6 +1132,7 @@ def test_get_daily_empty_no_geometry(httpx_mock):
     assert {"monitoring_location_id", "value"}.issubset(df.columns)
 
 
+@pytest.mark.usefixtures("bulk_off")
 def test_get_continuous(httpx_mock):
     """Continuous observations are timestamped, so ``time``
     comes back as a UTC-aware datetime column."""
@@ -1148,6 +1153,7 @@ def test_get_continuous(httpx_mock):
     assert df["method_category"].tolist() == ["UNKWN", "UNKWN"]
 
 
+@pytest.mark.usefixtures("bulk_off")
 def test_get_continuous_sends_method_category(httpx_mock):
     """The named ``method_category`` parameter is sent in the request as a filter."""
     _mock_items(httpx_mock, "continuous")
@@ -1583,6 +1589,7 @@ def test_time_series_metadata_state_warning_points_to_the_same_argument(
     assert f"get_combined_metadata({spelled}=...)" in message
 
 
+@pytest.mark.usefixtures("bulk_off")
 def test_v0_routing_does_not_write_on_the_callers_configuration(httpx_mock):
     """The getter sets v0 on the request, not in the configuration, so the
     version the caller set still applies to every other call (ADR 0011)."""
@@ -1843,7 +1850,7 @@ def test_get_daily_max_rows_is_excluded_from_request_and_forwarded():
     # the cap is met, then truncate the combined frame to exactly N) is covered
     # without a network round-trip by the ``_row_cap`` / ``_finalize_ogc`` tests in
     # tests/waterdata_utils_test.py.
-    with mock.patch("dataretrieval.waterdata.time_series.get_ogc_data") as fake:
+    with mock.patch("dataretrieval.waterdata._routing.get_ogc_data") as fake:
         fake.return_value = (pd.DataFrame(), mock.MagicMock(spec=[]))
         get_daily(
             monitoring_location_id="USGS-05427718",
@@ -2004,12 +2011,12 @@ class TestCheckMonitoringLocationId:
     def test_valid_string(self):
         """Happy-path smoke: the wrapper still routes through normalization
         for a well-formed AGENCY-ID string."""
-        assert _check_monitoring_location_id("USGS-01646500") == "USGS-01646500"
+        assert check_monitoring_location_id("USGS-01646500") == "USGS-01646500"
 
     def test_integer_raises_type_error(self):
         """An integer ID raises TypeError with an AGENCY-ID format hint."""
         with pytest.raises(TypeError, match="not int") as exc_info:
-            _check_monitoring_location_id(5129115)
+            check_monitoring_location_id(5129115)
         # The wrapper appends the AGENCY-ID format hint that the generic helper alone
         # does not include.
         assert "USGS-01646500" in str(exc_info.value)
@@ -2017,12 +2024,12 @@ class TestCheckMonitoringLocationId:
     def test_missing_agency_prefix_raises_value_error(self):
         """A string without the AGENCY- prefix raises ValueError."""
         with pytest.raises(ValueError, match="Invalid monitoring_location_id"):
-            _check_monitoring_location_id("dog")
+            check_monitoring_location_id("dog")
 
     def test_bare_site_number_raises_value_error(self):
         """A bare site number string (no agency prefix) raises ValueError."""
         with pytest.raises(ValueError, match="Invalid monitoring_location_id"):
-            _check_monitoring_location_id("01646500")
+            check_monitoring_location_id("01646500")
 
     def test_get_daily_integer_id_raises(self):
         """get_daily raises TypeError before making any network call."""
@@ -2037,10 +2044,10 @@ class TestCheckMonitoringLocationId:
     def test_per_item_format_check_in_list(self):
         """The AGENCY-ID format check runs on EVERY element of an
         iterable. Regression guard against a
-        future ``_check_monitoring_location_id`` loop that stops after one
+        future ``check_monitoring_location_id`` loop that stops after one
         valid item or only checks the head."""
         with pytest.raises(ValueError, match="Invalid monitoring_location_id"):
-            _check_monitoring_location_id(["USGS-01646500", "badformat"])
+            check_monitoring_location_id(["USGS-01646500", "badformat"])
 
 
 class TestNormalizeStrIterable:
@@ -2048,7 +2055,7 @@ class TestNormalizeStrIterable:
 
     Matches TestCheckMonitoringLocationId for the type/iterable contract;
     the AGENCY-ID format check is monitoring_location_id-specific and is
-    only in the _check_monitoring_location_id wrapper.
+    only in the check_monitoring_location_id wrapper.
     """
 
     def test_none_passes(self):
@@ -2088,6 +2095,7 @@ class TestNormalizeStrIterable:
         with pytest.raises(TypeError, match="not dict"):
             _normalize_str_iterable({"00060": "discharge"}, "parameter_code")
 
+    @pytest.mark.usefixtures("bulk_off")
     def test_get_daily_parameter_code_as_series(self):
         """Integration check: pd.Series for ``parameter_code`` is passed to the inner
         call as a list.
@@ -2098,7 +2106,7 @@ class TestNormalizeStrIterable:
         URL (or POST body). Post-fix, ``_normalize_str_iterable`` materializes
         it to ``list`` at the function boundary.
         """
-        with mock.patch("dataretrieval.waterdata.time_series.get_ogc_data") as fake:
+        with mock.patch("dataretrieval.waterdata._routing.get_ogc_data") as fake:
             fake.return_value = (pd.DataFrame(), mock.MagicMock(spec=[]))
             get_daily(
                 monitoring_location_id="USGS-05427718",

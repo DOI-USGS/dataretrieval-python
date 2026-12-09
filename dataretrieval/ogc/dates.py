@@ -31,13 +31,13 @@ _DATETIME_FORMATS = (
 # Anchored to ``[Pp]\d`` so a normal word containing ``p`` (e.g. ``"Apr"``)
 # doesn't get mis-classified as an ISO 8601 duration; the optional ``T``
 # admits time-only forms like ``PT36H``.
-_DURATION_RE = re.compile(r"^[Pp]T?\d")
+DURATION_RE = re.compile(r"^[Pp]T?\d")
 
 
 # OGC API parameters that take a date/datetime value (single string,
 # two-element range, or interval/duration string) rather than a multi-value
 # string list. Used by ``_construct_api_requests`` to keep them out of the
-# POST/CQL2 multi-value path and to route them through ``_format_api_dates``,
+# POST/CQL2 multi-value path and to route them through ``format_api_dates``,
 # and by the default ``_get_args`` no-normalize set to bypass string-iterable
 # normalization.
 _DATE_RANGE_PARAMS = frozenset(
@@ -74,7 +74,7 @@ _OPEN_BOUND = ".."
 _DateLike = str | _date | None
 
 
-def _is_blank(dt: _DateLike) -> bool:
+def is_blank(dt: _DateLike) -> bool:
     """True for a None, NaN, empty-string, or ``..`` element.
 
     Each is a notation for an open bound, so ``["2024-01-01", ".."]`` means the
@@ -92,7 +92,7 @@ def _to_datetime(dt: str | _date, *, name: str) -> datetime:
     """
     if isinstance(dt, pd.Timestamp):
         # ``Timestamp.astimezone`` is ``tz_convert`` and requires a zone, so
-        # pass ``_format_one`` a plain ``datetime``.
+        # pass ``format_one`` a plain ``datetime``.
         converted: datetime = dt.to_pydatetime(warn=False)
         return converted
     if isinstance(dt, datetime):
@@ -111,13 +111,13 @@ def _to_datetime(dt: str | _date, *, name: str) -> datetime:
     return parsed
 
 
-def _format_one(dt: _DateLike, *, date: bool, name: str) -> str:
+def format_one(dt: _DateLike, *, date: bool, name: str) -> str:
     """Format a single datetime element for inclusion in the API time arg.
 
     Raises ``ValueError`` naming *name* when the element is not blank and
     cannot be read as a date or datetime.
     """
-    if dt is None or _is_blank(dt):
+    if dt is None or is_blank(dt):
         return _OPEN_BOUND
     parsed = _to_datetime(dt, name=name)
     # As in pandas, a naive value is UTC and an aware one is converted to UTC,
@@ -130,7 +130,7 @@ def _format_one(dt: _DateLike, *, date: bool, name: str) -> str:
     return f"{utc.strftime('%Y-%m-%dT%H:%M:%S')}{fraction}Z"
 
 
-def _coerce_to_list(
+def coerce_to_list(
     datetime_input: str | _date | Sequence[_DateLike],
     name: str = "date input",
 ) -> list[_DateLike]:
@@ -162,7 +162,7 @@ def _split_interval(interval: str, *, name: str) -> tuple[str, str]:
     HTTP 400.
     """
     sides = [side.strip() for side in interval.split("/")]
-    if len(sides) != 2 or any(_DURATION_RE.match(side) for side in sides):
+    if len(sides) != 2 or any(DURATION_RE.match(side) for side in sides):
         raise ValueError(
             f"{name} is not a valid interval: {interval!r}. Pass a start and "
             "an end separated by '/', such as '2024-01-01/2024-12-31', with "
@@ -174,10 +174,10 @@ def _split_interval(interval: str, *, name: str) -> tuple[str, str]:
 
 def _all_blank(items: list[_DateLike]) -> bool:
     """True when every element is None, NaN, the empty string, or ``..``."""
-    return all(_is_blank(dt) for dt in items)
+    return all(is_blank(dt) for dt in items)
 
 
-def _format_api_dates(
+def format_api_dates(
     datetime_input: str | _date | Sequence[_DateLike] | None,
     date: bool = False,
     *,
@@ -256,7 +256,7 @@ def _format_api_dates(
     if datetime_input is None:
         return None
 
-    items = _coerce_to_list(datetime_input, name)
+    items = coerce_to_list(datetime_input, name)
     if len(items) == 1 and isinstance(items[0], str) and "/" in items[0]:
         items = list(_split_interval(items[0], name=name))
 
@@ -271,10 +271,10 @@ def _format_api_dates(
         )
 
     # Pass through a duration ("P7D", "PT36H")
-    if len(items) == 1 and isinstance(items[0], str) and _DURATION_RE.match(items[0]):
+    if len(items) == 1 and isinstance(items[0], str) and DURATION_RE.match(items[0]):
         return items[0]
 
-    formatted = [_format_one(dt, date=date, name=name) for dt in items]
+    formatted = [format_one(dt, date=date, name=name) for dt in items]
     if len(formatted) == 2 and formatted[0] == _OPEN_BOUND:
         formatted[0] = open_start
     return "/".join(formatted)
