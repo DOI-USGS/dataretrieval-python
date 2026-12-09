@@ -20,6 +20,20 @@ AUTO = WaterdataConfiguration(bulk="auto")
 _HUNDRED = [f"USGS-{i:02d}" for i in range(100)]
 
 
+#: The day the routing cases below were written against. An open-ended
+#: ``time`` is measured to now, and whether ``historical`` is needed depends on
+#: it, so the cases pin the clock rather than drift with the calendar.
+_NOW = pd.Timestamp("2026-11-22", tz="UTC")
+
+
+@pytest.fixture
+def frozen_now(monkeypatch):
+    """Make ``pd.Timestamp.now`` return :data:`_NOW`."""
+    monkeypatch.setattr(
+        pd.Timestamp, "now", classmethod(lambda cls, tz=None: _NOW.tz_convert(tz))
+    )
+
+
 @pytest.mark.parametrize(
     ("collection", "kwargs", "max_rows", "expected"),
     [
@@ -131,6 +145,7 @@ _HUNDRED = [f"USGS-{i:02d}" for i in range(100)]
         ("daily", {"parameter_code": "00060"}, None, False),
     ],
 )
+@pytest.mark.usefixtures("frozen_now")
 def test_auto_routes_by_eligibility_and_size(collection, kwargs, max_rows, expected):
     args = _get_args({"convert_type": True, **kwargs}, exclude=set())
     query = _routing._files_query(args, collection, max_rows)
