@@ -28,7 +28,7 @@ classifiers = [
 ]
 dependencies = [
     "httpx2",
-    "pandas>=2.0.0,<4.0.0",
+    "pandas>=3.0.0,<4.0.0",
     # ``waterdata`` imports it directly (``anyio.from_thread.start_blocking_portal``),
     # so it is declared here even though httpx2 installs it transitively.
     "anyio>=4.0",
@@ -93,11 +93,12 @@ doc = [
   # pandas DataFrames. ``geopandas.explore()`` requires ``mapclassify``
   # (alongside ``folium`` + ``matplotlib`` above). The lower bound matches
   # the [nldi] extra.
-  "geopandas>=0.10",
+  "geopandas>=1.1.3",
   "mapclassify",
 ]
 nldi = [
-  'geopandas>=0.10'
+  # 1.1.3 is the first release with geopandas' fixes for pandas 3.
+  'geopandas>=1.1.3'
 ]
 
 [project.urls]
