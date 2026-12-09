@@ -75,7 +75,11 @@ re-exported by ``bulk/_retrieval.py``: ``parse`` (``bulk/_query.py``), which
 makes a ``Query``, and ``read``, which returns its result by running
 ``bulk/_files.py`` (the catalog search and the downloads) and
 ``bulk/_changes.py`` (the change query and the merge). The router,
-``waterdata/_routing.py``, calls the same two. An import contract keeps
+``waterdata/_routing.py``, calls ``read`` too, but makes its ``Query`` with
+``files_query``, which returns ``None`` for a query the files cannot answer,
+so the router does not repeat the list of arguments the files take. Each entry
+point passes ``read`` the remedy for a refused catalog search or file, since
+only it can name the call that pages the API instead. An import contract keeps
 ``waterdata.bulk`` from importing the router or the API getters, so the
 package can be released without them. Nothing in ``bulk``'s private modules is
 public, so its plan, merge, and file handling can change without a

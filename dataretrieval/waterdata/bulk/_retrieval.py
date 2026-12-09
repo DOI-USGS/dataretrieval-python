@@ -44,12 +44,21 @@ from dataretrieval.waterdata.bulk._files import (
     plan_downloads,
     search_catalog,
 )
-from dataretrieval.waterdata.bulk._query import Query, accepts, parse
+from dataretrieval.waterdata.bulk._query import Query, accepts, files_query, parse
 
 if TYPE_CHECKING:
     from dataretrieval._response_metadata import BaseMetadata
 
-__all__ = ["Query", "accepts", "parse", "read"]
+__all__ = [
+    "INSTALL_PYARROW",
+    "Query",
+    "accepts",
+    "files_only_error",
+    "files_query",
+    "has_pyarrow",
+    "parse",
+    "read",
+]
 
 
 #: The install command for pyarrow, which reads the files.
@@ -61,8 +70,30 @@ def has_pyarrow() -> bool:
     return importlib.util.find_spec("pyarrow") is not None
 
 
-def read(query: Query) -> tuple[pd.DataFrame, BaseMetadata]:
+def files_only_error(query: Query) -> ValueError | None:
+    """The error for ``query`` without pyarrow, if only the files can answer it.
+
+    ``None`` when the API accepts the query's ``time``, so a caller without
+    pyarrow can page the API instead.
+    """
+    if query.time_fits_api:
+        return None
+    max_days = query.layout.max_days
+    return ValueError(
+        f"This {query.collection} query needs pyarrow, which is not installed: "
+        f"its time is wider than the {max_days:,} days the API accepts, or has "
+        "an open start, so only the files can answer it. Install it with "
+        f"{INSTALL_PYARROW}, or pass a time of at most {max_days:,} days with a "
+        "start date."
+    )
+
+
+def read(query: Query, *, refused_remedy: str) -> tuple[pd.DataFrame, BaseMetadata]:
     """Return ``(df, md)`` for ``query`` from the files plus the API.
+
+    ``refused_remedy`` is appended to the error for a refused catalog search or
+    file: the call that pages the API instead, which only the entry point the
+    caller used can name.
 
     Raises
     ------
@@ -74,7 +105,7 @@ def read(query: Query) -> tuple[pd.DataFrame, BaseMetadata]:
             "Reading the published files needs pyarrow, which is not installed. "
             f"Install it with {INSTALL_PYARROW}."
         )
-    items, searched = search_catalog(query)
+    items, searched = search_catalog(query, refused_remedy)
     files = plan_downloads(items, skip_historical=not query.needs_historical)
     points = catalog_points(items)
     downloads = Downloads()
@@ -114,7 +145,7 @@ def read(query: Query) -> tuple[pd.DataFrame, BaseMetadata]:
         return complete(pd.DataFrame(), None)
     call = FanOut(
         files,
-        fetcher(downloads, query),
+        fetcher(downloads, query, refused_remedy),
         RetryPolicy.from_configuration(adapter="waterdata"),
         finalize=complete,
         canonical_url=files[0].url,

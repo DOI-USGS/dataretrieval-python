@@ -16,6 +16,14 @@ if TYPE_CHECKING:
 __all__ = ["get_continuous", "get_daily"]
 
 
+def _refused_remedy(collection: str) -> str:
+    """The call that pages the API, for a refused catalog search or file."""
+    return (
+        f"To page the API instead, call waterdata.get_{collection}() inside "
+        "`with dataretrieval.configure(WaterdataConfiguration(bulk='off')):`."
+    )
+
+
 def get_daily(
     monitoring_location_id: str | Iterable[str],
     *,
@@ -120,7 +128,8 @@ def get_daily(
         ...     time="1990-01-01/..",
         ... )
     """
-    return read(parse("daily", _get_args(locals())))
+    query = parse("daily", _get_args(locals()))
+    return read(query, refused_remedy=_refused_remedy("daily"))
 
 
 def get_continuous(
@@ -233,4 +242,5 @@ def get_continuous(
         ...     time="2025-07-01/..",
         ... )
     """
-    return read(parse("continuous", _get_args(locals())))
+    query = parse("continuous", _get_args(locals()))
+    return read(query, refused_remedy=_refused_remedy("continuous"))

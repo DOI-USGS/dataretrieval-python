@@ -23,6 +23,7 @@ __all__ = [
     "Query",
     "accepts",
     "cql_time",
+    "files_query",
     "parse",
 ]
 
@@ -179,6 +180,31 @@ def parse(collection: str, args: dict[str, Any]) -> Query:
     )
     start, end = _time_bounds(args.get("time"), collection)
     return Query(collection, args, _as_list(locations), start, end)
+
+
+def files_query(collection: str, args: dict[str, Any]) -> Query | None:
+    """``args`` as a :class:`Query` if the files can answer it, else ``None``.
+
+    For a caller that pages the API when the files cannot answer, so it need
+    not know which arguments the files take or how :func:`parse` rejects one.
+    The files cannot answer an argument the bulk getters do not take, untyped
+    columns (``convert_type=False``), a query without
+    ``monitoring_location_id``, or a ``time`` they cannot read, such as an ISO
+    8601 duration.
+    """
+    if args.get("convert_type") is False:
+        return None
+    if set(args) - accepts(collection) - {"convert_type"}:
+        return None
+    if not args.get("monitoring_location_id"):
+        return None
+    try:
+        start, end = _time_bounds(args.get("time"), collection)
+    except ValueError:
+        # The only ValueError _time_bounds raises: a ``time`` it cannot read.
+        return None
+    locations = _as_list(args["monitoring_location_id"])
+    return Query(collection, args, locations, start, end)
 
 
 def _time_bounds(
