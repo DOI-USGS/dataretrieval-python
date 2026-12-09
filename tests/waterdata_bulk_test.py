@@ -19,7 +19,7 @@ import pyarrow.parquet as pq
 import pytest
 
 import dataretrieval
-from dataretrieval import waterdata
+from dataretrieval import configuration, waterdata
 from dataretrieval._response_metadata import BaseMetadata
 from dataretrieval.configuration import Configuration
 from dataretrieval.exceptions import HTTPError
@@ -680,14 +680,14 @@ def test_catalog_searches_for_many_locations_are_chunked(httpx_mock, ogc):
 
 
 def _change_query(mp, n_changing, n_missing=0):
-    """The request ``_query_api`` sends, and the chunk count it requests."""
+    """The request ``_query_api`` sends, and the ``parallel_chunks`` it sets."""
     day = pd.Timestamp("2026-11-21 04:00", tz="UTC")
     cutoffs = {f"USGS-{i:08d}": day for i in range(n_changing)}
     missing = {f"USGS-9{i:07d}" for i in range(n_missing)}
     sent = []
 
-    def get(request, collection, *, max_chunks=1):
-        sent.append((request, max_chunks))
+    def get(request, collection):
+        sent.append((request, configuration.parallel_chunks(adapter="waterdata")))
         return pd.DataFrame(), None
 
     mp.setattr(_retrieval, "get_ogc_data", get)
@@ -903,7 +903,8 @@ def test_live_file_layout_is_unchanged(path):
     assert all(prev[1] <= cur[0] for prev, cur in zip(bounds, bounds[1:], strict=False))
 
 
-def test_md_reports_the_url_the_api_getter_reports(httpx_mock):
+def test_md_reports_the_catalog_search_url(httpx_mock):
+    """``md.url`` is a request the call sent: the catalog search, its first."""
     site = "USGS-01"
     httpx_mock.add_response(
         url=SEARCH_RE,
@@ -950,20 +951,17 @@ def test_md_reports_the_url_the_api_getter_reports(httpx_mock):
     }
 
     _, md = bulk.get_daily(**kwargs)
-    _, api = waterdata.get_daily(**kwargs)
 
-    assert md.url == api.url
+    (searched,) = [r for r in httpx_mock.get_requests() if "/stac/" in str(r.url)]
+    assert md.url == str(searched.url)
     # The file download reported the least quota left.
     assert md.header["x-ratelimit-remaining"] == "800"
 
 
 def test_md_query_time_sums_the_search_the_files_and_the_changes():
-    query = _retrieval.parse("daily", {"monitoring_location_id": "USGS-01"})
     changes = BaseMetadata(_response(3, remaining=950))
 
-    md = _retrieval._metadata(
-        query, changes, _response(1, 900), _response(2, 800), None
-    )
+    md = _retrieval._metadata(changes, _response(1, 900), _response(2, 800), None)
 
     assert md.query_time == timedelta(seconds=6)
     assert md.header["x-ratelimit-remaining"] == "800"
@@ -972,19 +970,18 @@ def test_md_query_time_sums_the_search_the_files_and_the_changes():
 def test_md_reports_the_quota_of_the_change_querys_key():
     """With ``stac_api_key``, the files and the catalog count against another
     key, so their remaining quota is not the API's."""
-    query = _retrieval.parse("daily", {"monitoring_location_id": "USGS-01"})
     root = "https://api.waterdata.usgs.gov"
     changes = BaseMetadata(_response(3, 950, url=f"{root}/ogcapi/v1/collections"))
     search = _response(1, 900, url=f"{root}/stac/v0/search")
     files = _response(2, 5, url=f"{root}/stac-files/daily/USGS-01/USGS-01.parquet")
 
     with dataretrieval.configure(Configuration(api_key="api", stac_api_key="files")):
-        md = _retrieval._metadata(query, changes, search, files)
+        md = _retrieval._metadata(changes, search, files)
     assert md.header["x-ratelimit-remaining"] == "950"
 
     # With one key, every request counts against it.
     with dataretrieval.configure(Configuration(api_key="api")):
-        md = _retrieval._metadata(query, changes, search, files)
+        md = _retrieval._metadata(changes, search, files)
     assert md.header["x-ratelimit-remaining"] == "5"
     assert md.query_time == timedelta(seconds=6)
 

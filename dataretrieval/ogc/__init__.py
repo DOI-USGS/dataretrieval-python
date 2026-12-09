@@ -6,7 +6,6 @@ The public facade exposes only the minimal collection-adapter seam:
 - :func:`prepare_request_args`: normalize caller kwargs for the engine.
 - :func:`get_ogc_data`: full orchestrated OGC fetch (chunking + pagination),
   including verbatim-CQL2 queries via its ``cql_body`` parameter.
-- :func:`request_url`: the URL ``get_ogc_data`` reports, without a request.
 
 An adapter that sends its own requests to a related service (the Water Data
 STAC catalog and files) uses the engine's parts that do not depend on the
@@ -31,7 +30,7 @@ from dataretrieval.ogc.dates import (
     format_one,
     is_blank,
 )
-from dataretrieval.ogc.engine import get_ogc_data, request_url
+from dataretrieval.ogc.engine import get_ogc_data
 from dataretrieval.ogc.errors import raise_for_non_200
 from dataretrieval.ogc.filters import cql_in_clause, cql_text_literal
 from dataretrieval.ogc.policy import OgcDialect
@@ -55,6 +54,5 @@ __all__ = [
     "is_blank",
     "prepare_request_args",
     "raise_for_non_200",
-    "request_url",
     "sort_rows",
 ]

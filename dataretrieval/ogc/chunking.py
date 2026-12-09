@@ -202,11 +202,9 @@ def multi_value_chunked(
     Returns
     -------
     Callable
-        A *synchronous* wrapper ``wrapper(args, *, finalize=..., max_chunks=1) ->
+        A *synchronous* wrapper ``wrapper(args, *, finalize=...) ->
         (df, response)`` that executes the underlying plan
-        over the decorated async fetcher. ``max_chunks`` is the maximum number of
-        chunks the caller allows, as ``parallel_chunks(chunks)`` would set; the
-        setting is used instead when it is larger.
+        over the decorated async fetcher.
 
     Raises
     ------
@@ -231,7 +229,6 @@ def multi_value_chunked(
             args: dict[str, Any],
             *,
             finalize: _Finalize = _passthrough_result,
-            max_chunks: int = 1,
         ) -> tuple[pd.DataFrame, Any]:
             limit = _OGC_URL_BYTE_LIMIT if url_limit is None else url_limit
             # Resolve the parallel_chunks setting ``n`` through the configuration
@@ -243,9 +240,7 @@ def multi_value_chunked(
                 args,
                 build_request,
                 limit,
-                max_chunks=max(
-                    max_chunks, _configuration.parallel_chunks(adapter=adapter)
-                ),
+                max_chunks=_configuration.parallel_chunks(adapter=adapter),
             )
             retry_policy = RetryPolicy.from_configuration(adapter=adapter)
             # The concurrency cap is resolved inside ``resume()`` through the

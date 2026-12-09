@@ -67,11 +67,11 @@ from dataretrieval.waterdata.catalog import (
     location_of,
     search,
 )
+from dataretrieval.waterdata.configuration import WaterdataConfiguration
 from dataretrieval.waterdata.utils import (
     _OUTPUT_ID_BY_COLLECTION,
     WATERDATA_DIALECT,
     get_ogc_data,
-    request_url,
 )
 
 __all__ = ["Query", "accepts", "parse", "read"]
@@ -315,7 +315,7 @@ def read(query: Query) -> tuple[pd.DataFrame, BaseMetadata]:
         missing = (set(query.locations) - cutoffs.keys()) | downloads.failed
         api, md = _query_api(query, cutoffs, missing, downloads.gaps())
         return _merge(file_rows, api, query, points), _metadata(
-            query, md, searched, downloaded
+            md, searched, downloaded
         )
 
     if not files:
@@ -678,8 +678,12 @@ def _query_api(
     request["convert_type"] = True
     request["filter"] = " OR ".join(clauses)
     request["filter_lang"] = "cql-text"
-    # One request per clause: the chunker splits a filter at top-level ``OR``.
-    api, md = get_ogc_data(request, query.collection, max_chunks=len(clauses))
+    # One request per clause: the chunker splits a filter at top-level ``OR``,
+    # and never into more chunks than it has clauses, so a larger
+    # ``parallel_chunks`` the caller set changes nothing.
+    chunks = WaterdataConfiguration(parallel_chunks=max(len(clauses), 1))
+    with configuration.configure(chunks):
+        api, md = get_ogc_data(request, query.collection)
     return _within(api, query), md
 
 
@@ -701,18 +705,18 @@ def _within(api: pd.DataFrame, query: Query) -> pd.DataFrame:
 
 
 def _metadata(
-    query: Query, md: BaseMetadata, *responses: httpx2.Response | None
+    md: BaseMetadata, searched: httpx2.Response, *responses: httpx2.Response | None
 ) -> BaseMetadata:
     """``md`` for the whole call, as the API reports a query it splits.
 
-    The URL is the one the API getter sends for the same arguments, and the
+    The URL is the catalog search's, the first request the call sends, and the
     time is every request's summed. The headers are those with the lowest
     remaining quota among the requests sent the change query's key: with
     ``stac_api_key``, the files and their catalog have a count of their own.
     """
     changes = empty_response(200, md.url, md.header, md.query_time)
-    sent = [response for response in (*responses, changes) if response is not None]
-    whole = _combine_chunk_responses(sent, request_url(query.args, query.collection))
+    sent = [r for r in (searched, *responses, changes) if r is not None]
+    whole = _combine_chunk_responses(sent, str(searched.url))
     key = credentials.api_key(changes.url)
     same_key = [r for r in sent if credentials.api_key(r.url) == key]
     return BaseMetadata(

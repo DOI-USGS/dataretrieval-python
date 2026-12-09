@@ -81,10 +81,9 @@ def get_daily(
         The records, sorted as :func:`dataretrieval.waterdata.get_daily`
         sorts them.
     md : :obj:`dataretrieval.utils.BaseMetadata`
-        ``md.url`` is the URL :func:`dataretrieval.waterdata.get_daily` sends
-        for the same arguments, ``md.query_time`` the sum of every request's
-        time, and ``md.header`` the headers reporting the lowest remaining
-        quota.
+        ``md.url`` is the URL of the catalog search, the first request the
+        call sends; ``md.query_time`` the sum of every request's time; and
+        ``md.header`` the headers reporting the lowest remaining quota.
 
     Raises
     ------
@@ -201,10 +200,9 @@ def get_continuous(
         The records, sorted as :func:`dataretrieval.waterdata.get_continuous`
         sorts them.
     md : :obj:`dataretrieval.utils.BaseMetadata`
-        ``md.url`` is the URL :func:`dataretrieval.waterdata.get_continuous`
-        sends for the same arguments, ``md.query_time`` the sum of every
-        request's time, and ``md.header`` the headers reporting the lowest
-        remaining quota.
+        ``md.url`` is the URL of the catalog search, the first request the
+        call sends; ``md.query_time`` the sum of every request's time; and
+        ``md.header`` the headers reporting the lowest remaining quota.
 
     Raises
     ------
