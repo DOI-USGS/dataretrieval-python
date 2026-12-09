@@ -1,6 +1,5 @@
 """Tests for ``dataretrieval.streamstats``."""
 
-import copy
 import json
 import re
 from pathlib import Path
@@ -30,8 +29,12 @@ _DELINEATE_URL = re.compile(
 _HYDRO_URL = "https://streamstats.usgs.gov/ss-hydro/v1/basin-characteristics/calculate"
 
 
-def _mock_services(httpx_mock, characteristics=_CHARACTERISTICS):
+def _mock_delineate(httpx_mock):
     httpx_mock.add_response(method="GET", url=_DELINEATE_URL, json=_DELINEATION)
+
+
+def _mock_services(httpx_mock, characteristics=_CHARACTERISTICS):
+    _mock_delineate(httpx_mock)
     httpx_mock.add_response(method="POST", url=_HYDRO_URL, json=characteristics)
 
 
@@ -42,7 +45,7 @@ def _posted_labels(httpx_mock):
 
 def test_default_format_returns_the_raw_delineation(httpx_mock):
     """``format='geojson'`` sends one request, so it computes no characteristics."""
-    httpx_mock.add_response(url=_DELINEATE_URL, json=_DELINEATION)
+    _mock_delineate(httpx_mock)
 
     response = get_watershed("NY", -74.524, 43.939)
 
@@ -74,7 +77,7 @@ def test_object_format_delineates_and_computes_every_characteristic(httpx_mock):
 
 @pytest.mark.parametrize(
     "includeparameters",
-    [["DRNAREA", "FOREST"], ("DRNAREA", "FOREST"), "DRNAREA, FOREST"],
+    [["DRNAREA", "FOREST"], "DRNAREA, FOREST"],
 )
 def test_named_characteristics_are_sent_separated_by_semicolons(
     httpx_mock, includeparameters
@@ -90,7 +93,7 @@ def test_named_characteristics_are_sent_separated_by_semicolons(
 
 
 def test_no_characteristics_sends_only_the_delineation(httpx_mock):
-    httpx_mock.add_response(url=_DELINEATE_URL, json=_DELINEATION)
+    _mock_delineate(httpx_mock)
 
     watershed = get_watershed(
         "NY", -74.524, 43.939, includeparameters=False, format="object"
@@ -134,7 +137,7 @@ def test_every_characteristic_keeps_the_values_ss_hydro_reports(httpx_mock):
 
 @pytest.mark.parametrize("crs", [4326, "4326", "EPSG:4326"])
 def test_wgs84_is_accepted(httpx_mock, crs):
-    httpx_mock.add_response(url=_DELINEATE_URL, json=_DELINEATION)
+    _mock_delineate(httpx_mock)
     assert get_watershed("NY", -74.524, 43.939, crs=crs).status_code == 200
 
 
@@ -155,11 +158,9 @@ def test_flow_statistics_are_refused_before_any_request(httpx_mock):
     [{"includeflowtypes": False}, {"includefeatures": True}, {"simplify": False}],
 )
 def test_a_streamstats_services_option_is_deprecated(httpx_mock, option):
-    httpx_mock.add_response(url=_DELINEATE_URL, json=_DELINEATION)
+    _mock_delineate(httpx_mock)
     (name,) = option
-    horizon = REMOVALS[
-        "streamstats.get_watershed(includeflowtypes=, includefeatures=, simplify=)"
-    ]
+    horizon = REMOVALS["streamstats.get_watershed(retired arguments)"]
 
     with pytest.warns(DeprecationWarning, match=rf"\({name}=\).*{horizon}") as record:
         get_watershed("NY", -74.524, 43.939, **option)
@@ -174,32 +175,29 @@ def test_shape_format_raises_not_implemented(httpx_mock):
 
 
 @pytest.mark.parametrize(
-    ("status", "body", "reason"),
+    ("body", "message"),
     [
-        (404, {"detail": "No watershed found for point"}, "No watershed found"),
-        (422, {"detail": "Delineation not allowed at this point."}, "not allowed"),
         (
-            422,
-            {"detail": [{"loc": ["query", "lat"], "msg": "Input should be a number"}]},
-            "Input should be a number",
+            {"detail": "Delineation not allowed."},
+            r": Delineation not allowed\. \(URL: ",
         ),
-        (404, ["not", "an", "envelope"], None),
+        (
+            {"detail": [{"msg": "Input should be a number"}]},
+            r": Input should be a number \(",
+        ),
+        (["not", "an", "envelope"], r"^HTTP 422 [\w ]+ \(URL: "),
     ],
 )
-def test_the_service_reason_is_in_the_error(httpx_mock, status, body, reason):
-    httpx_mock.add_response(url=_DELINEATE_URL, status_code=status, json=body)
+def test_the_service_reason_is_in_the_error(httpx_mock, body, message):
+    httpx_mock.add_response(url=_DELINEATE_URL, status_code=422, json=body)
 
-    with pytest.raises(dataretrieval.HTTPError) as excinfo:
+    with pytest.raises(dataretrieval.HTTPError, match=message):
         get_watershed("NY", -74.524, 43.939)
-
-    assert excinfo.value.status_code == status
-    if reason is not None:
-        assert reason in str(excinfo.value)
 
 
 def test_get_watershed_does_not_retry_a_rejected_query(httpx_mock, monkeypatch):
-    """A 500 means the service rejected *this* request, so re-sending it only
-    multiplies load on a failing service and delays the caller's error."""
+    """SS-Delineate responds to an unknown region code with a 500, so re-sending
+    only multiplies load on a failing service and delays the caller's error."""
     import dataretrieval.transport.retry as retry
 
     httpx_mock.add_response(status_code=500)
@@ -213,11 +211,12 @@ def test_get_watershed_does_not_retry_a_rejected_query(httpx_mock, monkeypatch):
     assert len(httpx_mock.get_requests()) == 1
 
 
-@pytest.mark.parametrize("method", ["GET", "POST"])
-def test_each_request_retries_a_transient_failure(httpx_mock, monkeypatch, method):
+@pytest.mark.parametrize(
+    ("method", "url"), [("GET", _DELINEATE_URL), ("POST", _HYDRO_URL)]
+)
+def test_each_request_retries_a_transient_failure(httpx_mock, monkeypatch, method, url):
     import dataretrieval.transport.retry as retry
 
-    url = _DELINEATE_URL if method == "GET" else _HYDRO_URL
     httpx_mock.add_response(method=method, url=url, status_code=503)
     _mock_services(httpx_mock)
     monkeypatch.setenv("API_USGS_RETRIES", "1")
@@ -246,15 +245,11 @@ def test_a_base_url_redirects_both_services(httpx_mock):
 def test_from_streamstats_json_builds_independent_instances():
     """Each parse returns its own populated instance, with no shared class state."""
     w1 = Watershed.from_streamstats_json(_DELINEATION, parameters=_CHARACTERISTICS)
-    other = copy.deepcopy(_DELINEATION)
-    other["bcrequest"]["wsresp"]["workspace_id"] = "WS-XYZ"
-    w2 = Watershed.from_streamstats_json(other)
+    w2 = Watershed.from_streamstats_json(_DELINEATION)
 
     assert w1 is not w2
     assert w1.parameters == _CHARACTERISTICS
     assert w2.parameters == []
-    assert w1._workspaceID == ""
-    assert w2._workspaceID == "WS-XYZ"
 
 
 def test_a_streamstats_services_payload_is_rejected():

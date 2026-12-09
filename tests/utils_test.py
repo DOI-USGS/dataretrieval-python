@@ -571,12 +571,12 @@ def test_retrying_get_maps_invalid_url(monkeypatch):
 
     monkeypatch.setattr(
         _querying,
-        "_get",
+        "_request",
         mock.Mock(side_effect=httpx2.InvalidURL("invalid URL")),
     )
 
     with pytest.raises(exceptions.URLTooLong):
-        _querying._get_with_retry("https://example.invalid")
+        _querying._request_with_retry("GET", "https://example.invalid")
 
 
 class TestFormatDatetime:

@@ -27,8 +27,7 @@ from dataretrieval.exceptions import (
     parse_retry_after,
 )
 from dataretrieval.transport.http import HTTPX_DEFAULTS, USER_AGENT
-from dataretrieval.transport.http import get as _get
-from dataretrieval.transport.http import post as _post
+from dataretrieval.transport.http import request as _request
 from dataretrieval.transport.retry import (
     _GATEWAY_STATUSES,
     RetryPolicy,
@@ -136,7 +135,8 @@ def _single_request_policy(adapter: str | None = None) -> RetryPolicy:
     )
 
 
-def _get_with_retry(
+def _request_with_retry(
+    method: str,
     url: str | httpx2.URL,
     *,
     detail_from: Callable[[httpx2.Response], str | None] | None = None,
@@ -144,51 +144,14 @@ def _get_with_retry(
     adapter: str | None = None,
     **kwargs: Any,
 ) -> httpx2.Response:
-    """GET with status mapping and bounded retry on typed transients."""
-    return _send_with_retry(
-        _get,
-        url,
-        detail_from=detail_from,
-        retry_policy=retry_policy,
-        adapter=adapter,
-        **kwargs,
-    )
+    """Send a request with status mapping and bounded retry on typed transients.
 
-
-def _post_with_retry(
-    url: str | httpx2.URL,
-    *,
-    detail_from: Callable[[httpx2.Response], str | None] | None = None,
-    retry_policy: RetryPolicy | None = None,
-    adapter: str | None = None,
-    **kwargs: Any,
-) -> httpx2.Response:
-    """POST with status mapping and bounded retry on typed transients.
-
-    Only for a request the server does not change state for, since a
-    transient failure re-sends it.
+    A transient failure re-sends the request, so a POST must be one the server
+    does not change state for.
     """
-    return _send_with_retry(
-        _post,
-        url,
-        detail_from=detail_from,
-        retry_policy=retry_policy,
-        adapter=adapter,
-        **kwargs,
-    )
 
-
-def _send_with_retry(
-    send: Callable[..., httpx2.Response],
-    url: str | httpx2.URL,
-    *,
-    detail_from: Callable[[httpx2.Response], str | None] | None,
-    retry_policy: RetryPolicy | None,
-    adapter: str | None,
-    **kwargs: Any,
-) -> httpx2.Response:
     def attempt() -> httpx2.Response:
-        response = send(url, **kwargs)
+        response = _request(method, url, **kwargs)
         _raise_for_status(response, detail_from=detail_from)
         return response
 
@@ -244,7 +207,8 @@ def _query_with_retry(
 
     user_agent = {"user-agent": USER_AGENT}
 
-    response = _get_with_retry(
+    response = _request_with_retry(
+        "GET",
         url,
         params=payload,
         headers=user_agent,

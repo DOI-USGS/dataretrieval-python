@@ -30,7 +30,7 @@ __all__ = [
     "get",
     "network_error",
     "open_async_client",
-    "post",
+    "request",
     "strip_api_key_from_untrusted_host",
     "strip_api_key_from_untrusted_host_async",
 ]
@@ -86,15 +86,11 @@ def network_error(url: str | httpx2.URL, exc: httpx2.TransportError) -> NetworkE
 
 def get(url: str | httpx2.URL, **kwargs: Any) -> httpx2.Response:
     """Issue one guarded synchronous GET and map transport failures."""
-    return _request("GET", url, **kwargs)
+    return request("GET", url, **kwargs)
 
 
-def post(url: str | httpx2.URL, **kwargs: Any) -> httpx2.Response:
-    """Issue one guarded synchronous POST and map transport failures."""
-    return _request("POST", url, **kwargs)
-
-
-def _request(method: str, url: str | httpx2.URL, **kwargs: Any) -> httpx2.Response:
+def request(method: str, url: str | httpx2.URL, **kwargs: Any) -> httpx2.Response:
+    """Issue one guarded synchronous request and map transport failures."""
     client_options: dict[str, Any] = {
         key: kwargs.pop(key)
         for key in ("follow_redirects", "timeout", "transport", "verify")
