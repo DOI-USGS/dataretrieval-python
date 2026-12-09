@@ -26,7 +26,7 @@ from dataretrieval.exceptions import HTTPError
 from dataretrieval.interruptions import FanOutInterrupted, ServiceInterrupted
 from dataretrieval.transport.fanout import empty_response
 from dataretrieval.waterdata import bulk
-from dataretrieval.waterdata.bulk import _retrieval
+from dataretrieval.waterdata.bulk import _changes, _retrieval
 
 SEARCH_RE = re.compile(r"^https://api\.waterdata\.usgs\.gov/stac/v0/search(\?.*)?$")
 FILES = "https://api.waterdata.usgs.gov/stac-files"
@@ -126,7 +126,7 @@ def ogc(monkeypatch):
             return answer, BaseMetadata(_response())
 
     recorder = Recorder()
-    monkeypatch.setattr(_retrieval, "get_ogc_data", recorder)
+    monkeypatch.setattr(_changes, "get_ogc_data", recorder)
     return recorder
 
 
@@ -680,7 +680,7 @@ def test_catalog_searches_for_many_locations_are_chunked(httpx_mock, ogc):
 
 
 def _change_query(mp, n_changing, n_missing=0):
-    """The request ``_query_api`` sends, and the ``parallel_chunks`` it sets."""
+    """The request ``query_api`` sends, and the ``parallel_chunks`` it sets."""
     day = pd.Timestamp("2026-11-21 04:00", tz="UTC")
     cutoffs = {f"USGS-{i:08d}": day for i in range(n_changing)}
     missing = {f"USGS-9{i:07d}" for i in range(n_missing)}
@@ -690,9 +690,9 @@ def _change_query(mp, n_changing, n_missing=0):
         sent.append((request, configuration.parallel_chunks(adapter="waterdata")))
         return pd.DataFrame(), None
 
-    mp.setattr(_retrieval, "get_ogc_data", get)
+    mp.setattr(_changes, "get_ogc_data", get)
     query = _retrieval.parse("daily", {"monitoring_location_id": [*cutoffs]})
-    _retrieval._query_api(query, cutoffs, missing, [])
+    _changes.query_api(query, cutoffs, missing, [])
     ((request, chunks),) = sent
     return request["filter"].split(" OR "), chunks
 
@@ -820,7 +820,7 @@ def test_resuming_an_interrupted_change_query_returns_the_whole_result(
             [{"site": site, "time": "2020-01-02", "value": "2"}]
         ), BaseMetadata(_response())
 
-    monkeypatch.setattr(_retrieval, "get_ogc_data", flaky)
+    monkeypatch.setattr(_changes, "get_ogc_data", flaky)
 
     with pytest.raises(ServiceInterrupted) as excinfo:
         bulk.get_daily(monitoring_location_id=site, skip_geometry=True)
@@ -835,12 +835,12 @@ def test_resuming_an_interrupted_change_query_returns_the_whole_result(
 
 def test_without_geopandas_file_rows_get_the_coordinate_list(monkeypatch):
     """The API's plain-pandas geometry is the GeoJSON coordinate list."""
-    monkeypatch.setattr(_retrieval, "GEOPANDAS", False)
+    monkeypatch.setattr(_changes, "GEOPANDAS", False)
     api = pd.DataFrame({"geometry": [[-74.5, 41.9]], "monitoring_location_id": ["A"]})
     rows = pd.DataFrame({"monitoring_location_id": ["A", "B"]})
     points = {"A": {"type": "Point", "coordinates": [-74.5, 41.9]}}
 
-    out = _retrieval._with_geometry(rows, api, points)
+    out = _changes._with_geometry(rows, api, points)
 
     assert type(out) is pd.DataFrame
     assert out["geometry"].iloc[0] == [-74.5, 41.9]
@@ -961,7 +961,7 @@ def test_md_reports_the_catalog_search_url(httpx_mock):
 def test_md_query_time_sums_the_search_the_files_and_the_changes():
     changes = BaseMetadata(_response(3, remaining=950))
 
-    md = _retrieval._metadata(changes, _response(1, 900), _response(2, 800), None)
+    md = _changes.call_metadata(changes, _response(1, 900), _response(2, 800), None)
 
     assert md.query_time == timedelta(seconds=6)
     assert md.header["x-ratelimit-remaining"] == "800"
@@ -976,12 +976,12 @@ def test_md_reports_the_quota_of_the_change_querys_key():
     files = _response(2, 5, url=f"{root}/stac-files/daily/USGS-01/USGS-01.parquet")
 
     with dataretrieval.configure(Configuration(api_key="api", stac_api_key="files")):
-        md = _retrieval._metadata(changes, search, files)
+        md = _changes.call_metadata(changes, search, files)
     assert md.header["x-ratelimit-remaining"] == "950"
 
     # With one key, every request counts against it.
     with dataretrieval.configure(Configuration(api_key="api")):
-        md = _retrieval._metadata(changes, search, files)
+        md = _changes.call_metadata(changes, search, files)
     assert md.header["x-ratelimit-remaining"] == "5"
     assert md.query_time == timedelta(seconds=6)
 
