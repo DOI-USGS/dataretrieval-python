@@ -64,6 +64,7 @@ from dataretrieval.combining import (
 from dataretrieval.interruptions import (
     FanOutInterrupted,
     _classify_chunk_error,
+    _rebind,
     _walk_causes,
 )
 from dataretrieval.transport.http import network_error, open_async_client
@@ -654,7 +655,7 @@ class FanOut(Generic[_Chunk]):
         try:
             return self.finalize(*self._combine_raw())
         except FanOutInterrupted as e:
-            e._bind(self)
+            _rebind(e, self)
             raise
 
 

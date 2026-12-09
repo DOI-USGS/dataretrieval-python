@@ -136,9 +136,7 @@ class FanOutInterrupted(DataRetrievalError):
     def _bind(self, call: FanOut[Any] | None) -> None:
         """Make ``call`` the one to resume, and snapshot its partial state.
 
-        :class:`~dataretrieval.transport.fanout.FanOut` calls this when its
-        ``finalize`` callback sends requests of its own and they are interrupted,
-        so that resuming the call runs the callback again.
+        See :func:`_rebind`.
         """
         self.call = call
         # Snapshot partial state at raise time so the exception stays a stable record of
@@ -321,6 +319,16 @@ def _classify_transient(
             return None
         return ServiceInterrupted, None
     return None
+
+
+def _rebind(exc: FanOutInterrupted, call: FanOut[Any]) -> None:
+    """Make ``call`` the one ``exc`` resumes, with ``call``'s partial state.
+
+    :class:`~dataretrieval.transport.fanout.FanOut` calls this when its
+    ``finalize`` callback sends requests of its own and they are interrupted, so
+    that resuming the call runs the callback again.
+    """
+    exc._bind(call)
 
 
 def _classify_chunk_error(
