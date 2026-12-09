@@ -38,8 +38,6 @@ column uses with pandas 3:
     >>> df["monitoring_location_id"].dtype.storage
     'pyarrow'
 
-pandas 2 stores text as ``object`` whether or not pyarrow is installed.
-
 
 Converting to Arrow dtypes
 **************************
@@ -73,9 +71,7 @@ NumPy types. To reduce memory further, convert the columns other than
     daily_id                                 string[pyarrow]
     dtype: object
 
-The conversion reduces the result above to 2.3 MiB. The listing is from
-pandas 3. With pandas 2, the time columns are ``timestamp[ns][pyarrow]`` and
-``timestamp[ns, tz=UTC][pyarrow]``, and the other types are the same.
+The conversion reduces the result above to 2.3 MiB.
 
 - ``convert_dtypes`` turns a float column whose values are all whole numbers
   into an integer column. ``to_arrow`` then casts the float columns to

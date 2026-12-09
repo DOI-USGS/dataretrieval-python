@@ -246,3 +246,6 @@ future query parameter containing it would have been blocked by that message.
 ``dataretrieval/credentials.py`` records the exclusion at the
 predicate. The decision the clause makes (credential-shaped names never reach
 a URL) is unchanged.
+
+The ``tomllib`` clauses were corrected when ``requires-python`` moved to
+``>=3.11`` and the ``tomli`` backport was dropped.
