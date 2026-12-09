@@ -38,7 +38,7 @@ def _error_body(resp: httpx2.Response) -> str:
           ``"<status>: <reason>."``, except **403**, which names both the
           credential and the server-limit cause.
 
-    :func:`_raise_for_non_200` appends ``" (URL: ...)"`` to whatever this
+    :func:`raise_for_non_200` appends ``" (URL: ...)"`` to whatever this
     returns.
     """
     status = resp.status_code
@@ -115,7 +115,7 @@ def _url_suffix(resp: httpx2.Response) -> str:
     return "" if url is None else f" (URL: {url})"
 
 
-def _raise_for_non_200(resp: httpx2.Response) -> None:
+def raise_for_non_200(resp: httpx2.Response) -> None:
     """
     Raise a typed exception for any non-200 response.
 

@@ -35,7 +35,7 @@ import httpx2
 import pandas as pd
 
 import dataretrieval.ogc.chunking as chunking
-from dataretrieval.ogc.errors import _raise_for_non_200
+from dataretrieval.ogc.errors import raise_for_non_200
 from dataretrieval.ogc.policy import (
     DEFAULT_DIALECT,
     OgcDialect,
@@ -209,7 +209,7 @@ async def _walk_pages(
         ),
         follow_up=follow_up,
         client=client,
-        raise_for_status=_raise_for_non_200,
+        raise_for_status=raise_for_non_200,
         row_cap=row_cap,
     )
 

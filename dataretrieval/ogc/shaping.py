@@ -348,7 +348,7 @@ def _warn_unparsed(raw: pd.Series, parsed: pd.Series, col: str, kind: str) -> No
         )
 
 
-def _sort_rows(df: pd.DataFrame, dialect: OgcDialect) -> pd.DataFrame:
+def sort_rows(df: pd.DataFrame, dialect: OgcDialect) -> pd.DataFrame:
     """
     Sorts rows by the API ``dialect``'s ``sort_cols`` (in priority order).
 
@@ -461,7 +461,7 @@ def _finalize_ogc(
     if convert_type:
         frame = _type_cols(frame, dialect)
     frame = _arrange_cols(frame, properties, output_id, extra_id_cols)
-    frame = _sort_rows(frame, dialect)
+    frame = sort_rows(frame, dialect)
     if max_rows is not None:
         frame = frame.head(max_rows)
     return frame, BaseMetadata(response)

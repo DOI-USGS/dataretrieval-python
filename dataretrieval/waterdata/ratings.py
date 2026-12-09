@@ -20,8 +20,7 @@ import pandas as pd
 
 from dataretrieval._validation import render_options
 from dataretrieval.exceptions import DataRetrievalError, SkippedRatingWarning
-from dataretrieval.ogc.errors import _raise_for_non_200
-from dataretrieval.ogc.requests import _check_monitoring_location_id
+from dataretrieval.ogc import check_monitoring_location_id, raise_for_non_200
 from dataretrieval.rdb import extract_rdb_comment, read_rdb
 from dataretrieval.transport.fanout import FanOut, active_client, empty_response
 from dataretrieval.transport.http import (
@@ -171,7 +170,7 @@ def get_ratings(
         ... )
 
     """
-    monitoring_location_id = _check_monitoring_location_id(monitoring_location_id)
+    monitoring_location_id = check_monitoring_location_id(monitoring_location_id)
     file_types = _as_list(file_type)
     _validate_file_types(file_types)
     time_str = format_time(time, service="rating-curve")
@@ -258,7 +257,7 @@ async def _fetch_rating(
     if session is None:
         raise RuntimeError("_fetch_rating must run inside a FanOut run.")
     response = await session.get(href, headers=headers)
-    _raise_for_non_200(response)
+    raise_for_non_200(response)
 
     if file_path is not None:
         await anyio.to_thread.run_sync(

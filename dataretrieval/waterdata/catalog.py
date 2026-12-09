@@ -27,9 +27,14 @@ from urllib.parse import quote_plus
 import httpx2
 import pandas as pd
 
-from dataretrieval.ogc.dates import _DURATION_RE, _coerce_to_list, _format_api_dates
-from dataretrieval.ogc.errors import _raise_for_non_200
-from dataretrieval.ogc.filters import _cql_in_clause, _cql_text_literal
+from dataretrieval.ogc import (
+    DURATION_RE,
+    coerce_to_list,
+    cql_in_clause,
+    cql_text_literal,
+    format_api_dates,
+    raise_for_non_200,
+)
 from dataretrieval.transport.http import _try_build, default_headers
 from dataretrieval.transport.links import resolve_next_url
 from dataretrieval.transport.pagination import run_paginated
@@ -91,14 +96,14 @@ def format_time(time: Any, *, service: str) -> str | None:
     """
     if time is None:
         return None
-    # ``_coerce_to_list`` keeps a lone ``date``/``Timestamp`` whole.
-    values = _coerce_to_list(time, "time")
-    if any(isinstance(v, str) and _DURATION_RE.match(v) for v in values):
+    # ``coerce_to_list`` keeps a lone ``date``/``Timestamp`` whole.
+    values = coerce_to_list(time, "time")
+    if any(isinstance(v, str) and DURATION_RE.match(v) for v in values):
         raise ValueError(
             "ISO 8601 durations (e.g. 'P7D') are not supported in `time` "
             f"for the {service} service. Provide a date or interval instead."
         )
-    return _format_api_dates(
+    return format_api_dates(
         time,
         name="time",
         single_value_hint="an instant ('2020-01-01')",
@@ -178,7 +183,7 @@ def _run_search(
         [_search_request(p) for p in params],
         parse_response=parse_response,
         follow_up=follow_up,
-        raise_for_status=_raise_for_non_200,
+        raise_for_status=raise_for_non_200,
         client_options={"verify": ssl_check},
         service=service,
         adapter="waterdata",
@@ -299,7 +304,7 @@ def _chunk_in_filters(
     page = max(1, base["limit"])
 
     def build(chunk: Sequence[str]) -> str:
-        ids = _cql_in_clause(_ID_PROPERTY, chunk, remedy=_ID_REMEDY)
+        ids = cql_in_clause(_ID_PROPERTY, chunk, remedy=_ID_REMEDY)
         return f"{ids} AND {condition}" if condition else ids
 
     rest = _require_url_fits(base, build([]), remedy=remedy)
@@ -309,7 +314,7 @@ def _chunk_in_filters(
     chunks: list[list[str]] = [[]]
     used = 0
     for value in unique:
-        cost = _encoded_length(_cql_text_literal(value, remedy=_ID_REMEDY)) + separator
+        cost = _encoded_length(cql_text_literal(value, remedy=_ID_REMEDY)) + separator
         if chunks[-1] and (used + cost - separator > budget or len(chunks[-1]) >= page):
             chunks.append([])
             used = 0
