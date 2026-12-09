@@ -13,11 +13,15 @@ from dataretrieval.waterdata.utils import _get_args
 if TYPE_CHECKING:
     from dataretrieval._response_metadata import BaseMetadata
 
-__all__ = ["get_continuous", "get_daily"]
+__all__ = ["get_continuous", "get_daily", "refused_remedy"]
 
 
-def _refused_remedy(collection: str) -> str:
-    """The call that pages the API, for a refused catalog search or file."""
+def refused_remedy(collection: str) -> str:
+    """The call that pages the API, for a refused catalog search or file.
+
+    The same call is right whether the caller used a bulk getter or the
+    ``waterdata`` getter under ``"auto"``, so the router uses it too.
+    """
     return (
         f"To page the API instead, call waterdata.get_{collection}() inside "
         "`with dataretrieval.configure(WaterdataConfiguration(bulk='off')):`."
@@ -129,7 +133,7 @@ def get_daily(
         ... )
     """
     query = parse("daily", _get_args(locals()))
-    return read(query, refused_remedy=_refused_remedy("daily"))
+    return read(query, refused_remedy=refused_remedy("daily"))
 
 
 def get_continuous(
@@ -243,4 +247,4 @@ def get_continuous(
         ... )
     """
     query = parse("continuous", _get_args(locals()))
-    return read(query, refused_remedy=_refused_remedy("continuous"))
+    return read(query, refused_remedy=refused_remedy("continuous"))

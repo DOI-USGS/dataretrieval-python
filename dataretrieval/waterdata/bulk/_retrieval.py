@@ -44,7 +44,7 @@ from dataretrieval.waterdata.bulk._files import (
     plan_downloads,
     search_catalog,
 )
-from dataretrieval.waterdata.bulk._query import Query, accepts, files_query, parse
+from dataretrieval.waterdata.bulk._query import Query, accepts, parse
 
 if TYPE_CHECKING:
     from dataretrieval._response_metadata import BaseMetadata
@@ -54,7 +54,6 @@ __all__ = [
     "Query",
     "accepts",
     "files_only_error",
-    "files_query",
     "has_pyarrow",
     "parse",
     "read",

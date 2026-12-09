@@ -20,11 +20,11 @@ from typing import TYPE_CHECKING, Any
 import pandas as pd
 
 from dataretrieval import configuration
+from dataretrieval.waterdata.bulk._getters import refused_remedy
+from dataretrieval.waterdata.bulk._query import Query, files_query
 from dataretrieval.waterdata.bulk._retrieval import (
     INSTALL_PYARROW,
-    Query,
     files_only_error,
-    files_query,
     has_pyarrow,
     read,
 )
@@ -99,8 +99,11 @@ def get_data(
     query = None if max_rows is not None else files_query(collection, args)
     if query is not None and _prefers_files(query):
         if has_pyarrow():
-            return read(query, refused_remedy=_refused_remedy(collection))
-        _warn_without_pyarrow(query)
+            return read(query, refused_remedy=refused_remedy(collection))
+        error = files_only_error(query)
+        if error is not None:
+            raise error
+        _warn_without_pyarrow()
     answer = get_ogc_data(args, collection, max_rows=max_rows)
     return _without_id(answer, args, collection)
 
@@ -152,23 +155,8 @@ def _without_id(
     return df.drop(columns=column, errors="ignore"), md
 
 
-def _refused_remedy(collection: str) -> str:
-    """The call that pages the API, for a refused catalog search or file."""
-    return (
-        f"To page the API instead, run this waterdata.get_{collection}() call "
-        "inside `with dataretrieval.configure(WaterdataConfiguration(bulk='off')):`."
-    )
-
-
-def _warn_without_pyarrow(query: Query) -> None:
-    """Warn that a query for the files pages the API instead.
-
-    Raises ``ValueError`` before any request for a ``time`` the API rejects,
-    which only the files can serve.
-    """
-    error = files_only_error(query)
-    if error is not None:
-        raise error
+def _warn_without_pyarrow() -> None:
+    """Warn that a query for the files pages the API instead."""
     warnings.warn(
         "The bulk setting sent this query to the published files, but reading "
         "them needs pyarrow, which is not installed, so it paged the API. "
