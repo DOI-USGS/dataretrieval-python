@@ -15,14 +15,12 @@ layer for OGC helpers (ADR 0003).
 
 from __future__ import annotations
 
-import functools
 import json
-from collections.abc import Callable, Mapping
-from typing import TYPE_CHECKING, Any, TypeVar
+from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 
-from dataretrieval._deprecation import warn_deprecated
+from dataretrieval._deprecation import _accept_legacy_kwargs
 from dataretrieval.codes.states import apply_state
 from dataretrieval.credentials import refuse_credential_keywords
 from dataretrieval.ogc import OgcDialect, prepare_request_args
@@ -293,71 +291,6 @@ def get_ogc_data(
         # does not distinguish the two adapters (ADR 0010).
         adapter="waterdata",
     )
-
-
-_R = TypeVar("_R")
-
-
-def _accept_legacy_kwargs(
-    mapping: Mapping[str, str],
-    *,
-    detail: str = "",
-    removal: str | None = None,
-) -> Callable[[Callable[..., _R]], Callable[..., _R]]:
-    """Accept deprecated keyword-argument names on the decorated function.
-
-    Translates them to their modern equivalents and emits a
-    :class:`DeprecationWarning`.
-
-    ``mapping`` maps each deprecated keyword name to the new keyword name the
-    wrapped function expects (e.g. ``{"stateFips": "state_code"}``). When a
-    caller passes a deprecated name, it is renamed to the new name before the
-    wrapped function is invoked and a ``DeprecationWarning`` naming the
-    replacement is emitted. Callers that already use the new names are
-    unaffected (no warning, no overhead beyond the wrapper call).
-
-    The wrapped function's return type is preserved; its parameter list is
-    intentionally relaxed (the wrapper accepts the extra deprecated names),
-    so static checkers won't flag legacy call sites.
-
-    ``removal`` is the published horizon (from
-    :data:`~dataretrieval._deprecation.REMOVALS`); ``None`` is rendered as "a future
-    release". ``detail`` appends a sentence to the warning. The default message states
-    only that the name changed; a rename with a reason to state (a spec that names the
-    value differently, a removal date) passes it here.
-
-    Raises
-    ------
-    TypeError
-        If both a deprecated name and its modern equivalent are supplied for the same
-        argument (ambiguous), matching Python's "got multiple values for argument"
-        error.
-    """
-
-    def decorator(func: Callable[..., _R]) -> Callable[..., _R]:
-        @functools.wraps(func)
-        def wrapper(*args: Any, **kwargs: Any) -> _R:
-            for old_name, new_name in mapping.items():
-                if old_name not in kwargs:
-                    continue
-                if new_name in kwargs:
-                    raise TypeError(
-                        f"{func.__name__}() received both {old_name!r} "
-                        f"(deprecated) and {new_name!r}; pass only {new_name!r}."
-                    )
-                warn_deprecated(
-                    f"The {old_name!r} argument",
-                    replacement=repr(new_name),
-                    removal=removal,
-                    detail=detail,
-                    stacklevel=2,
-                )
-                kwargs[new_name] = kwargs.pop(old_name)
-            return func(*args, **kwargs)
-
-        return wrapper
-
-    return decorator
 
 
 __all__ = [

@@ -45,7 +45,7 @@ import pandas as pd
 
 from dataretrieval import configuration as _configuration
 from dataretrieval._csv import read_code_csv
-from dataretrieval._querying import _raise_for_status, to_str
+from dataretrieval._querying import _json_detail, _raise_for_status, to_str
 from dataretrieval._response_metadata import BaseMetadata
 from dataretrieval._validation import render_options, require_exactly_one
 from dataretrieval.codes.states import to_state
@@ -446,11 +446,7 @@ def _nwdc_error_detail(response: httpx2.Response) -> str | None:
     to :func:`~dataretrieval.utils._raise_for_status` as ``detail_from`` so the
     service's wording appears in the typed error message.
     """
-    try:
-        body = response.json()
-    except ValueError:
-        return None
-    detail = body.get("detail") if isinstance(body, dict) else None
+    detail = _json_detail(response)
     if not isinstance(detail, str):
         # A validation envelope gives ``detail`` as a list of error objects;
         # only a string can appear in a message.
