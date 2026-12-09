@@ -67,7 +67,9 @@ def get_daily(
     records changed since from the API. The Water Data ``bulk`` setting
     chooses: ``"auto"`` (the default), or ``"off"`` to always page the API::
 
-        with dataretrieval.configure(WaterdataConfiguration(bulk="off")):
+        with dataretrieval.configure(
+            waterdata.WaterdataConfiguration(bulk="off")
+        ):
             df, md = waterdata.get_daily(monitoring_location_id=sites)
 
     :func:`dataretrieval.waterdata.bulk.get_daily` reads the files for every
@@ -323,7 +325,9 @@ def get_continuous(
     records changed since from the API. The Water Data ``bulk`` setting
     chooses: ``"auto"`` (the default), or ``"off"`` to always page the API::
 
-        with dataretrieval.configure(WaterdataConfiguration(bulk="off")):
+        with dataretrieval.configure(
+            waterdata.WaterdataConfiguration(bulk="off")
+        ):
             df, md = waterdata.get_continuous(monitoring_location_id=sites)
 
     :func:`dataretrieval.waterdata.bulk.get_continuous` reads the files for every

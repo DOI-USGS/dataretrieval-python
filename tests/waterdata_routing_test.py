@@ -14,8 +14,8 @@ import pytest
 import dataretrieval
 from dataretrieval import waterdata
 from dataretrieval.exceptions import HTTPError
+from dataretrieval.interruptions import ServiceInterrupted
 from dataretrieval.waterdata import WaterdataConfiguration, _routing
-from dataretrieval.waterdata.bulk import _query
 from dataretrieval.waterdata.utils import _get_args
 
 AUTO = WaterdataConfiguration(bulk="auto")
@@ -145,6 +145,14 @@ def frozen_now(monkeypatch):
             False,
         ),
         ("daily", {"monitoring_location_id": _HUNDRED}, 10, False),
+        # An empty parameter list filters nothing, so it counts as no
+        # parameter: a hundred locations' whole record.
+        (
+            "daily",
+            {"monitoring_location_id": _HUNDRED, "parameter_code": []},
+            None,
+            True,
+        ),
         # No locations: the files are per location.
         ("daily", {"parameter_code": "00060"}, None, False),
     ],
@@ -152,11 +160,7 @@ def frozen_now(monkeypatch):
 @pytest.mark.usefixtures("frozen_now")
 def test_auto_routes_by_eligibility_and_size(collection, kwargs, max_rows, expected):
     args = _get_args({"convert_type": True, **kwargs}, exclude=set())
-    query = None if max_rows is not None else _query.files_query(collection, args)
-    if query is None:  # only the API accepts it
-        assert expected is False
-    else:
-        assert _routing._prefers_files(query) is expected
+    assert (_routing._files_route(args, collection, max_rows) is not None) is expected
 
 
 def _route_recorder(monkeypatch):
@@ -287,3 +291,50 @@ def test_the_pyarrow_warning_names_the_caller_through_a_wrapper(monkeypatch):
     with dataretrieval.configure(AUTO), pytest.warns(UserWarning) as caught:
         waterdata.get_daily(monitoring_location_id=_HUNDRED)
     assert caught[0].filename == __file__
+
+
+class _InterruptedCall:
+    """A call the API path raised with: ``resume`` interrupts ``fails`` times."""
+
+    def __init__(self, fails=0):
+        self.fails = fails
+        self.partial_frame = pd.DataFrame({"id": ["u"]})
+        self.partial_response = None
+
+    def resume(self):
+        if self.fails:
+            self.fails -= 1
+            raise ServiceInterrupted(completed_chunks=1, total_chunks=2, call=self)
+        return pd.DataFrame({"value": [1.0], "daily_id": ["u"]}), "md"
+
+
+@pytest.mark.parametrize("fails", [0, 1], ids=["resumed", "interrupted_again"])
+def test_auto_resumes_an_interrupted_api_call_without_the_id(monkeypatch, fails):
+    """The columns do not depend on whether the call was interrupted."""
+    inner = _InterruptedCall(fails)
+
+    def interrupted(args, collection, max_rows=None):
+        raise ServiceInterrupted(completed_chunks=1, total_chunks=2, call=inner)
+
+    monkeypatch.setattr(_routing, "get_ogc_data", interrupted)
+    with dataretrieval.configure(AUTO), pytest.raises(ServiceInterrupted) as excinfo:
+        waterdata.get_daily(monitoring_location_id="USGS-01", time="2026-01-01")
+    call = excinfo.value.call
+    if fails:
+        with pytest.raises(ServiceInterrupted) as again:
+            call.resume()
+        call = again.value.call
+    df, _ = call.resume()
+    assert "daily_id" not in df.columns
+    assert call.partial_frame is inner.partial_frame
+    assert call.partial_response is inner.partial_response
+
+
+def test_an_interruption_without_a_call_is_raised_as_it_is(monkeypatch):
+    def interrupted(args, collection, max_rows=None):
+        raise ServiceInterrupted(completed_chunks=0, total_chunks=1)
+
+    monkeypatch.setattr(_routing, "get_ogc_data", interrupted)
+    with dataretrieval.configure(AUTO), pytest.raises(ServiceInterrupted) as excinfo:
+        waterdata.get_daily(monitoring_location_id="USGS-01", time="2026-01-01")
+    assert excinfo.value.call is None
