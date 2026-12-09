@@ -112,14 +112,30 @@ def test_no_characteristics_sends_only_the_delineation(httpx_mock, includeparame
     assert len(httpx_mock.get_requests()) == 1
 
 
-def test_a_response_of_another_shape_raises_before_ss_hydro(httpx_mock):
-    point_only = json.loads(json.dumps(_DELINEATION))
-    (group,) = point_only["bcrequest"]["wsresp"]["featurecollection"]
+def _point_only():
+    delineation = json.loads(json.dumps(_DELINEATION))
+    (group,) = delineation["bcrequest"]["wsresp"]["featurecollection"]
     del group[1]
-    httpx_mock.add_response(method="GET", url=_DELINEATE_URL, json=point_only)
+    return {"json": delineation}
 
-    with pytest.raises(ValueError, match="not an SS-Delineate response"):
-        get_watershed("NY", -74.524, 43.939, format="object")
+
+@pytest.mark.parametrize(
+    "body", [_point_only(), {"text": "<html>Down for maintenance</html>"}]
+)
+@pytest.mark.parametrize(
+    "fetch",
+    [
+        lambda: get_watershed("NY", -74.524, 43.939, format="object"),
+        lambda: Watershed("NY", -74.524, 43.939),
+    ],
+    ids=["get_watershed", "Watershed"],
+)
+def test_a_response_with_no_delineation_raises_before_ss_hydro(httpx_mock, fetch, body):
+    """A changed service response is a service failure, not a bad argument."""
+    httpx_mock.add_response(method="GET", url=_DELINEATE_URL, **body)
+
+    with pytest.raises(dataretrieval.DataRetrievalError, match="format='geojson'"):
+        fetch()
     assert httpx_mock.get_requests(method="POST") == []
 
 
@@ -274,11 +290,11 @@ def test_a_base_url_redirects_both_services(httpx_mock):
 
 def test_from_streamstats_json_builds_independent_instances():
     """Each parse returns its own populated instance, with no shared class state."""
-    w1 = Watershed.from_streamstats_json(_DELINEATION, parameters=_CHARACTERISTICS)
+    w1 = Watershed.from_streamstats_json(_DELINEATION)
     w2 = Watershed.from_streamstats_json(_DELINEATION)
+    w1.parameters.append({"code": "DRNAREA"})
 
     assert w1 is not w2
-    assert w1.parameters == _CHARACTERISTICS
     assert w2.parameters == []
 
 

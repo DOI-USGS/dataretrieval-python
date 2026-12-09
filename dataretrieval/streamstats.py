@@ -213,6 +213,9 @@ def get_watershed(
         If ``crs`` is not 4326, if ``includeflowtypes`` is true, or if
         SS-Hydro did not compute a basin characteristic that
         ``includeparameters`` names.
+    DataRetrievalError
+        For ``format='object'``, if the SS-Delineate response has no
+        delineation point and basin polygon.
 
     Examples
     --------
@@ -256,10 +259,13 @@ def get_watershed(
         return response
 
     # format == "object" (and any other value): parse into a Watershed.
-    # Parse first, so a response of another shape raises the ValueError from
-    # _populate before SS-Hydro is called.
-    delineation = response.json()
-    watershed = Watershed.from_streamstats_json(delineation)
+    # Parse first, so a response of another shape raises before SS-Hydro is
+    # called.
+    try:
+        delineation = response.json()
+        watershed = Watershed.from_streamstats_json(delineation)
+    except ValueError as exc:
+        raise _unreadable_response(response) from exc
     watershed.parameters = _basin_characteristics(delineation, includeparameters)
     return watershed
 
@@ -308,6 +314,17 @@ def _delineate(rcode: str, xlocation: float, ylocation: float) -> httpx2.Respons
         "GET",
         f"ss-delineate/v1/delineate/sshydro/{quote(rcode, safe='')}",
         params={"lat": ylocation, "lon": xlocation},
+    )
+
+
+def _unreadable_response(response: httpx2.Response) -> DataRetrievalError:
+    """The error for an SS-Delineate response with no delineation in it."""
+    return DataRetrievalError(
+        "SS-Delineate returned a response with no delineation point and basin "
+        f"polygon (URL: {response.url}). The service may have changed its "
+        "response. Pass format='geojson' to receive the raw response, and "
+        "report the change at "
+        "https://github.com/DOI-USGS/dataretrieval-python/issues."
     )
 
 
@@ -399,31 +416,35 @@ class Watershed:
         Computes every basin characteristic of the region and parses both
         responses onto this instance.
         """
-        delineation = _delineate(rcode, xlocation, ylocation).json()
-        self._populate(delineation, [])
+        response = _delineate(rcode, xlocation, ylocation)
+        try:
+            delineation = response.json()
+            self._populate(delineation)
+        except ValueError as exc:
+            raise _unreadable_response(response) from exc
         self.parameters = _basin_characteristics(delineation, True)
 
     @classmethod
-    def from_streamstats_json(
-        cls,
-        streamstats_json: dict[str, Any],
-        parameters: list[dict[str, Any]] | None = None,
-    ) -> Watershed:
+    def from_streamstats_json(cls, streamstats_json: dict[str, Any]) -> Watershed:
         """Create a :class:`Watershed` from a parsed SS-Delineate response.
 
         No new request is issued. ``streamstats_json`` is the JSON body of
-        ``get_watershed(..., format='geojson')``, and ``parameters`` the basin
-        characteristics already computed for it, if any. Builds a new instance
-        (via ``__new__``, so the network-fetching ``__init__`` is bypassed)
-        and populates it; each call returns an independent object.
+        ``get_watershed(..., format='geojson')``, which has no basin
+        characteristics, so ``parameters`` is empty; ``get_watershed(...,
+        format='object')`` computes them. Builds a new instance (via
+        ``__new__``, so the network-fetching ``__init__`` is bypassed) and
+        populates it; each call returns an independent object.
+
+        Raises
+        ------
+        ValueError
+            If ``streamstats_json`` has no delineation point and basin polygon.
         """
         self = cls.__new__(cls)
-        self._populate(streamstats_json, [] if parameters is None else parameters)
+        self._populate(streamstats_json)
         return self
 
-    def _populate(
-        self, delineation: dict[str, Any], parameters: list[dict[str, Any]]
-    ) -> None:
+    def _populate(self, delineation: dict[str, Any]) -> None:
         """Extract watershed fields from ``delineation`` onto this instance."""
         try:
             wsresp = delineation["bcrequest"]["wsresp"]
@@ -436,15 +457,12 @@ class Watershed:
             self.watershed_polygon = features["globalwatershed"]
         except (KeyError, TypeError) as exc:
             raise ValueError(
-                "The delineation has no bcrequest.wsresp.featurecollection with "
-                "the globalwatershedpoint and globalwatershed features, so it is "
-                "not an SS-Delineate response. Watershed.from_streamstats_json "
-                "accepts the JSON body of get_watershed(..., format='geojson'). "
-                "If get_watershed raised this, SS-Delineate has changed its "
-                "response, so report it at "
-                "https://github.com/DOI-USGS/dataretrieval-python/issues."
+                "streamstats_json is not an SS-Delineate response: it has no "
+                "bcrequest.wsresp.featurecollection with the globalwatershedpoint "
+                "and globalwatershed features. Pass the JSON body of "
+                "get_watershed(..., format='geojson')."
             ) from exc
-        self.parameters = parameters
+        self.parameters = []
         self._workspaceID = wsresp.get("workspace_id", "")
 
 
