@@ -316,13 +316,11 @@ def _type_cols(df: pd.DataFrame, dialect: OgcDialect) -> pd.DataFrame:
 def _parse_datetimes(raw: pd.Series) -> pd.Series:
     """Parse *raw* as ISO 8601, coercing unparseable values to ``NaT``.
 
-    An inferred format is read from the first value, so in a column that mixes
-    forms (whole and fractional seconds, a date and a date-time, ``T`` and a
-    space) every value of the other form became ``NaT``; ISO 8601 parses each.
-    The ISO 8601 parse raises for a column that mixes naive and offset values,
-    so that column is parsed with the inferred format, as before, which sets the
-    values unlike the first to ``NaT``. A column that mixes UTC offsets raises
-    ``ValueError`` from both parses, as it did before.
+    ISO 8601 accepts a column that mixes forms (whole and fractional seconds, a
+    date and a date-time, ``T`` and a space). A column that mixes naive and
+    offset values is parsed with a format inferred from its first value, and
+    values unlike that one become ``NaT``. A column that mixes UTC offsets
+    raises ``ValueError``.
     """
     try:
         return pd.to_datetime(raw, errors="coerce", format="ISO8601")
