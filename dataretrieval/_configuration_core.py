@@ -27,8 +27,8 @@ from dataretrieval.exceptions import ConfigurationError
 
 #: Settings only an adapter's configuration can include, because they name one
 #: service. No package-wide value could mean anything for them: there is no one
-#: base URL, a version is a segment of one service's paths, and only one service
-#: publishes files to read in bulk.
+#: base URL, a version is a segment of one service's paths, and whether to read
+#: files in bulk depends on which files one service publishes.
 #:
 #: The package-wide roster is :data:`SETTINGS`, declared below the class it is
 #: derived from.
@@ -932,10 +932,9 @@ def _parse_progress(raw: str, label: str, *, strict: bool) -> bool:
 
 
 #: When a getter that can read files in bulk does so: never, or when the
-#: adapter judges the query large enough.
+#: adapter judges the query large enough. Like ``api_version``, the setting has
+#: no package-wide default: the adapter that reads it declares its own.
 BULK_MODES: tuple[str, ...] = ("off", "auto")
-#: The mode when nothing configured one: the adapter's router chooses per query.
-DEFAULT_BULK = "auto"
 
 
 def _parse_bulk(raw: str, label: str) -> str:

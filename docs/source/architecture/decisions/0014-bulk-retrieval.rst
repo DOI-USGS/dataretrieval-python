@@ -255,7 +255,11 @@ Query                                          API       Files
 1 location, 7 days continuous                  1.0 s     2.1 s
 =============================================  ========  =======
 
-``"auto"`` is the default.
+``"auto"`` is the default. Like ``api_version``'s, it is declared by the
+adapter, in ``waterdata/_routing.py``, not in the shared configuration code,
+which defines only the setting's modes and grammar. The router also removes the
+record id under ``"auto"`` (above), because that rule exists only to keep the
+columns independent of the path it chose.
 
 **pyarrow is an optional extra,** ``dataretrieval[pyarrow]``, imported only on
 the files route. Without it, a bulk getter raises ``ImportError`` naming the
