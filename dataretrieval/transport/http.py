@@ -126,7 +126,9 @@ def _warn_if_unverified(options: dict[str, Any]) -> None:
             "SSL_CERT_FILE environment variable at a bundle that contains it, and "
             "leave ssl_check=True.",
             UserWarning,
-            stacklevel=3,
+            # Callers reach this through a retry closure or ``contextlib``, so no fixed
+            # level names the user's frame; attribute it to this module instead.
+            stacklevel=2,
         )
 
 
@@ -143,9 +145,15 @@ def get(url: str | httpx2.URL, **kwargs: Any) -> httpx2.Response:
         for key in ("follow_redirects", "timeout", "transport", "verify")
         if key in kwargs
     }
+    # httpx2 runs response hooks on a redirect it will not follow, so the refusal is
+    # installed only on a client that follows them.
     client_options["event_hooks"] = {
         "request": [strip_api_key_from_untrusted_host],
-        "response": [refuse_downgrade_redirect],
+        "response": (
+            [refuse_downgrade_redirect]
+            if client_options.get("follow_redirects")
+            else []
+        ),
     }
     _warn_if_unverified(client_options)
     try:
@@ -159,6 +167,17 @@ def get(url: str | httpx2.URL, **kwargs: Any) -> httpx2.Response:
 async def open_async_client(**overrides: Any) -> AsyncIterator[httpx2.AsyncClient]:
     """Open a short-lived async client with redirect-safe shared defaults."""
     options = {**HTTPX_ASYNC_DEFAULTS, **overrides}
+    if not options.get("follow_redirects"):
+        # As in :func:`get`: a client that returns a redirect does not refuse it.
+        hooks = options.get("event_hooks", {})
+        options["event_hooks"] = {
+            **hooks,
+            "response": [
+                hook
+                for hook in hooks.get("response", [])
+                if hook is not refuse_downgrade_redirect_async
+            ],
+        }
     _warn_if_unverified(options)
     async with httpx2.AsyncClient(**options) as client:
         yield client

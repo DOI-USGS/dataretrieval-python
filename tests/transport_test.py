@@ -657,7 +657,7 @@ class TestErrorForStatus:
 
 
 def _sync_get(url: str, **options: Any) -> httpx2.Response:
-    return get(url, follow_redirects=True, **options)
+    return get(url, **{"follow_redirects": True, **options})
 
 
 def _async_get(url: str, **options: Any) -> httpx2.Response:
@@ -710,6 +710,18 @@ class TestHttpsDowngrade:
         # A query or userinfo can carry a credential, so neither is echoed.
         assert "secret" not in message
         assert "a:b@" not in message
+
+    @pytest.mark.parametrize("fetch", _FETCHES)
+    def test_a_client_that_does_not_follow_returns_the_redirect(self, fetch):
+        """Nothing is followed, so the 3xx is returned rather than refused."""
+        location = "http://h.example/b"
+        response = fetch(
+            "https://h.example/a",
+            follow_redirects=False,
+            transport=self._redirecting(location, []),
+        )
+        assert response.status_code == 302
+        assert response.headers["Location"] == location
 
     def test_an_unparsable_location_is_left_to_httpx2(self):
         """The hook does not mask httpx2's own error for a malformed redirect."""
