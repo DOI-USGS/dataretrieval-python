@@ -183,7 +183,8 @@ def test_config_is_a_standard_library_only_leaf() -> None:
 
     ``dataretrieval.configuration`` remains the public runtime interface and may depend
     on its private foundation, ``dataretrieval._configuration_core``. The core may
-    depend only on the package's dependency-free leaves, ``dataretrieval._ambient`` and
+    depend only on the package's dependency-free leaves: ``dataretrieval._ambient``,
+    ``dataretrieval._deprecation`` (for renamed settings, ADR 0015), and
     ``dataretrieval.exceptions``. Neither module may import adapters or runtime
     third-party packages; they read TOML with the standard library's ``tomllib``.
     """
@@ -194,6 +195,7 @@ def test_config_is_a_standard_library_only_leaf() -> None:
         },
         PACKAGE_ROOT / "_configuration_core.py": {
             "dataretrieval._ambient",
+            "dataretrieval._deprecation",
             "dataretrieval.exceptions",
         },
     }

@@ -15,7 +15,7 @@ import re
 import stat
 import warnings
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field, fields
+from dataclasses import InitVar, dataclass, field, fields
 from functools import partial
 from numbers import Integral
 from pathlib import Path
@@ -23,6 +23,7 @@ from types import MappingProxyType
 from typing import Any, ClassVar, Self
 
 from dataretrieval._ambient import Ambient
+from dataretrieval._deprecation import REMOVALS, warn_deprecated
 from dataretrieval.exceptions import ConfigurationError
 
 #: Settings only an adapter's configuration can include, because they name one
@@ -37,16 +38,21 @@ ADAPTER_ONLY_SETTINGS: tuple[str, ...] = ("base_url", "api_version")
 #: the configuration file raises ``ConfigurationError`` (ADR 0011).
 BLOCK_ONLY_SETTINGS: tuple[str, ...] = ("base_url",)
 
+#: Settings renamed under a deprecation, old name to new (ADR 0015). A configuration
+#: class and the configuration file both accept the old name, warn, and store the
+#: value under the new one, so no code downstream of them receives the old name.
+RENAMED_SETTINGS: dict[str, str] = {"parallel_chunks": "target_chunks"}
+
 #: Environment variable backing a setting (precedence step 2).
 #:
-#: Not every setting has one. ``parallel_chunks`` has none, because it splits a
+#: Not every setting has one. ``target_chunks`` has none, because it splits a
 #: query into more chunks, each of which uses rate-limit quota, and
-#: ``dataretrieval.parallel_chunks`` documents why that must stay a deliberate choice
-#: rather than a process-wide default. An environment variable is process-wide and
-#: implicit: exported once in a shell profile, inherited by every subprocess,
-#: invisible at the call site. A config-file entry is written deliberately and appears
-#: in :func:`show_configuration`, so the file and :func:`configure` block are the only
-#: sources for it.
+#: ``dataretrieval.waterdata.target_chunks`` documents why that must stay a
+#: deliberate choice rather than a process-wide default. An environment variable
+#: is process-wide and implicit: exported once in a shell profile, inherited by
+#: every subprocess, invisible at the call site. A config-file entry is written
+#: deliberately and appears in :func:`show_configuration`, so the file and
+#: :func:`configure` block are the only sources for it.
 ENV_VARS: dict[str, str] = {
     "api_key": "API_USGS_PAT",
     "concurrency": "API_USGS_CONCURRENT",
@@ -81,17 +87,17 @@ _TOP_LEVEL = "top level"
 #: Settings that warn when written at the top level of the file, and the warning
 #: text. Declared as data, beside the other per-setting policies (``ENV_VARS``,
 #: ``_REFUSED_ENV_VARS``, ``_BLANK_MEANS_SET``, ``_VALIDATORS``, ``_DISPLAYS``),
-#: so what is special about ``parallel_chunks`` can be read from this block and
+#: so what is special about ``target_chunks`` can be read from this block and
 #: a second setting that uses quota is a row here.
 #:
 #: Top level only: a value in a ``[<adapter>.<name>]`` table is opt-in per run,
 #: which is the scope a setting that uses quota should have.
 _WARN_AT_TOP_LEVEL: dict[str, str] = {
-    "parallel_chunks": (
-        f"'parallel_chunks' at {_TOP_LEVEL} applies to every query in every "
+    "target_chunks": (
+        f"'target_chunks' at {_TOP_LEVEL} applies to every query in every "
         "process and spends rate-limit quota. Prefer a [<adapter>.<name>] "
-        "table selected per run, or the dataretrieval.parallel_chunks(n) "
-        "block for a single call."
+        "table selected per run, or a waterdata.target_chunks(n) or "
+        "ngwmn.target_chunks(n) block for a single call."
     ),
 }
 
@@ -100,7 +106,7 @@ _WARN_AT_TOP_LEVEL: dict[str, str] = {
 # anyone who configures nothing.
 DEFAULT_CONCURRENCY = 32
 DEFAULT_RETRIES = 4
-DEFAULT_PARALLEL_CHUNKS = 1
+DEFAULT_TARGET_CHUNKS = 1
 DEFAULT_STALL_TIMEOUT = 60.0
 CONCURRENCY_UNBOUNDED = "unbounded"
 
@@ -416,13 +422,48 @@ class _Concurrent:
     concurrency: int | str | None = _UNSET
 
 
+def _apply_rename(config: BaseConfiguration, old: str, value: object) -> None:
+    """Store a value passed under a deprecated setting name under its new name.
+
+    Called from ``__post_init__`` before values are validated, so the value is
+    checked by the new setting's grammar. Passing both names raises
+    ``TypeError``, as Python does for an argument given twice and as
+    ``_accept_legacy_kwargs`` does for a getter's renamed parameter.
+    """
+    if value is _UNSET:
+        return
+    new = RENAMED_SETTINGS[old]
+    cls = type(config).__name__
+    if getattr(config, new) is not _UNSET:
+        raise TypeError(
+            f"{cls}() got both {old}= and {new}=, and {old}= is the deprecated "
+            f"name of {new}=. Pass only {new}=."
+        )
+    # Frames: warn_deprecated, this function, __post_init__, the generated
+    # __init__, then the caller's line.
+    warn_deprecated(
+        f"`{old}=` in {cls}()",
+        replacement=f"`{new}=`",
+        removal=REMOVALS[old],
+        stacklevel=4,
+    )
+    object.__setattr__(config, new, value)
+
+
 @dataclass(frozen=True)
-class _Chunked:
+class _Chunked(BaseConfiguration):
     """An adapter whose queries divide into chunks, which the caller may ask
     to split further.
     """
 
-    parallel_chunks: int | None = _UNSET
+    target_chunks: int | None = _UNSET
+    #: Deprecated name of ``target_chunks`` (ADR 0015). An ``InitVar``, so it is
+    #: accepted by the constructor but is not a field or a setting.
+    parallel_chunks: InitVar[int | None] = _UNSET
+
+    def __post_init__(self, parallel_chunks: int | None) -> None:
+        _apply_rename(self, "parallel_chunks", parallel_chunks)
+        super().__post_init__()
 
 
 @dataclass(frozen=True)
@@ -448,11 +489,13 @@ class Configuration(BaseConfiguration):
     progress : bool or str, optional
         Whether to draw the progress line. ``None`` leaves the automatic
         behavior (on for a TTY or Jupyter kernel, off otherwise).
-    parallel_chunks : int, optional
-        The maximum number of chunks to split a multi-value query into; the
-        URL byte limit can still require more. :func:`dataretrieval.parallel_chunks`
-        overrides it for one call. Each chunk uses rate-limit quota, so raise
-        it only for large queries.
+    target_chunks : int, optional
+        The number of chunks to aim for when splitting a multi-value query. The
+        planner makes fewer when no further split fits, and more when the byte
+        limit requires more. :func:`dataretrieval.waterdata.target_chunks`
+        and :func:`dataretrieval.ngwmn.target_chunks` override it for one
+        adapter's calls in a block. Each chunk uses rate-limit quota, so raise it
+        only for large queries.
     stall_timeout : float, optional
         Seconds a call may go without receiving *any* data before retrying stops
         and the failure is raised. Bounds the wall-clock time lost to a dead
@@ -477,8 +520,14 @@ class Configuration(BaseConfiguration):
     concurrency: int | str | None = _UNSET
     retries: int | None = _UNSET
     progress: bool | str | None = _UNSET
-    parallel_chunks: int | None = _UNSET
+    target_chunks: int | None = _UNSET
     stall_timeout: float | int | None = _UNSET
+    #: Deprecated name of ``target_chunks`` (ADR 0015); see :class:`_Chunked`.
+    parallel_chunks: InitVar[int | None] = _UNSET
+
+    def __post_init__(self, parallel_chunks: int | None) -> None:
+        _apply_rename(self, "parallel_chunks", parallel_chunks)
+        super().__post_init__()
 
 
 #: The package-wide settings, in the order :func:`show_configuration` reports them,
@@ -755,7 +804,7 @@ _TYPES: dict[str, Callable[[object, str, str], str]] = {
     "progress": _coerce_progress,
     "concurrency": _coerce_concurrency,
     "retries": _coerce_count,
-    "parallel_chunks": _coerce_count,
+    "target_chunks": _coerce_count,
     "stall_timeout": _coerce_seconds,
 }
 
@@ -917,8 +966,8 @@ def _parse_progress(raw: str, label: str, *, strict: bool) -> bool:
 # bound (say ``minimum``) cannot leave a ``configure()`` block validating
 # against different rules than the value it later resolves.
 _parse_retries = partial(_parse_int, default=DEFAULT_RETRIES, minimum=0)
-_parse_parallel_chunks = partial(
-    _parse_int, default=DEFAULT_PARALLEL_CHUNKS, minimum=1, examples="2, 8, 32"
+_parse_target_chunks = partial(
+    _parse_int, default=DEFAULT_TARGET_CHUNKS, minimum=1, examples="2, 8, 32"
 )
 
 #: Per-setting validators used for eager configuration and TOML validation.
@@ -926,7 +975,7 @@ _VALIDATORS: dict[str, Callable[[str, str], object]] = {
     "concurrency": _parse_concurrency,
     "retries": _parse_retries,
     "progress": partial(_parse_progress, strict=True),
-    "parallel_chunks": _parse_parallel_chunks,
+    "target_chunks": _parse_target_chunks,
     "stall_timeout": _parse_seconds,
     "base_url": _parse_base_url,
     "api_version": _parse_api_version,
@@ -1233,6 +1282,7 @@ def _accepted_keys(
             # :func:`_named_profile` rejects a table inside a profile, so a
             # sub-table here is always a profile.
             continue
+        key = _current_name(key, table, path, where)
         if key in BLOCK_ONLY_SETTINGS:
             # Rejected from the file wherever it appears. A file that
             # redirects a data-retrieval library to another host is a
@@ -1253,6 +1303,30 @@ def _accepted_keys(
             continue
         out[key] = value
     return out
+
+
+def _current_name(key: str, table: dict[str, Any], path: Path, where: str) -> str:
+    """Return the setting a file key names, warning if it is a deprecated name.
+
+    A deprecated name in :data:`RENAMED_SETTINGS` resolves to its new name. A
+    table that writes both raises, because the two would compete for one
+    setting (ADR 0015).
+    """
+    new = RENAMED_SETTINGS.get(key)
+    if new is None:
+        return key
+    if new in table:
+        raise ConfigurationError(
+            f"{path}: {key!r} and {new!r} at {where} name one setting, "
+            f"and {key!r} is the deprecated name. Keep only {new!r}."
+        )
+    warn_deprecated(
+        f"{path}: {key!r} at {where}",
+        replacement=repr(new),
+        removal=REMOVALS[key],
+        stacklevel=_WARN_STACKLEVEL,
+    )
+    return new
 
 
 def _reject_known_setting(

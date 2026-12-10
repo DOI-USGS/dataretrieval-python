@@ -24,6 +24,7 @@ _EXPECTED_WATERDATA_ALL = [
     "PROFILE_LOOKUP",
     "SERVICES",
     "WATERDATA_SERVICES",
+    "target_chunks",
     "parallel_chunks",
     "get_channel",
     "get_codes",

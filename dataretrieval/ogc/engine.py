@@ -286,7 +286,7 @@ def get_ogc_data(
     # Enforce a positive integer before any request: a float (even ``10.0``) or
     # ``bool`` would pass a bare ``< 1`` check and then raise an unclear
     # ``TypeError`` from ``pd.DataFrame.head`` after the HTTP requests have
-    # already been sent. Shared with ``parallel_chunks(n)`` via the helper.
+    # already been sent. Shared with ``target_chunks(n)`` via the helper.
     if max_rows is not None:
         _require_positive_int(max_rows, "max_rows")
 

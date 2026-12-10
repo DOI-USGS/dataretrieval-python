@@ -527,6 +527,16 @@ def test_multi_site_is_comma_joined_into_one_request(httpx_mock):
     assert sent[0]["monitoring_location_id"] == [f"{_SITE},{_OTHER_SITE}"]
 
 
+def test_target_chunks_splits_an_ngwmn_query(httpx_mock):
+    """The NGWMN getters read the ``ngwmn`` adapter's setting (ADR 0015)."""
+    _mock(httpx_mock, "waterLevelObs", _WATER_LEVELS)
+
+    with ngwmn.target_chunks(2):
+        ngwmn.get_water_level(monitoring_location_id=[_SITE, _OTHER_SITE])
+
+    assert len(_queries(httpx_mock, "waterLevelObs")) == 2
+
+
 def test_pagination_follows_next_link(httpx_mock):
     """Paging follows ``rel="next"`` and stops on the first page with no
     features.

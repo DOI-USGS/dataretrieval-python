@@ -60,7 +60,6 @@ from dataretrieval.ogc.chunking import (
     _chunked_client,
     get_active_client,
     multi_value_chunked,
-    parallel_chunks,
 )
 from dataretrieval.ogc.dates import _DATE_RANGE_PARAMS
 from dataretrieval.ogc.planning import (
@@ -84,6 +83,7 @@ from dataretrieval.transport.retry import (
     retry_async as _retry,
 )
 from dataretrieval.utils import HTTPX_DEFAULTS
+from dataretrieval.waterdata import target_chunks
 from dataretrieval.waterdata.utils import OGC_API_URL
 
 # The joint-planner stress test uses the real request builder; bind the
@@ -1235,14 +1235,14 @@ def test_combine_chunk_frames_still_dedupes_overlapping_ids():
 def test_list_axis_chunks_dedupe_repeated_feature_ids():
     """Repeated list values can select the same feature in separate chunks."""
 
-    @multi_value_chunked(build_request=_fake_build, url_limit=8000)
+    @multi_value_chunked(build_request=_fake_build, url_limit=8000, adapter="waterdata")
     async def fetch(args):
         return (
             pd.DataFrame({"id": ["feature-1"], "site": [args["sites"][0]]}),
             _quota_response(500),
         )
 
-    with parallel_chunks(2):
+    with target_chunks(2):
         frame, _ = fetch({"sites": ["A", "A"]})
 
     assert frame.to_dict(orient="records") == [{"id": "feature-1", "site": "A"}]
@@ -2269,13 +2269,13 @@ def test_resume_finalizes_but_partials_stay_raw(monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# Parallel chunks: the opt-in setting ``parallel_chunks(n)`` to fan a query out
+# Target chunks: the opt-in setting ``target_chunks(n)`` to fan a query out
 # MORE finely than the byte limit alone requires (``ChunkPlan._refine`` + the
-# ``parallel_chunks`` context manager). ``_fake_build``'s base is 200 bytes, so
+# ``target_chunks`` context manager). ``_fake_build``'s base is 200 bytes, so
 # a few short atoms are far under ``url_limit=8000``, so the byte pass
 # passes it through unchanged, and any splitting below is the ``n`` cap alone.
 # ``ChunkPlan`` takes the integer cap (``max_chunks``) directly;
-# ``parallel_chunks(n)`` sets ``n`` on it. The cap bounds the plan's
+# ``target_chunks(n)`` sets ``n`` on it. The cap bounds the plan's
 # *total* chunk count (the cartesian product across axes); see
 # ``test_cap_caps_the_total_across_axes``.
 # ---------------------------------------------------------------------------
@@ -2285,7 +2285,7 @@ def test_resume_finalizes_but_partials_stay_raw(monkeypatch):
 def test_invalid_cap_raises(bad):
     """``max_chunks`` is a chunk count, so a value below 1 (``0`` or
     negative) is a caller bug, not an ignored no-op: it raises ``ValueError`` at
-    construction. (The public ``parallel_chunks(n)`` already rejects ``n < 1``;
+    construction. (The public ``target_chunks(n)`` already rejects ``n < 1``;
     this pins the same guard on direct construction.)"""
     args = {"monitoring_location_id": ["A", "B", "C", "D"]}
     with pytest.raises(ValueError, match="max_chunks must be >= 1"):
@@ -2434,26 +2434,31 @@ def test_cap_does_not_mask_unchunkable():
         ChunkPlan(args, _fake_build, url_limit=10, max_chunks=32)
 
 
-def test_parallel_chunks_publishes_n_as_the_effective_setting():
+def test_target_chunks_publishes_n_as_the_effective_setting():
     """The context manager sets ``n`` for the block and restores the previous
     value on exit, including across nested blocks.
 
-    ``parallel_chunks(n)`` is shorthand for ``configure(parallel_chunks=n)``, so
-    both forms share one scoping mechanism and the innermost block takes precedence.
-    Outside any block the configured baseline applies, which is ``1`` (off)
-    unless a config file set it higher."""
-    assert _configuration.parallel_chunks() == 1  # default (off, = no extra fan-out)
-    with parallel_chunks(32):
-        assert _configuration.parallel_chunks() == 32
-        with parallel_chunks(2):
-            assert _configuration.parallel_chunks() == 2
-        assert _configuration.parallel_chunks() == 32  # outer restored
+    ``waterdata.target_chunks(n)`` is shorthand for
+    ``configure(WaterdataConfiguration(target_chunks=n))``, so both forms share one
+    mechanism and the innermost block takes precedence. Outside any block the
+    configured baseline applies, which is ``1`` (off) unless a configuration file
+    set it higher."""
+
+    def waterdata_n():
+        return _configuration.target_chunks(adapter="waterdata")
+
+    assert waterdata_n() == 1  # default (off, = no extra fan-out)
+    with target_chunks(32):
+        assert waterdata_n() == 32
+        with target_chunks(2):
+            assert waterdata_n() == 2
+        assert waterdata_n() == 32  # outer restored
         with dataretrieval.configure(
-            Configuration(parallel_chunks=4)
-        ):  # the other notation
-            assert _configuration.parallel_chunks() == 4
-        assert _configuration.parallel_chunks() == 32
-    assert _configuration.parallel_chunks() == 1  # default (off) outside any block
+            Configuration(target_chunks=4)
+        ):  # a package-wide block nested inside still decides
+            assert waterdata_n() == 4
+        assert waterdata_n() == 32
+    assert waterdata_n() == 1  # default (off) outside any block
 
 
 @pytest.mark.parametrize(
@@ -2469,30 +2474,30 @@ def test_parallel_chunks_publishes_n_as_the_effective_setting():
         ["8"],  # a list
     ],
 )
-def test_parallel_chunks_rejects_non_positive_int(bad):
+def test_target_chunks_rejects_non_positive_int(bad):
     """``n`` must be a positive integer; every other shape raises ``ValueError``
     at ``with`` entry, before any request, and leaves the ambient untouched.
     The rejected shapes are zero, negative, a float, a string (including a
     numeric one and the old level names), ``None``, a ``bool``, and a list.
 
-    The message comes from the ``parallel_chunks`` grammar in the configuration
+    The message comes from the ``target_chunks`` grammar in the configuration
     chain, which defines this setting's bound; a ``ConfigurationError`` is a
     ``ValueError``, which is the contract callers were given here."""
     with pytest.raises(ValueError, match="must be an integer"):
-        with parallel_chunks(bad):
+        with target_chunks(bad):
             pass
-    assert _configuration.parallel_chunks() == 1  # unchanged by a rejected call
+    assert _configuration.target_chunks() == 1  # unchanged by a rejected call
 
 
-def test_parallel_chunks_drives_end_to_end_fan_out():
+def test_target_chunks_drives_end_to_end_fan_out():
     """End-to-end: the same fitting request passes through as a single call by
-    default, but fans into ``n`` chunks inside a ``parallel_chunks(n)``
+    default, but is split into ``n`` chunks inside a ``target_chunks(n)``
     block, and the combined result still recovers every atom exactly once."""
     sites = [f"S{i:02d}" for i in range(8)]
 
     calls: list[tuple[str, ...]] = []
 
-    @multi_value_chunked(build_request=_fake_build, url_limit=8000)
+    @multi_value_chunked(build_request=_fake_build, url_limit=8000, adapter="waterdata")
     async def fetch(args):
         chunk = tuple(args["monitoring_location_id"])
         calls.append(chunk)
@@ -2504,7 +2509,7 @@ def test_parallel_chunks_drives_end_to_end_fan_out():
     assert sorted(df_plain["site"]) == sorted(sites)
 
     calls.clear()
-    with parallel_chunks(8):
+    with target_chunks(8):
         df_fine, _ = fetch({"monitoring_location_id": sites})
     # 8 atoms at n=8 → 8 singleton chunks.
     assert len(calls) == 8
@@ -2515,19 +2520,19 @@ def test_parallel_chunks_drives_end_to_end_fan_out():
 
 
 @pytest.mark.parametrize("n", [1, 2, 3, 8])
-def test_parallel_chunks_supports_arbitrary_n(n):
+def test_target_chunks_supports_arbitrary_n(n):
     """An arbitrary ``n`` (not only 2/8/32) fans an under-limit request into
     exactly ``n`` chunks, together covering every site once, including
     ``n=1``, the explicit no-op that stays a single passthrough call."""
     sites = [f"S{i:02d}" for i in range(8)]
     calls: list[int] = []
 
-    @multi_value_chunked(build_request=_fake_build, url_limit=8000)
+    @multi_value_chunked(build_request=_fake_build, url_limit=8000, adapter="waterdata")
     async def fetch(args):
         calls.append(len(args["monitoring_location_id"]))
         return pd.DataFrame(), _ok_response()
 
-    with parallel_chunks(n):
+    with target_chunks(n):
         fetch({"monitoring_location_id": sites})
     assert len(calls) == n
     assert sum(calls) == 8

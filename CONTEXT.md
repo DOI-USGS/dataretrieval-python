@@ -74,10 +74,10 @@ says *pagination* or *pagination loop*, not "page walk".
 
 **Concurrency**: How many chunks are in flight at the same time, capped by the
 `concurrency` setting. *Standard term.* Prose says *concurrently*, not "at
-once" or "simultaneously". Distinct from `parallel_chunks`, which sets how
+once" or "simultaneously". Distinct from `target_chunks`, which sets how
 many chunks a query is split into, not how many run at a time. Chunks run
 concurrently on one event loop, not in parallel on several processors, so
-prose says *concurrently* even where the setting's name says `parallel`.
+prose says *concurrently*.
 
 **Semaphore**: The `asyncio.Semaphore` that enforces the concurrency cap. A
 chunk acquires it for each attempt and releases it while it waits to retry.
@@ -199,7 +199,7 @@ it. **Configure** is the verb for applying one.
 concurrency cap, the retry count, the progress line, the fan-out baseline. A
 setting means the same thing wherever it applies, but it does not apply
 everywhere: `concurrency` is meaningless to an adapter that issues one request
-at a time, and `parallel_chunks` applies only to the adapters whose chunking the
+at a time, and `target_chunks` applies only to the adapters whose chunking the
 planner can refine. Which settings an adapter accepts is part of that adapter's
 vocabulary.
 
@@ -298,7 +298,7 @@ names no service.
 
 **Single-shot adapter**: An adapter whose query is always exactly one request:
 WQP, NLDI, and StreamStats. Nothing divides and nothing
-distributes, so `concurrency` and `parallel_chunks` are not part of its
+distributes, so `concurrency` and `target_chunks` are not part of its
 vocabulary. NWDC is not one: its query fans out per location even though it
 never chunks by bytes.
 
@@ -350,6 +350,12 @@ entry (ADR 0013).
 - `_walk_pages` (OGC engine) and the `gate` parameter of `retry_async` predate
   the *pagination* and *semaphore* entries. Both are private; prose uses the
   standard terms.
+- `parallel_chunks` is the deprecated name of the `target_chunks` setting and
+  its context manager (ADR 0015). Chunks run concurrently, not in parallel, and
+  `n` is the chunk count the planner aims for. Each OGC adapter has its own
+  `target_chunks(n)`, which applies to that adapter's calls; the deprecated
+  names keep their package-wide effect. The old name warns until
+  `REMOVALS["parallel_chunks"]`.
 - `utils.query` is one *request*, not a query as defined above. It is a frozen
   public path (`dataretrieval.utils.query`) and predates this glossary.
 - `service` named a collection throughout the OGC code. Resolved: the

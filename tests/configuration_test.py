@@ -18,7 +18,7 @@ import pytest
 
 import dataretrieval
 from dataretrieval import _configuration_core as _core
-from dataretrieval import configuration, streamstats, waterdata
+from dataretrieval import configuration, ngwmn, streamstats, waterdata
 from dataretrieval.configuration import Configuration
 from dataretrieval.ngwmn import NgwmnConfiguration
 from dataretrieval.nwdc import DEFAULT_CONCURRENT_REQUESTS, NwdcConfiguration
@@ -71,7 +71,7 @@ def test_default_when_nothing_is_configured(monkeypatch):
     assert configuration.api_key() is None
     assert configuration.concurrency() == configuration.DEFAULT_CONCURRENCY
     assert configuration.retries() == configuration.DEFAULT_RETRIES
-    assert configuration.parallel_chunks() == configuration.DEFAULT_PARALLEL_CHUNKS
+    assert configuration.target_chunks() == configuration.DEFAULT_TARGET_CHUNKS
     assert configuration.progress() is None
 
 
@@ -143,7 +143,7 @@ def test_explicit_none_suppresses_lower_sources(monkeypatch):
     [
         {"concurrency": 0},
         {"retries": -1},
-        {"parallel_chunks": 0},
+        {"target_chunks": 0},
         {"progress": "flase"},
     ],
 )
@@ -165,7 +165,7 @@ def test_a_configuration_validates_its_own_settings(settings):
         ({"concurrency": "8"}, "integer"),
         ({"retries": "2"}, "integer"),
         ({"progress": []}, "bool"),
-        ({"parallel_chunks": True}, "integer"),
+        ({"target_chunks": True}, "integer"),
     ],
 )
 def test_configuration_rejects_values_outside_annotated_types(settings, expected):
@@ -242,7 +242,7 @@ def test_a_configuration_resolves_end_to_end(config_file, monkeypatch):
         assert configuration.api_key() == "file-key"  # still from the file
         assert configuration.stall_timeout() == 15  # still from the file
         assert (
-            configuration.parallel_chunks() == configuration.DEFAULT_PARALLEL_CHUNKS
+            configuration.target_chunks() == configuration.DEFAULT_TARGET_CHUNKS
         )  # still the built-in default
 
     assert configuration.concurrency() == configuration.DEFAULT_CONCURRENCY
@@ -366,7 +366,7 @@ def test_a_named_profile_layers_per_key_over_the_rungs_below(config_file):
     config_file(
         "concurrency = 16\nretries = 3\nstall_timeout = 30\n\n"
         "[waterdata]\nretries = 2\n\n"
-        '[waterdata.bulk]\nconcurrency = "unbounded"\nparallel_chunks = 8\n'
+        '[waterdata.bulk]\nconcurrency = "unbounded"\ntarget_chunks = 8\n'
     )
 
     with dataretrieval.configure(WaterdataConfiguration.load("bulk")):
@@ -377,7 +377,7 @@ def test_a_named_profile_layers_per_key_over_the_rungs_below(config_file):
         # ...the package-wide key, which neither table set...
         assert configuration.stall_timeout(adapter="waterdata") == 30
         # ...and a setting only the profile names.
-        assert configuration.parallel_chunks(adapter="waterdata") == 8
+        assert configuration.target_chunks(adapter="waterdata") == 8
 
 
 def _resolved_settings() -> dict[object, object]:
@@ -394,7 +394,7 @@ def _resolved_settings() -> dict[object, object]:
     for adapter in (None, *configuration.ADAPTERS):
         snapshot[(adapter, "concurrency")] = configuration.concurrency(adapter=adapter)
         snapshot[(adapter, "retries")] = configuration.retries(adapter=adapter)
-        snapshot[(adapter, "parallel_chunks")] = configuration.parallel_chunks(
+        snapshot[(adapter, "target_chunks")] = configuration.target_chunks(
             adapter=adapter
         )
         snapshot[(adapter, "stall_timeout")] = configuration.stall_timeout(
@@ -418,14 +418,14 @@ def test_adding_a_named_profile_changes_nothing_until_it_is_selected(config_file
 
     config_file(
         shared + '\n[waterdata.bulk]\nconcurrency = "unbounded"\n'
-        "retries = 9\nparallel_chunks = 8\nstall_timeout = 5\n"
+        "retries = 9\ntarget_chunks = 8\nstall_timeout = 5\n"
     )
     assert _resolved_settings() == before
 
     # ...and the profile does enter the chain once it is named in code, so the
     # comparison above is inertness rather than a profile nothing can select.
     with dataretrieval.configure(WaterdataConfiguration.load("bulk")):
-        assert configuration.parallel_chunks(adapter="waterdata") == 8
+        assert configuration.target_chunks(adapter="waterdata") == 8
 
 
 def test_a_named_profile_cannot_hold_a_nested_table(config_file):
@@ -436,15 +436,15 @@ def test_a_named_profile_cannot_hold_a_nested_table(config_file):
     leave the author believing they had tuned NGWMN.
     """
     config_file(
-        "[waterdata.bulk]\nparallel_chunks = 8\n\n"
+        "[waterdata.bulk]\ntarget_chunks = 8\n\n"
         "[waterdata.bulk.ngwmn]\nconcurrency = 2\n"
     )
 
     # Still unread, like every other problem inside an unselected profile: an
     # unrelated call resolves without ever reading it.
     assert configuration.retries(adapter="ngwmn") == configuration.DEFAULT_RETRIES
-    assert configuration.parallel_chunks(adapter="waterdata") == (
-        configuration.DEFAULT_PARALLEL_CHUNKS
+    assert configuration.target_chunks(adapter="waterdata") == (
+        configuration.DEFAULT_TARGET_CHUNKS
     )
 
     with pytest.raises(
@@ -606,13 +606,13 @@ def test_typed_toml_values_are_normalized(config_file):
         'concurrency = "8"\n',
         'retries = "2"\n',
         "progress = 17\n",
-        "parallel_chunks = true\n",
+        "target_chunks = true\n",
     ],
 )
 def test_toml_rejects_wrong_scalar_types(config_file, text):
     config_file(text)
     with pytest.raises(configuration.ConfigurationError):
-        configuration.parallel_chunks()
+        configuration.target_chunks()
 
 
 def test_file_edit_is_picked_up(config_file, monkeypatch):
@@ -867,41 +867,45 @@ def test_retry_policy_reads_the_block():
         assert RetryPolicy.from_configuration().max_retries == 3
 
 
-def test_parallel_chunks_baseline_comes_from_config(config_file):
-    from dataretrieval.ogc.chunking import parallel_chunks
+def test_target_chunks_baseline_comes_from_config(config_file):
+    from dataretrieval.waterdata import target_chunks
 
-    assert configuration.parallel_chunks() == 1
-    config_file("parallel_chunks = 8\n")
-    assert configuration.parallel_chunks() == 8
-    with parallel_chunks(2):  # an explicit block still outranks the file
-        assert configuration.parallel_chunks() == 2
-    assert configuration.parallel_chunks() == 8
+    assert configuration.target_chunks(adapter="waterdata") == 1
+    config_file("target_chunks = 8\n")
+    assert configuration.target_chunks(adapter="waterdata") == 8
+    with target_chunks(2):  # an explicit block still outranks the file
+        assert configuration.target_chunks(adapter="waterdata") == 2
+    assert configuration.target_chunks(adapter="waterdata") == 8
 
 
-def test_parallel_chunks_and_configure_share_one_mechanism():
-    """``parallel_chunks(n)`` is shorthand for a package-wide ``Configuration``.
+def test_target_chunks_and_configure_share_one_mechanism():
+    """``waterdata.target_chunks(n)`` is shorthand for a
+    ``WaterdataConfiguration`` block.
 
     They must not be two competing scopes: whichever block is innermost takes
     precedence, so ``show_configuration()`` always reports the value the
     chunker will use.
     """
-    from dataretrieval.ogc.chunking import parallel_chunks
+    from dataretrieval.waterdata import target_chunks
 
-    with parallel_chunks(2):
-        with dataretrieval.configure(Configuration(parallel_chunks=8)):
-            assert configuration.parallel_chunks() == 8
-        assert configuration.parallel_chunks() == 2
+    def waterdata_n():
+        return configuration.target_chunks(adapter="waterdata")
 
-    with dataretrieval.configure(Configuration(parallel_chunks=8)):
-        with parallel_chunks(2):
-            assert configuration.parallel_chunks() == 2
-        assert configuration.parallel_chunks() == 8
+    with target_chunks(2):
+        with dataretrieval.configure(WaterdataConfiguration(target_chunks=8)):
+            assert waterdata_n() == 8
+        assert waterdata_n() == 2
+
+    with dataretrieval.configure(WaterdataConfiguration(target_chunks=8)):
+        with target_chunks(2):
+            assert waterdata_n() == 2
+        assert waterdata_n() == 8
 
 
-def test_parallel_chunks_has_no_environment_variable():
+def test_target_chunks_has_no_environment_variable():
     """It spends quota, so it is deliberately file/block-only (see ENV_VARS)."""
-    assert "parallel_chunks" not in configuration.ENV_VARS
-    assert "parallel_chunks" in configuration.SETTINGS
+    assert "target_chunks" not in configuration.ENV_VARS
+    assert "target_chunks" in configuration.SETTINGS
 
 
 def test_progress_reporter_reads_the_block():
@@ -978,18 +982,84 @@ def test_show_config_reports_a_bad_value_in_its_own_row(monkeypatch):
     assert "retries" in text  # unaffected settings still resolve
 
 
-def test_top_level_parallel_chunks_warns(config_file):
+def test_top_level_target_chunks_warns(config_file):
     """It spends quota in every process, so the warning recommends a profile."""
-    with pytest.warns(UserWarning, match="parallel_chunks"):
-        config_file("parallel_chunks = 8\n")
-        assert configuration.parallel_chunks() == 8
+    with pytest.warns(UserWarning, match="target_chunks"):
+        config_file("target_chunks = 8\n")
+        assert configuration.target_chunks() == 8
 
 
-def test_parallel_chunks_in_a_named_profile_does_not_warn(config_file, recwarn):
-    config_file("[waterdata.bulk]\nparallel_chunks = 8\n")
+def test_target_chunks_in_a_named_profile_does_not_warn(config_file, recwarn):
+    config_file("[waterdata.bulk]\ntarget_chunks = 8\n")
     with dataretrieval.configure(WaterdataConfiguration.load("bulk")):
-        assert configuration.parallel_chunks(adapter="waterdata") == 8
-    assert not [w for w in recwarn if "parallel_chunks" in str(w.message)]
+        assert configuration.target_chunks(adapter="waterdata") == 8
+    assert not [w for w in recwarn if "target_chunks" in str(w.message)]
+
+
+# --- the deprecated parallel_chunks name (ADR 0015) ----------------------
+
+
+@pytest.mark.parametrize("cls", [Configuration, WaterdataConfiguration])
+def test_parallel_chunks_keyword_warns_and_sets_target_chunks(cls):
+    """The old keyword still configures the setting, under its new name only.
+    ``Configuration`` and ``_Chunked`` each declare it."""
+    with pytest.warns(DeprecationWarning, match="`target_chunks=`") as caught:
+        config = cls(parallel_chunks=8)
+    assert config.values() == {"target_chunks": 8}
+    assert caught[0].filename == __file__
+
+
+def test_both_chunk_keywords_raise_type_error():
+    """Two names for one setting have no defined precedence, so the call fails
+    with ``TypeError``, as Python fails for an argument given twice."""
+    with pytest.raises(TypeError, match="Pass only target_chunks="):
+        WaterdataConfiguration(parallel_chunks=4, target_chunks=8)
+
+
+def test_parallel_chunks_file_key_warns_and_resolves(config_file):
+    config_file("[waterdata.bulk]\nparallel_chunks = 8\n")
+    with pytest.warns(
+        DeprecationWarning, match="'parallel_chunks' at \\[waterdata.bulk\\]"
+    ):
+        profile = WaterdataConfiguration.load("bulk")
+    assert profile.values() == {"target_chunks": 8}
+    with dataretrieval.configure(profile):
+        assert configuration.target_chunks(adapter="waterdata") == 8
+
+
+def test_both_chunk_file_keys_raise(config_file):
+    config_file("[waterdata]\nparallel_chunks = 4\ntarget_chunks = 8\n")
+    with pytest.raises(
+        configuration.ConfigurationError, match="Keep only 'target_chunks'"
+    ):
+        configuration.target_chunks(adapter="waterdata")
+
+
+def test_parallel_chunks_context_manager_warns_and_keeps_its_scope():
+    """The deprecated name keeps its package-wide effect until removal, so a
+    block that reached NGWMN calls before the rename still does."""
+    with pytest.warns(DeprecationWarning, match="`ngwmn.target_chunks`") as caught:
+        with waterdata.parallel_chunks(8):
+            assert configuration.target_chunks(adapter="waterdata") == 8
+            assert configuration.target_chunks(adapter="ngwmn") == 8
+    assert caught[0].filename == __file__
+
+
+@pytest.mark.parametrize(
+    ("block", "own", "other"),
+    [
+        (waterdata.target_chunks, "waterdata", "ngwmn"),
+        (ngwmn.target_chunks, "ngwmn", "waterdata"),
+    ],
+    ids=["waterdata", "ngwmn"],
+)
+def test_target_chunks_applies_to_its_own_adapter_only(block, own, other):
+    """Each adapter's ``target_chunks`` block sets the value for that adapter's
+    calls and leaves the other OGC adapter on its baseline (ADR 0015)."""
+    with block(8):
+        assert configuration.target_chunks(adapter=own) == 8
+        assert configuration.target_chunks(adapter=other) == 1
+        assert configuration.target_chunks() == 1
 
 
 @pytest.mark.skipif(os.name != "posix", reason="needs /dev/null")
@@ -1577,21 +1647,21 @@ def test_the_validate_hook_can_refuse_a_combination():
         adapter: ClassVar[str] = "waterdata"
 
         concurrency: int | str | None = configuration._UNSET
-        parallel_chunks: int | None = configuration._UNSET
+        target_chunks: int | None = configuration._UNSET
 
         def validate(self) -> None:
             supplied = self.values()
-            if supplied.get("parallel_chunks", 1) > supplied.get("concurrency", 1):
+            if supplied.get("target_chunks", 1) > supplied.get("concurrency", 1):
                 raise configuration.ConfigurationError(
-                    "parallel_chunks above concurrency only queues chunks."
+                    "target_chunks above concurrency only queues chunks."
                 )
 
-    assert Fussy(concurrency=8, parallel_chunks=4).settings() == {
+    assert Fussy(concurrency=8, target_chunks=4).settings() == {
         "concurrency",
-        "parallel_chunks",
+        "target_chunks",
     }
     with pytest.raises(configuration.ConfigurationError, match="only queues"):
-        Fussy(concurrency=2, parallel_chunks=8)
+        Fussy(concurrency=2, target_chunks=8)
 
 
 def test_show_configuration_lists_only_real_overrides(config_file):
@@ -1624,21 +1694,6 @@ def test_inner_block_can_lower_a_setting_an_outer_block_scoped(config_file):
         with dataretrieval.configure(Configuration(concurrency=1)):
             assert configuration.concurrency(adapter="waterdata") == 1
         assert configuration.concurrency(adapter="waterdata") == 32
-
-
-def test_parallel_chunks_block_survives_an_adapter_scoped_outer_block():
-    """``parallel_chunks(n)`` is a per-call request and must not be discarded.
-
-    It delegates to a package-wide ``Configuration``, so it writes the
-    package-wide key, and before blocks were kept as separate frames, any
-    enclosing ``WaterdataConfiguration(parallel_chunks=...)`` outranked it.
-    """
-    from dataretrieval.waterdata import parallel_chunks
-
-    with dataretrieval.configure(WaterdataConfiguration(parallel_chunks=2)):
-        with parallel_chunks(16):
-            assert configuration.parallel_chunks(adapter="waterdata") == 16
-        assert configuration.parallel_chunks(adapter="waterdata") == 2
 
 
 # --- the precedence order (ADR 0011) ------------------------------------
@@ -1793,8 +1848,8 @@ def test_the_package_built_in_default_is_the_floor(config_file):
             configuration.DEFAULT_CONCURRENCY
         )
         assert configuration.retries(adapter=adapter) == configuration.DEFAULT_RETRIES
-        assert configuration.parallel_chunks(adapter=adapter) == (
-            configuration.DEFAULT_PARALLEL_CHUNKS
+        assert configuration.target_chunks(adapter=adapter) == (
+            configuration.DEFAULT_TARGET_CHUNKS
         )
         assert configuration.stall_timeout(adapter=adapter) == (
             configuration.DEFAULT_STALL_TIMEOUT
@@ -1849,13 +1904,13 @@ def test_load_returns_an_instance_carrying_only_the_profiles_keys(config_file):
     config_file(
         "concurrency = 16\n\n"
         "[waterdata]\nretries = 2\n\n"
-        '[waterdata.bulk]\nconcurrency = "unbounded"\nparallel_chunks = 8\n'
+        '[waterdata.bulk]\nconcurrency = "unbounded"\ntarget_chunks = 8\n'
     )
 
     loaded = WaterdataConfiguration.load("bulk")
 
     assert isinstance(loaded, WaterdataConfiguration)
-    assert loaded.values() == {"concurrency": "unbounded", "parallel_chunks": 8}
+    assert loaded.values() == {"concurrency": "unbounded", "target_chunks": 8}
     assert loaded.retries is configuration._UNSET
 
 
@@ -1875,7 +1930,7 @@ _SAMPLE_FILE = (
     "\n[ngwmn]\n"
     "concurrency = 4\n"
     "\n[waterdata.bulk]\n"
-    "parallel_chunks = 8\n"
+    "target_chunks = 8\n"
 )
 
 #: The illustrative path the samples print, standing in for the temporary file
@@ -1972,7 +2027,7 @@ def test_show_configuration_lists_the_profiles_the_file_defines(
     config_file(
         "[ngwmn]\nconcurrency = 4\n\n"
         "[ngwmn.gentle]\nconcurrency = 2\n\n"
-        "[waterdata.bulk]\nparallel_chunks = 8\n\n"
+        "[waterdata.bulk]\ntarget_chunks = 8\n\n"
         "[nldi.gentle]\nretries = 1\n"
     )
     out = io.StringIO()
