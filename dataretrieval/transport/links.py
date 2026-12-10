@@ -103,7 +103,7 @@ def resolve_next_url(
             f"response points at {target.host} rather than "
             f"{rewrite_host or ' or '.join(sorted(expected))}. Following it "
             f"would send this request, and any credentials on it, to a host "
-            f"was not requested. Retrying will not help; report this if it "
+            f"that was not requested. Retrying will not help; report this if it "
             f"persists."
         )
     if rewrite_host is not None:
