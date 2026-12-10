@@ -88,31 +88,21 @@ class TestDefaultHeadersHostScoping:
         headers = _default_headers("http://api.waterdata.usgs.gov/ogcapi/v1/daily")
         assert "X-Api-Key" not in headers
 
-    def test_sync_transport_withholds_key_on_downgrade_to_cleartext(self):
-        """The guard runs both where headers are built and at send time."""
-        seen: list[httpx2.Request] = []
+    def test_send_time_guard_withholds_key_over_cleartext(self):
+        """The guard runs at send time as well as where headers are built.
 
-        def handler(request: httpx2.Request) -> httpx2.Response:
-            seen.append(request)
-            if len(seen) == 1:
-                return httpx2.Response(
-                    302,
-                    headers={"Location": "http://api.waterdata.usgs.gov/next"},
-                    request=request,
-                )
-            return httpx2.Response(200, request=request)
+        The transport refuses an https-to-http redirect before this point
+        (``TestHttpsDowngrade``), so the guard is tested on an http request directly.
+        """
+        from dataretrieval.transport.http import strip_api_key_from_untrusted_host
 
-        url = "https://api.waterdata.usgs.gov/start"
-        _get(
-            url,
-            headers=_default_headers(url),
-            follow_redirects=True,
-            transport=httpx2.MockTransport(handler),
+        cleartext = httpx2.Request(
+            "GET",
+            "http://api.waterdata.usgs.gov/next",
+            headers={"X-Api-Key": self.FAKE_TOKEN},
         )
-
-        assert seen[0].headers.get("X-Api-Key") == self.FAKE_TOKEN
-        assert seen[1].url.scheme == "http", "the redirect under test must downgrade"
-        assert "X-Api-Key" not in seen[1].headers
+        strip_api_key_from_untrusted_host(cleartext)
+        assert "X-Api-Key" not in cleartext.headers
 
     def test_generic_ogc_request_excludes_key_for_custom_host(self):
         """A caller-supplied OGC base URL never receives Water Data auth."""
