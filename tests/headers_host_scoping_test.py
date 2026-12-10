@@ -31,29 +31,28 @@ class TestDefaultHeadersHostScoping:
         headers = _default_headers(url)
         assert headers.get("X-Api-Key") == self.FAKE_TOKEN
 
-    def test_key_excluded_for_external_host(self):
-        """The key is not added for an external (non-USGS) host."""
-        url = "https://example.invalid/data/"
-        headers = _default_headers(url)
-        assert "X-Api-Key" not in headers
-
-    def test_key_excluded_for_wateruse_host(self):
-        """The key is not added for the NWDC water-use host (api.water.usgs.gov)."""
-        url = "https://api.water.usgs.gov/nwaa-data/data"
-        headers = _default_headers(url)
-        assert "X-Api-Key" not in headers
-
-    def test_key_excluded_for_rating_asset_host(self):
-        """The key is not added for rating asset downloads (S3/external)."""
-        url = "https://labs.waterdata.usgs.gov/sta/v1.1/Datastreams(123)/rating.rdb"
-        headers = _default_headers(url)
-        assert "X-Api-Key" not in headers
-
-    def test_key_excluded_for_lookalike_host(self):
-        """The key is not sent to a typosquatting/lookalike domain."""
-        url = "https://api.waterdata.usgs.gov.evil.com/ogcapi/v1/daily/items"
-        headers = _default_headers(url)
-        assert "X-Api-Key" not in headers
+    @pytest.mark.parametrize(
+        "url",
+        [
+            pytest.param("https://example.invalid/data/", id="external"),
+            pytest.param(
+                "https://api.water.usgs.gov/nwaa-data/data", id="nwdc-water-use"
+            ),
+            pytest.param(
+                "https://labs.waterdata.usgs.gov/sta/v1.1/Datastreams(123)/rating.rdb",
+                id="rating-asset",
+            ),
+            pytest.param(
+                "https://api.waterdata.usgs.gov.evil.com/ogcapi/v1/daily/items",
+                id="lookalike",
+            ),
+        ],
+    )
+    def test_key_excluded_for_other_hosts(self, url):
+        """The key is not added for any other host: an external host, the NWDC
+        water-use host, the rating asset host, or a lookalike domain that begins
+        with the Water Data host name."""
+        assert "X-Api-Key" not in _default_headers(url)
 
     def test_key_excluded_when_no_url_provided(self):
         """The key is not added when target_url is None (legacy callers)."""

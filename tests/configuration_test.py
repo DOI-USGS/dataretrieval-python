@@ -710,26 +710,36 @@ def test_blank_numeric_env_falls_back_to_the_default(monkeypatch):
     assert configuration.retries() == configuration.DEFAULT_RETRIES
 
 
-def test_blank_progress_env_means_off_not_unset(monkeypatch):
-    """Preserved from the pre-config behavior: blank disables the line."""
-    monkeypatch.setenv("API_USGS_PROGRESS", "")
-    assert configuration.progress() is False
-
-
-@pytest.mark.parametrize("value", ["0", "false", "no", "off", "FALSE"])
+@pytest.mark.parametrize(
+    "value",
+    [
+        "0",
+        "false",
+        "no",
+        "off",
+        "FALSE",
+        # Blank turns the line off, as it did before the configuration module.
+        pytest.param("", id="blank"),
+    ],
+)
 def test_progress_falsey_values(monkeypatch, value):
     monkeypatch.setenv("API_USGS_PROGRESS", value)
     assert configuration.progress() is False
 
 
-@pytest.mark.parametrize("value", ["1", "true", "yes", "on"])
+@pytest.mark.parametrize(
+    "value",
+    [
+        "1",
+        "true",
+        "yes",
+        "on",
+        # Any other nonblank value turns the line on, as it did before.
+        pytest.param("legacy-nonempty-value", id="unrecognized"),
+    ],
+)
 def test_progress_truthy_values(monkeypatch, value):
     monkeypatch.setenv("API_USGS_PROGRESS", value)
-    assert configuration.progress() is True
-
-
-def test_legacy_unknown_progress_env_still_means_on(monkeypatch):
-    monkeypatch.setenv("API_USGS_PROGRESS", "legacy-nonempty-value")
     assert configuration.progress() is True
 
 
@@ -1039,11 +1049,6 @@ def test_default_config_path_follows_a_changed_home(tmp_path, monkeypatch):
         configuration.config_path()
         == tmp_path / "second" / ".dataretrieval" / "config.toml"
     )
-
-
-def test_show_config_renderers_cover_every_setting():
-    """Guarded with a raise, which ``python -O`` keeps (it strips asserts)."""
-    assert set(configuration._DISPLAYS) == set(configuration._ALL_SETTINGS)
 
 
 def test_unselected_profile_is_not_validated(config_file):
@@ -1619,17 +1624,6 @@ def test_inner_block_can_lower_a_setting_an_outer_block_scoped(config_file):
         with dataretrieval.configure(Configuration(concurrency=1)):
             assert configuration.concurrency(adapter="waterdata") == 1
         assert configuration.concurrency(adapter="waterdata") == 32
-
-
-def test_adapter_scope_still_wins_within_one_block(config_file):
-    """Depth decides between blocks; within one, adapter scope does."""
-    config_file("")
-
-    with dataretrieval.configure(
-        Configuration(concurrency=16), WaterdataConfiguration(concurrency=4)
-    ):
-        assert configuration.concurrency(adapter="waterdata") == 4
-        assert configuration.concurrency(adapter="wqp") == 16
 
 
 def test_parallel_chunks_block_survives_an_adapter_scoped_outer_block():

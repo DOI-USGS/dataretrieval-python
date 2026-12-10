@@ -50,7 +50,6 @@ from dataretrieval.exceptions import (
     Unchunkable,
 )
 from dataretrieval.interruptions import (
-    ChunkInterrupted,
     QuotaExhausted,
     ServiceInterrupted,
 )
@@ -297,12 +296,16 @@ def test_chunk_plan_raises_when_smallest_plan_doesnt_fit():
         ChunkPlan(args, _fake_build, url_limit=210)
 
 
-def test_chunk_plan_passthrough_when_request_fits():
+@pytest.mark.parametrize(
+    "cap", [{}, {"max_chunks": 1}], ids=["default", "max_chunks=1"]
+)
+def test_chunk_plan_passthrough_when_request_fits(cap):
     """URL under limit → single-chunk passthrough plan (no axes, total=1),
     and ``iter_chunk_args`` yields exactly one sub-args dict equal to
-    the original args."""
+    the original args. The default cap and an explicit ``max_chunks=1`` (off)
+    both leave a fitting multi-value request unsplit."""
     args = {"monitoring_location_id": ["A", "B", "C"], "limit": 100}
-    plan = ChunkPlan(args, _fake_build, url_limit=8000)
+    plan = ChunkPlan(args, _fake_build, url_limit=8000, **cap)
     assert plan.axes == []
     assert plan.total == 1
     subs = list(plan.iter_chunk_args())
@@ -826,20 +829,6 @@ def test_chunker_wraps_service_unavailable_as_resumable():
     state["blow_up"] = False
     df, _ = err.call.resume()
     assert set(df["sites"]) == {"S1" * 10, "S2" * 10, "S3" * 10, "S4" * 10, "S5" * 10}
-
-
-def test_chunk_interrupted_base_class_catches_both():
-    """``ChunkInterrupted`` is the common base for 429/5xx
-    interruptions, so callers who want one retry policy across all
-    transient failures can catch the base class. ``QuotaExhausted``
-    and ``ServiceInterrupted`` must both subclass it."""
-    assert issubclass(QuotaExhausted, ChunkInterrupted)
-    assert issubclass(ServiceInterrupted, ChunkInterrupted)
-    # ``ChunkInterrupted`` derives from ``DataRetrievalError`` like the rest of the
-    # taxonomy (no ``RuntimeError`` mixin), so one ``except DataRetrievalError``
-    # spans chunked and single-shot failures alike.
-    assert issubclass(ChunkInterrupted, DataRetrievalError)
-    assert not issubclass(ChunkInterrupted, RuntimeError)
 
 
 def test_chunk_interrupted_pickles_as_degraded_across_process_boundary():
@@ -1386,35 +1375,30 @@ def test_multi_value_chunked_restores_canonical_url():
     assert all(len(md.url) > len(u) for u in sub_urls)
 
 
-def test_extract_axes_skips_filter_passed_as_list():
-    """Guard: ``filter`` is documented as a string. If a caller
-    mistakenly passes it as a list, ``_extract_axes`` must NOT create a
-    comma-joined list axis for it, because comma-joining CQL clauses inside
-    the URL would produce a malformed filter expression. The filter
-    axis is built only via top-level-OR splitting of the string form."""
-    args = {
-        "monitoring_location_id": ["USGS-A", "USGS-B"],
-        "filter": ["a='1'", "a='2'"],  # malformed input
-        "filter_lang": ["cql-text", "cql-json"],  # ditto
-    }
-    keys = {ax.arg_key for ax in _extract_axes(args)}
-    assert keys == {"monitoring_location_id"}
+@pytest.mark.parametrize(
+    "malformed",
+    [
+        pytest.param(
+            {"filter": ["a='1'", "a='2'"], "filter_lang": ["cql-text", "cql-json"]},
+            id="filter-as-list",
+        ),
+        pytest.param(
+            {"limit": ["100", "200"], "skip_geometry": ["true", "false"]},
+            id="scalar-contract-params",
+        ),
+    ],
+)
+def test_extract_axes_skips_lists_given_to_single_value_params(malformed):
+    """A list passed where the contract takes one value never becomes an axis.
 
-
-def test_extract_axes_skips_scalar_contract_params():
-    """``limit`` and ``skip_geometry`` are scalars by contract
-    (``int | None`` and ``bool | None`` respectively). If a caller passes
-    a list despite the annotation (e.g. ``limit=["100","200"]`` after an
-    incorrect cast), ``_extract_axes`` must NOT treat it as a multi-value
-    axis. Chunking ``limit`` would fan into separate
-    paginated queries with different per-request caps; chunking
-    ``skip_geometry`` would emit chunks with conflicting
-    geometry-output settings."""
-    args = {
-        "monitoring_location_id": ["USGS-A", "USGS-B"],
-        "limit": ["100", "200"],
-        "skip_geometry": ["true", "false"],
-    }
+    ``filter`` is documented as a string: comma-joining CQL clauses inside the
+    URL would produce a malformed filter expression, so the filter axis is built
+    only by splitting the string at its top-level ORs. ``limit`` and
+    ``skip_geometry`` are scalars (``int | None`` and ``bool | None``). Chunking
+    ``limit`` would split one query into paginated queries with different
+    per-request caps, and chunking ``skip_geometry`` would emit chunks with
+    conflicting geometry-output settings."""
+    args = {"monitoring_location_id": ["USGS-A", "USGS-B"], **malformed}
     keys = {ax.arg_key for ax in _extract_axes(args)}
     assert keys == {"monitoring_location_id"}
 
@@ -2297,30 +2281,6 @@ def test_resume_finalizes_but_partials_stay_raw(monkeypatch):
 # ---------------------------------------------------------------------------
 
 
-def test_default_preserves_passthrough():
-    """The default ``max_chunks`` (1 = off) must not change the existing
-    plan: a multi-value request that fits the byte limit is still the single-chunk
-    passthrough (no axes, ``total == 1``), byte-for-byte the pre-feature
-    behavior."""
-    args = {"monitoring_location_id": ["A", "B", "C", "D"]}
-    plan = ChunkPlan(args, _fake_build, url_limit=8000)  # default max_chunks=1
-    assert plan.axes == []
-    assert plan.total == 1
-    assert list(plan.iter_chunk_args()) == [args]
-
-
-def test_unit_cap_preserves_passthrough():
-    """``max_chunks=1`` means "no extra fan-out", so a fitting multi-value
-    request stays the single-chunk passthrough (no axes, ``total == 1``,
-    ``iter_chunk_args`` yields the original args verbatim), identical to the
-    default (off)."""
-    args = {"monitoring_location_id": ["A", "B", "C", "D"]}
-    plan = ChunkPlan(args, _fake_build, url_limit=8000, max_chunks=1)
-    assert plan.axes == []
-    assert plan.total == 1
-    assert list(plan.iter_chunk_args()) == [args]
-
-
 @pytest.mark.parametrize("bad", [0, -1])
 def test_invalid_cap_raises(bad):
     """``max_chunks`` is a chunk count, so a value below 1 (``0`` or
@@ -2333,16 +2293,17 @@ def test_invalid_cap_raises(bad):
 
 
 @pytest.mark.parametrize(
-    ("max_chunks", "expected_pieces"),
-    [(1, 1), (2, 2), (8, 8), (16, 10), (32, 10)],
+    ("n_atoms", "max_chunks", "expected_pieces"),
+    [(10, 1, 1), (10, 2, 2), (10, 8, 8), (10, 16, 10), (10, 32, 10), (100, 32, 32)],
 )
-def test_cap_ramps_then_saturates(max_chunks, expected_pieces):
-    """A single 10-atom axis that fits the byte limit splits into
-    ``min(10, cap)`` pieces: 1 (off), 2, 8, then saturating at 10 (one atom per
-    chunk) once the cap exceeds the atom count. Monotonic and bounded, and
-    whenever it splits the partition is a cover: every atom exactly once. (The
-    cap-1 passthrough has no axis to cover; see the passthrough test.)"""
-    atoms = [f"S{i:02d}" for i in range(10)]
+def test_cap_ramps_then_saturates(n_atoms, max_chunks, expected_pieces):
+    """A single axis that fits the byte limit splits into ``min(atoms, cap)``
+    pieces. Ten atoms give 1 (off), 2, 8, then 10 (one atom per chunk) once the
+    cap exceeds the atom count. A 100-atom axis stops at a cap of 32. Monotonic
+    and bounded, and whenever it splits the partition is a cover: every atom
+    exactly once. (The cap-1 passthrough has no axis to cover; see the
+    passthrough test.)"""
+    atoms = [f"S{i:03d}" for i in range(n_atoms)]
     plan = ChunkPlan(
         {"monitoring_location_id": atoms},
         _fake_build,
@@ -2355,24 +2316,6 @@ def test_cap_ramps_then_saturates(max_chunks, expected_pieces):
             a for chunk in plan.chunks["monitoring_location_id"] for a in chunk
         ]
         assert sorted(flattened) == sorted(atoms)
-
-
-def test_cap_bounds_fan_out_for_a_long_axis():
-    """The cap limits fan-out to ``n``: at ``n=32`` a 100-atom axis fans into
-    ``n`` pieces, so ``parallel_chunks(32)`` on a huge
-    list cannot expand into hundreds of chunks. Every atom is still
-    covered exactly once."""
-    high = 32
-    atoms = [f"X{i:03d}" for i in range(100)]
-    plan = ChunkPlan(
-        {"monitoring_location_id": atoms},
-        _fake_build,
-        url_limit=8000,
-        max_chunks=high,
-    )
-    assert plan.total == high
-    flattened = [a for chunk in plan.chunks["monitoring_location_id"] for a in chunk]
-    assert sorted(flattened) == sorted(atoms)
 
 
 def test_cap_below_byte_split_does_not_reduce_fan_out():

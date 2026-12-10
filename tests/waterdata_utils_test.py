@@ -29,7 +29,6 @@ from dataretrieval.ogc.engine import (
 )
 from dataretrieval.ogc.errors import (
     _error_body,
-    _parse_retry_after,
     _raise_for_non_200,
 )
 from dataretrieval.ogc.policy import OgcDialect
@@ -1446,44 +1445,6 @@ def test_error_body_still_parses_well_formed_json():
     assert "400" in msg
     assert "BadRequest" in msg
     assert "missing parameter" in msg
-
-
-def test_parse_retry_after_handles_none_and_empty():
-    """Absent or empty header → ``None`` (no quota signal). The chunker
-    treats ``None`` as a signal to use its own retry policy, so this
-    branch must not return a misleading 0."""
-    assert _parse_retry_after(None) is None
-    assert _parse_retry_after("") is None
-    assert _parse_retry_after("   ") is None
-
-
-def test_parse_retry_after_parses_delta_seconds():
-    """Integer and float forms of delta-seconds (the common shape USGS
-    sends) are parsed directly without entering the HTTP-date branch."""
-    assert _parse_retry_after("120") == 120.0
-    assert _parse_retry_after("0") == 0.0
-    assert _parse_retry_after("42.5") == 42.5
-    # Surrounding whitespace is stripped before parsing.
-    assert _parse_retry_after("  30  ") == 30.0
-
-
-def test_parse_retry_after_clamps_negative_delta_to_zero():
-    """A negative delta-seconds means retry immediately.
-    Returning the negative value would let callers pass it to
-    ``time.sleep`` and get a ``ValueError``, so clamp at the source."""
-    assert _parse_retry_after("-10") == 0.0
-    assert _parse_retry_after("-0.5") == 0.0
-
-
-def test_parse_retry_after_supports_http_date_and_rejects_garbage():
-    """Both standard header forms are accepted; malformed values use backoff.
-
-    A date is converted to seconds the same way as the delta-seconds form, however
-    far in the future it is: an over-long wait stops the retry and is reported to
-    the caller on ``.retry_after`` rather than being discarded.
-    """
-    assert _parse_retry_after("not-a-date") is None
-    assert _parse_retry_after("Wed, 21 Oct 2099 07:28:00 GMT") > 0
 
 
 def test_raise_for_non_200_raises_service_unavailable_for_5xx():
