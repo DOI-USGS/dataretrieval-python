@@ -1618,19 +1618,23 @@ def test_v0_routing_does_not_write_on_the_callers_configuration(httpx_mock):
 
 
 def test_get_time_series_revisions(httpx_mock):
-    """The collection is non-spatial: the frame is a plain DataFrame with no
+    """The collection is nonspatial: the frame is a plain DataFrame with no
     geometry column even with geopandas installed, and the record ``id`` is
-    returned as ``time_series_revision_id``."""
+    returned as ``time_series_revision_id``. The query is the documented
+    overlap form, an open interval on each of ``begin`` and ``end``."""
     _mock_items(httpx_mock, "time-series-revisions")
 
     df, md = get_time_series_revisions(
-        monitoring_location_id="USGS-01646500", begin="2018-01-01/2019-12-31"
+        monitoring_location_id="USGS-01646500",
+        begin="../2020-01-01",
+        end="2018-01-01/..",
     )
 
     (sent,) = _sent(httpx_mock, "time-series-revisions")
     assert sent == {
         "monitoring_location_id": ["USGS-01646500"],
-        "begin": ["2018-01-01T00:00:00Z/2019-12-31T00:00:00Z"],
+        "begin": ["../2020-01-01T00:00:00Z"],
+        "end": ["2018-01-01T00:00:00Z/.."],
         "limit": ["50000"],
     }
     assert type(df) is pd.DataFrame
@@ -1666,6 +1670,22 @@ def test_get_time_series_methods(httpx_mock):
     assert df["time_series_method_id"].notna().all()
     assert df["end"].notna().all()
     assert df["end"].max().year == 9999
+
+
+def test_get_time_series_methods_rejects_a_location_and_names_the_lookup(httpx_mock):
+    """The collection has no ``monitoring_location_id`` queryable, and the
+    server's 400 names no remedy, so the getter refuses the argument before
+    sending anything and names the lookup that gives the location's series."""
+    with pytest.raises(
+        TypeError,
+        match=(
+            r"get_time_series_metadata\(monitoring_location_id='USGS-01646500'\); "
+            r"get_time_series_methods\(time_series_id="
+        ),
+    ):
+        get_time_series_methods(monitoring_location_id="USGS-01646500")
+
+    assert httpx_mock.get_requests() == []
 
 
 def test_get_time_series_methods_sends_a_list_of_series_as_cql2(httpx_mock):
@@ -1710,7 +1730,7 @@ def test_nonspatial_getters_return_an_empty_plain_frame(httpx_mock, getter, coll
 def test_get_cql_returns_a_plain_frame_for_a_nonspatial_collection(
     httpx_mock, collection
 ):
-    """``get_cql`` shapes a non-spatial collection as its typed getter does:
+    """``get_cql`` shapes a nonspatial collection as its typed getter does:
     a plain DataFrame, with no column of null geometries."""
     _mock_items(httpx_mock, collection)
 

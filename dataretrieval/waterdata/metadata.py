@@ -1122,7 +1122,7 @@ def get_time_series_revisions(
     not necessarily available online. Reference docs:
     https://api.waterdata.usgs.gov/ogcapi/v1/openapi?f=html#/time-series-revisions
 
-    The collection is non-spatial: records have no geometry, so this getter
+    The collection is nonspatial: records have no geometry, so this getter
     has no ``bbox`` or ``skip_geometry`` argument and returns a plain
     ``pandas.DataFrame``.
 
@@ -1140,7 +1140,9 @@ def get_time_series_revisions(
     revision_note : string or iterable of strings, optional
         The text explanation of the revision.
     begin : string or iterable of strings, optional
-        The start of the revised interval, in UTC.
+        The start of the revised interval, in UTC. A value selects the
+        intervals that start within it. To select the intervals that overlap
+        a period, pass both ``begin`` and ``end``, as in the second example.
         You can query this field using date-times or intervals, adhering to
         RFC 3339, or using ISO 8601 duration objects. Intervals may be bounded
         or half-bounded (double-dots at start or end).
@@ -1206,10 +1208,12 @@ def get_time_series_revisions(
         ...     monitoring_location_id="USGS-01646500"
         ... )
 
-        >>> # Revisions to intervals that began from 2018-01-01 to 2019-12-31T00:00Z
+        >>> # Revisions to intervals that overlap 2018 and 2019: each interval
+        >>> # begins before the period ends and ends after the period begins
         >>> df, md = dataretrieval.waterdata.get_time_series_revisions(
         ...     monitoring_location_id="USGS-01646500",
-        ...     begin="2018-01-01/2019-12-31",
+        ...     begin="../2020-01-01",
+        ...     end="2018-01-01/..",
         ... )
     """
     args = _get_args(locals(), exclude={"max_rows"})
@@ -1240,7 +1244,7 @@ def get_time_series_methods(
     with no recorded start begins at ``0001-01-01``. Reference docs:
     https://api.waterdata.usgs.gov/ogcapi/v1/openapi?f=html#/time-series-methods
 
-    The collection is non-spatial: records have no geometry, so this getter
+    The collection is nonspatial: records have no geometry, so this getter
     has no ``bbox`` or ``skip_geometry`` argument and returns a plain
     ``pandas.DataFrame``. It also cannot be filtered by monitoring location;
     look up the location's ``time_series_id`` values with
@@ -1262,6 +1266,9 @@ def get_time_series_methods(
         ``method_id``: ``STNRD``, ``LMTUS``, ``EXPER`` or ``UNKWN``.
     begin : string or iterable of strings, optional
         The start of the interval during which the method was in effect, in UTC.
+        A value selects the intervals that start within it. To select the
+        intervals that overlap a period, pass both ``begin`` and ``end``, as in
+        the second example.
         You can query this field using date-times or intervals, adhering to
         RFC 3339, or using ISO 8601 duration objects. Intervals may be bounded
         or half-bounded (double-dots at start or end).
@@ -1314,6 +1321,9 @@ def get_time_series_methods(
 
     Raises
     ------
+    TypeError
+        If ``monitoring_location_id`` is passed. The collection cannot be
+        filtered by location.
     ChunkInterrupted
         A transient failure (429 / 5xx / timeout) interrupted the request
         after the built-in retries. Completed work is preserved; resume
@@ -1328,13 +1338,33 @@ def get_time_series_methods(
         ...     time_series_id="0003587a6a544f6aa37fe13dc2050985"
         ... )
 
-        >>> # Method intervals of that series that began from 2021-01-01 to
-        >>> # 2021-12-31T00:00Z
+        >>> # The methods of that series in effect at any time in 2021,
+        >>> # including an interval that began in 2020
         >>> df, md = dataretrieval.waterdata.get_time_series_methods(
         ...     time_series_id="0003587a6a544f6aa37fe13dc2050985",
-        ...     begin="2021-01-01/2021-12-31",
+        ...     begin="../2022-01-01",
+        ...     end="2021-01-01/..",
+        ... )
+
+        >>> # The methods of every time series at one monitoring location
+        >>> series, _ = dataretrieval.waterdata.get_time_series_metadata(
+        ...     monitoring_location_id="USGS-01646500"
+        ... )
+        >>> df, md = dataretrieval.waterdata.get_time_series_methods(
+        ...     time_series_id=list(series["time_series_id"])
         ... )
     """
+    # The server answers this filter with a 400 that names no alternative.
+    location = queryables.get("monitoring_location_id")
+    if location is not None:
+        raise TypeError(
+            "get_time_series_methods() got an unexpected keyword argument "
+            "'monitoring_location_id': the time-series-methods collection cannot "
+            "be filtered by monitoring location. Look up the location's time "
+            "series first, then pass their IDs: series, _ = "
+            f"get_time_series_metadata(monitoring_location_id={location!r}); "
+            "get_time_series_methods(time_series_id=list(series['time_series_id']))."
+        )
     args = _get_args(locals(), exclude={"max_rows"})
 
     return get_ogc_data(args, "time-series-methods", max_rows=max_rows)

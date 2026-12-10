@@ -136,7 +136,7 @@ def test_every_schema_column_is_a_named_parameter(collection):
 def test_documented_columns_match_the_collection_schema(collection):
     """A getter's documented column list matches what the collection publishes.
 
-    A removed field is a breaking change and belongs in NEWS. A non-spatial
+    A removed field is a breaking change and belongs in NEWS. A nonspatial
     collection's schema lists ``geometry``, but its records have none, so the
     getter does not document it.
     """
