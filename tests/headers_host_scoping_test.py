@@ -89,30 +89,44 @@ class TestDefaultHeadersHostScoping:
         assert "X-Api-Key" not in headers
 
     def test_sync_transport_withholds_key_on_downgrade_to_cleartext(self):
-        """The guard runs both where headers are built and at send time."""
+        """The guard runs both where headers are built and at send time.
+
+        The transport refuses an https-to-http redirect outright, so no follow-up
+        is sent; the send-time guard is exercised on an http request directly, as
+        the layer underneath that refusal.
+        """
+        from dataretrieval.exceptions import DataRetrievalError
+        from dataretrieval.transport.http import strip_api_key_from_untrusted_host
+
         seen: list[httpx2.Request] = []
 
         def handler(request: httpx2.Request) -> httpx2.Response:
             seen.append(request)
-            if len(seen) == 1:
-                return httpx2.Response(
-                    302,
-                    headers={"Location": "http://api.waterdata.usgs.gov/next"},
-                    request=request,
-                )
-            return httpx2.Response(200, request=request)
+            return httpx2.Response(
+                302,
+                headers={"Location": "http://api.waterdata.usgs.gov/next"},
+                request=request,
+            )
 
         url = "https://api.waterdata.usgs.gov/start"
-        _get(
-            url,
-            headers=_default_headers(url),
-            follow_redirects=True,
-            transport=httpx2.MockTransport(handler),
-        )
+        with pytest.raises(DataRetrievalError, match="HTTPS to plain HTTP"):
+            _get(
+                url,
+                headers=_default_headers(url),
+                follow_redirects=True,
+                transport=httpx2.MockTransport(handler),
+            )
 
         assert seen[0].headers.get("X-Api-Key") == self.FAKE_TOKEN
-        assert seen[1].url.scheme == "http", "the redirect under test must downgrade"
-        assert "X-Api-Key" not in seen[1].headers
+        assert len(seen) == 1, "nothing is sent over the downgraded scheme"
+
+        cleartext = httpx2.Request(
+            "GET",
+            "http://api.waterdata.usgs.gov/next",
+            headers={"X-Api-Key": self.FAKE_TOKEN},
+        )
+        strip_api_key_from_untrusted_host(cleartext)
+        assert "X-Api-Key" not in cleartext.headers
 
     def test_generic_ogc_request_excludes_key_for_custom_host(self):
         """A caller-supplied OGC base URL never receives Water Data auth."""

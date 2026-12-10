@@ -5,7 +5,8 @@ the service (or from whatever responded in its place) and then becomes the URL o
 next request, with that request's headers and API key. Three pagination loops (the OGC
 engine's ``links`` array, the ratings STAC pagination, and Water Use's ``Link:`` header)
 each need the same things of it before it is used: parse it, resolve a relative
-reference against the page it came from, reject a host the caller did not request, and
+reference against the page it came from, reject a host the caller did not request,
+reject a link that leaves ``https`` for plain ``http``, and
 drop any embedded ``user:pass@`` (which ``httpx2`` would otherwise turn into an
 ``Authorization: Basic`` header).
 
@@ -103,6 +104,21 @@ def resolve_next_url(
             f"would send this request, and any credentials on it, to a host "
             f"was not requested. Retrying will not help; report this if it "
             f"persists."
+        )
+    if (
+        rewrite_host is None
+        and target.scheme != "https"
+        and _page_url(response).scheme == "https"
+    ):
+        # The host check passes for ``http://`` on the requested host, and the key is
+        # stripped there, but the page itself would still arrive unencrypted where
+        # anything on the path can alter it. A rewritten link is forced to https below.
+        raise error(
+            f"Not following a next-page link that drops HTTPS: the {service} "
+            f"response served over https points at {target.scheme}://{target.host}"
+            f"{target.raw_path.decode('ascii').partition('?')[0]}. That page would "
+            f"arrive unencrypted and could be altered in transit. Retrying will not "
+            f"help; report this if it persists."
         )
     if rewrite_host is not None:
         # The port is replaced along with the scheme and host: a port belonging
