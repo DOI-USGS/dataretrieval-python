@@ -16,6 +16,7 @@ from dataretrieval.credentials import (
     api_key,
     strip_api_key_from_untrusted_host,
     strip_api_key_from_untrusted_host_async,
+    without_embedded_credentials,
 )
 from dataretrieval.exceptions import DataRetrievalError, NetworkError
 
@@ -31,8 +32,6 @@ __all__ = [
     "get",
     "network_error",
     "open_async_client",
-    "refuse_downgrade_redirect",
-    "refuse_downgrade_redirect_async",
     "strip_api_key_from_untrusted_host",
     "strip_api_key_from_untrusted_host_async",
 ]
@@ -77,29 +76,26 @@ def default_headers(target_url: str | httpx2.URL | None = None) -> dict[str, str
 def refuse_downgrade_redirect(response: httpx2.Response) -> None:
     """Raise instead of following a redirect from ``https`` to plain ``http``.
 
-    Stripping the API key at the next hop (:func:`strip_api_key_from_untrusted_host`)
-    keeps the credential safe but not the data: the follow-up request and its response
-    would cross the network unencrypted, where anything on the path can rewrite the
-    values a caller gets back. Every service this package calls is served over https, so
-    a downgrade is a server misconfiguration to report, not a hop to take. A base URL
-    configured as ``http://`` is unaffected; only a change of scheme is refused.
-
-    Installed as a *response* hook because ``httpx2`` runs those on every hop before it
-    builds the redirect request.
+    The API key is already withheld from an ``http`` hop, but the response would still
+    arrive unencrypted. Installed as a *response* hook because ``httpx2`` runs those on
+    every hop before it builds the redirect request.
     """
     if not response.has_redirect_location:
         return
     source = response.request.url
+    if source.scheme != "https":
+        return
     try:
         target = source.join(response.headers["Location"])
     except httpx2.InvalidURL:
         # httpx2 rejects the location itself when it builds the next request.
         return
-    if source.scheme == "https" and target.scheme == "http":
+    if target.scheme == "http":
         raise DataRetrievalError(
             f"Not following a redirect from HTTPS to plain HTTP: {source.host} "
-            f"redirected {source.copy_with(query=None)} to "
-            f"{target.copy_with(query=None, userinfo=b'')}. The response would "
+            f"redirected {without_embedded_credentials(source).copy_with(query=None)} "
+            f"to {without_embedded_credentials(target).copy_with(query=None)}. "
+            f"The response would "
             f"arrive unencrypted and could be altered in transit. Retrying will not "
             f"help; report this to the service operator."
         )
@@ -118,22 +114,20 @@ HTTPX_ASYNC_DEFAULTS: dict[str, Any] = {
     },
 }
 
-#: Shown when a caller passes ``ssl_check=False``. It names the setup that makes the
-#: flag unnecessary, because the usual reason for it is a network that inspects TLS.
-_UNVERIFIED_TLS_WARNING = (
-    "ssl_check=False turns off TLS certificate verification, so anyone on the "
-    "network path can impersonate the service and alter the data returned. If "
-    "your network inspects TLS with its own root certificate, add that "
-    "certificate to the operating system's trust store, or point the "
-    "SSL_CERT_FILE environment variable at a bundle that contains it, and "
-    "leave ssl_check=True."
-)
-
 
 def _warn_if_unverified(options: dict[str, Any]) -> None:
     """Warn when a client is about to skip certificate verification."""
     if options.get("verify") is False:
-        warnings.warn(_UNVERIFIED_TLS_WARNING, UserWarning, stacklevel=3)
+        warnings.warn(
+            "ssl_check=False turns off TLS certificate verification, so anyone on the "
+            "network path can impersonate the service and alter the data returned. If "
+            "your network inspects TLS with its own root certificate, add that "
+            "certificate to the operating system's trust store, or point the "
+            "SSL_CERT_FILE environment variable at a bundle that contains it, and "
+            "leave ssl_check=True.",
+            UserWarning,
+            stacklevel=3,
+        )
 
 
 def network_error(url: str | httpx2.URL, exc: httpx2.TransportError) -> NetworkError:

@@ -49,10 +49,11 @@ def resolve_next_url(
 ) -> str:
     """Return *href* as a URL safe to request, or raise if it is not.
 
-    ``response.url`` is read only when it is needed: to resolve a relative reference, or
-    as the default acceptable host. A caller that names its own acceptable hosts and
-    receives an absolute link never reads it, which keeps this usable on a response
-    whose request was never attached.
+    ``response.url`` is read only when it is needed: to resolve a relative reference,
+    as the default acceptable host, or to check that a plain ``http`` link did not
+    come from an ``https`` page. A caller that names its own acceptable hosts and
+    receives an absolute ``https`` link never reads it, which keeps this usable on a
+    response whose request was never attached.
 
     Parameters
     ----------
@@ -105,30 +106,24 @@ def resolve_next_url(
             f"was not requested. Retrying will not help; report this if it "
             f"persists."
         )
-    if (
-        rewrite_host is None
-        and target.scheme != "https"
-        and _page_url(response).scheme == "https"
-    ):
-        # The host check passes for ``http://`` on the requested host, and the key is
-        # stripped there, but the page itself would still arrive unencrypted where
-        # anything on the path can alter it. A rewritten link is forced to https below.
-        raise error(
-            f"Not following a next-page link that drops HTTPS: the {service} "
-            f"response served over https points at {target.scheme}://{target.host}"
-            f"{target.raw_path.decode('ascii').partition('?')[0]}. That page would "
-            f"arrive unencrypted and could be altered in transit. Retrying will not "
-            f"help; report this if it persists."
-        )
     if rewrite_host is not None:
         # The port is replaced along with the scheme and host: a port belonging
         # to the link's original scheme (``http://...:8080``) would otherwise be kept
         # in an https request and be connected to under TLS. ``userinfo`` is dropped for
         # the reason below; ``copy_with`` makes both changes at once here.
-        return str(
-            target.copy_with(scheme="https", host=rewrite_host, port=None, userinfo=b"")
+        final = target.copy_with(
+            scheme="https", host=rewrite_host, port=None, userinfo=b""
         )
-    # A same-host link may still contain ``user:pass@``, which httpx2 turns into an
-    # ``Authorization: Basic`` header on the follow-up request. The host check
-    # passes in that case, so strip it.
-    return str(without_embedded_credentials(target))
+    else:
+        # A same-host link may still contain ``user:pass@``, which httpx2 turns into
+        # an ``Authorization: Basic`` header on the follow-up request. The host check
+        # passes in that case, so strip it.
+        final = without_embedded_credentials(target)
+    if final.scheme == "http" and _page_url(response).scheme == "https":
+        raise error(
+            f"Not following a next-page link that drops HTTPS: the {service} "
+            f"response served over https points at {final.copy_with(query=None)}. "
+            f"That page would arrive unencrypted and could be altered in transit. "
+            f"Retrying will not help; report this if it persists."
+        )
+    return str(final)

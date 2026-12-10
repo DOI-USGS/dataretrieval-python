@@ -6,6 +6,7 @@ import asyncio
 import datetime
 import itertools
 import socket
+from typing import Any
 from unittest import mock
 
 import httpx2
@@ -25,6 +26,8 @@ from dataretrieval.exceptions import (
     ServiceUnavailable,
 )
 from dataretrieval.transport.fanout import FanOut
+from dataretrieval.transport.http import get, open_async_client
+from dataretrieval.transport.links import resolve_next_url
 from dataretrieval.transport.pagination import paginate
 
 
@@ -653,12 +656,23 @@ class TestErrorForStatus:
             exceptions.TransientError("boom")
 
 
-class TestHttpsDowngrade:
-    """Nothing fetched over https is followed onto plain http.
+def _sync_get(url: str, **options: Any) -> httpx2.Response:
+    return get(url, follow_redirects=True, **options)
 
-    Stripping the API key at an http hop protects the credential but not the data,
-    which would cross the network unencrypted and could be rewritten in transit.
-    """
+
+def _async_get(url: str, **options: Any) -> httpx2.Response:
+    async def run() -> httpx2.Response:
+        async with open_async_client(**options) as client:
+            return await client.get(url)
+
+    return asyncio.run(run())
+
+
+_FETCHES = [pytest.param(_sync_get, id="sync"), pytest.param(_async_get, id="async")]
+
+
+class TestHttpsDowngrade:
+    """Nothing fetched over https is followed onto plain http."""
 
     @staticmethod
     def _redirecting(location: str, seen: list[httpx2.Request]):
@@ -672,68 +686,42 @@ class TestHttpsDowngrade:
 
         return httpx2.MockTransport(handler)
 
+    @pytest.mark.parametrize("fetch", _FETCHES)
     @pytest.mark.parametrize(
         "location",
         [
             pytest.param("http://api.waterdata.usgs.gov/ogcapi/v1/x", id="same-host"),
-            pytest.param("http://outside.example.org/x", id="cross-host"),
+            pytest.param(
+                "http://a:b@outside.example.org/x?sig=secret", id="cross-host"
+            ),
         ],
     )
-    def test_sync_redirect_to_http_raises_before_the_follow_up(self, location):
-        from dataretrieval.transport.http import get
-
+    def test_redirect_to_http_raises_before_the_follow_up(self, fetch, location):
         seen: list[httpx2.Request] = []
         with pytest.raises(DataRetrievalError, match="HTTPS to plain HTTP") as excinfo:
-            get(
-                "https://api.waterdata.usgs.gov/ogcapi/v1/x",
-                follow_redirects=True,
+            fetch(
+                "https://api.waterdata.usgs.gov/ogcapi/v1/x?api_key=secret",
                 transport=self._redirecting(location, seen),
             )
         assert len(seen) == 1
         assert excinfo.value.retryable is False
-        assert "report this to the service operator" in str(excinfo.value)
-
-    def test_async_redirect_to_http_raises_before_the_follow_up(self):
-        from dataretrieval.transport.http import open_async_client
-
-        seen: list[httpx2.Request] = []
-
-        async def run() -> None:
-            async with open_async_client(
-                transport=self._redirecting("http://api.waterdata.usgs.gov/x", seen)
-            ) as client:
-                await client.get("https://api.waterdata.usgs.gov/start")
-
-        with pytest.raises(DataRetrievalError, match="HTTPS to plain HTTP"):
-            asyncio.run(run())
-        assert len(seen) == 1
+        message = str(excinfo.value)
+        assert "report this to the service operator" in message
+        # A query or userinfo can carry a credential, so neither is echoed.
+        assert "secret" not in message
+        assert "a:b@" not in message
 
     def test_an_unparsable_location_is_left_to_httpx2(self):
         """The hook does not mask httpx2's own error for a malformed redirect."""
-        from dataretrieval.transport.http import get
-
         seen: list[httpx2.Request] = []
         with pytest.raises(NetworkError):
-            get(
+            _sync_get(
                 "https://h.example/a",
-                follow_redirects=True,
                 transport=self._redirecting("http://[::1/", seen),
             )
         assert len(seen) == 1
 
-    def test_the_refusal_leaves_the_query_out_of_the_message(self):
-        """A redirect's query can carry a copied credential, so it is not echoed."""
-        from dataretrieval.transport.http import get
-
-        with pytest.raises(DataRetrievalError) as excinfo:
-            get(
-                "https://api.waterdata.usgs.gov/x?api_key=secret",
-                follow_redirects=True,
-                transport=self._redirecting("http://a:b@h.example/y?sig=secret", []),
-            )
-        assert "secret" not in str(excinfo.value)
-        assert "a:b@" not in str(excinfo.value)
-
+    @pytest.mark.parametrize("fetch", _FETCHES)
     @pytest.mark.parametrize(
         ("start", "location"),
         [
@@ -742,22 +730,16 @@ class TestHttpsDowngrade:
             pytest.param("http://h.example/a", "https://h.example/b", id="upgrade"),
         ],
     )
-    def test_redirects_that_keep_or_gain_https_are_followed(self, start, location):
+    def test_redirects_that_keep_or_gain_https_are_followed(
+        self, fetch, start, location
+    ):
         """A base URL configured as http:// still works; only a downgrade is refused."""
-        from dataretrieval.transport.http import get
-
         seen: list[httpx2.Request] = []
-        response = get(
-            start,
-            follow_redirects=True,
-            transport=self._redirecting(location, seen),
-        )
+        response = fetch(start, transport=self._redirecting(location, seen))
         assert response.status_code == 200
         assert [str(r.url) for r in seen] == [start, location]
 
     def test_next_page_link_onto_http_is_refused(self):
-        from dataretrieval.transport.links import resolve_next_url
-
         page = _response(url="https://api.waterdata.usgs.gov/ogcapi/v1/items")
         with pytest.raises(DataRetrievalError, match="drops HTTPS") as excinfo:
             resolve_next_url(
@@ -767,27 +749,34 @@ class TestHttpsDowngrade:
             )
         assert "secret" not in str(excinfo.value)
 
-    def test_next_page_link_on_an_http_base_url_is_followed(self):
-        from dataretrieval.transport.links import resolve_next_url
-
-        page = _response(url="http://mirror.example/items")
-        assert (
-            resolve_next_url("http://mirror.example/items?offset=10", page, service="X")
-            == "http://mirror.example/items?offset=10"
-        )
-
-    def test_a_rewritten_next_page_link_is_forced_to_https(self):
-        """The rewrite path already upgrades the scheme, so it is not refused."""
-        from dataretrieval.transport.links import resolve_next_url
-
-        page = _response(url="https://api.water.usgs.gov/items")
-        assert resolve_next_url(
-            "http://alias.example/items?page=2",
-            page,
-            service="Water Use",
-            allowed_hosts=frozenset({"alias.example"}),
-            rewrite_host="api.water.usgs.gov",
-        ).startswith("https://api.water.usgs.gov/")
+    @pytest.mark.parametrize(
+        ("page_url", "href", "options", "expected"),
+        [
+            pytest.param(
+                "http://mirror.example/items",
+                "http://mirror.example/items?offset=10",
+                {},
+                "http://mirror.example/items?offset=10",
+                id="http-base",
+            ),
+            # The rewrite already upgrades the scheme, so it is not refused.
+            pytest.param(
+                "https://api.water.usgs.gov/items",
+                "http://alias.example/items?page=2",
+                {
+                    "allowed_hosts": frozenset({"alias.example"}),
+                    "rewrite_host": "api.water.usgs.gov",
+                },
+                "https://api.water.usgs.gov/items?page=2",
+                id="rewritten-to-https",
+            ),
+        ],
+    )
+    def test_next_page_links_that_do_not_drop_https_are_followed(
+        self, page_url, href, options, expected
+    ):
+        page = _response(url=page_url)
+        assert resolve_next_url(href, page, service="X", **options) == expected
 
 
 class TestUnverifiedTlsWarning:
@@ -797,29 +786,12 @@ class TestUnverifiedTlsWarning:
     def _ok() -> httpx2.MockTransport:
         return httpx2.MockTransport(lambda request: httpx2.Response(200))
 
-    def test_sync_get_without_verification_warns(self):
-        from dataretrieval.transport.http import get
+    @pytest.mark.parametrize("fetch", _FETCHES)
+    def test_a_client_without_verification_warns(self, fetch):
+        with pytest.warns(UserWarning, match="ssl_check=False.*SSL_CERT_FILE"):
+            fetch("https://h.example/", verify=False, transport=self._ok())
 
-        with pytest.warns(UserWarning, match="SSL_CERT_FILE"):
-            get("https://h.example/", verify=False, transport=self._ok())
-
-    def test_async_client_without_verification_warns(self):
-        from dataretrieval.transport.http import open_async_client
-
-        async def run() -> None:
-            async with open_async_client(verify=False, transport=self._ok()):
-                pass
-
-        with pytest.warns(UserWarning, match="ssl_check=False"):
-            asyncio.run(run())
-
-    def test_verified_clients_do_not_warn(self, recwarn):
-        from dataretrieval.transport.http import get, open_async_client
-
-        async def run() -> None:
-            async with open_async_client(transport=self._ok()):
-                pass
-
-        get("https://h.example/", transport=self._ok())
-        asyncio.run(run())
+    @pytest.mark.parametrize("fetch", _FETCHES)
+    def test_a_verified_client_does_not_warn(self, fetch, recwarn):
+        fetch("https://h.example/", transport=self._ok())
         assert not [w for w in recwarn if "ssl_check" in str(w.message)]
