@@ -24,6 +24,7 @@ from dataretrieval.exceptions import (
     NetworkError,
     RateLimited,
     ServiceUnavailable,
+    UnsafeURL,
 )
 from dataretrieval.transport.fanout import FanOut
 from dataretrieval.transport.http import get, open_async_client
@@ -593,6 +594,15 @@ def test_permanent_failures_are_not_offered_as_resumable() -> None:
     assert _classify_chunk_error(temporary) is not None
 
 
+def test_a_refused_url_is_neither_retried_nor_resumable() -> None:
+    """The service returns the same URL again, so no later attempt can succeed."""
+    from dataretrieval.interruptions import _classify_chunk_error
+
+    refused = UnsafeURL("Not following a cross-host next-page link")
+    assert retry._retryable(refused) == (False, None)
+    assert _classify_chunk_error(refused) is None
+
+
 def test_exception_chain_walk_terminates_on_a_self_referencing_chain() -> None:
     """Every classification of a failure chain shares one guarded traversal.
 
@@ -698,7 +708,7 @@ class TestHttpsDowngrade:
     )
     def test_redirect_to_http_raises_before_the_follow_up(self, fetch, location):
         seen: list[httpx2.Request] = []
-        with pytest.raises(DataRetrievalError, match="HTTPS to plain HTTP") as excinfo:
+        with pytest.raises(UnsafeURL, match="HTTPS to plain HTTP") as excinfo:
             fetch(
                 "https://api.waterdata.usgs.gov/ogcapi/v1/x?api_key=secret",
                 transport=self._redirecting(location, seen),
@@ -753,7 +763,7 @@ class TestHttpsDowngrade:
 
     def test_next_page_link_onto_http_is_refused(self):
         page = _response(url="https://api.waterdata.usgs.gov/ogcapi/v1/items")
-        with pytest.raises(DataRetrievalError, match="drops HTTPS") as excinfo:
+        with pytest.raises(UnsafeURL, match="drops HTTPS") as excinfo:
             resolve_next_url(
                 "http://api.waterdata.usgs.gov/ogcapi/v1/items?offset=10&sig=secret",
                 page,
@@ -789,6 +799,66 @@ class TestHttpsDowngrade:
     ):
         page = _response(url=page_url)
         assert resolve_next_url(href, page, service="X", **options) == expected
+
+
+class TestUnsafeURLInPagination:
+    """``paginate`` lets a refusal through unwrapped.
+
+    It wraps other failures with advice to retry or shrink the request, which
+    cannot help with a URL the service returns again.
+    """
+
+    @pytest.mark.parametrize("refused_on_page", [1, 2])
+    def test_a_refused_link_is_not_wrapped(self, refused_on_page):
+        client = mock.AsyncMock(spec=httpx2.AsyncClient)
+        client.send.return_value = _response(url="https://h.example/1")
+        client.get.return_value = _response(url="https://h.example/2")
+        pages: list[httpx2.Response] = []
+
+        def parse(response: httpx2.Response) -> tuple[pd.DataFrame, int]:
+            pages.append(response)
+            if len(pages) == refused_on_page:
+                raise UnsafeURL("refused")
+            return pd.DataFrame({"page": [len(pages)]}), len(pages)
+
+        async def follow(cursor: int, session: httpx2.AsyncClient) -> httpx2.Response:
+            return await session.get("https://h.example/2")
+
+        with pytest.raises(UnsafeURL, match="^refused$"):
+            asyncio.run(
+                paginate(
+                    httpx2.Request("GET", "https://h.example/1"),
+                    parse_response=parse,
+                    follow_up=follow,
+                    raise_for_status=lambda response: None,
+                    client=client,
+                )
+            )
+
+    def test_a_refused_redirect_on_a_later_page_is_not_wrapped(self):
+        def handler(request: httpx2.Request) -> httpx2.Response:
+            if request.url.path == "/2":
+                return httpx2.Response(
+                    302, headers={"Location": "http://h.example/3"}, request=request
+                )
+            return httpx2.Response(200, request=request)
+
+        async def run() -> None:
+            async with open_async_client(
+                transport=httpx2.MockTransport(handler)
+            ) as client:
+                await paginate(
+                    httpx2.Request("GET", "https://h.example/1"),
+                    parse_response=lambda response: (pd.DataFrame(), "next"),
+                    follow_up=lambda cursor, session: session.get(
+                        "https://h.example/2"
+                    ),
+                    raise_for_status=lambda response: None,
+                    client=client,
+                )
+
+        with pytest.raises(UnsafeURL, match="^Not following a redirect"):
+            asyncio.run(run())
 
 
 class TestUnverifiedTlsWarning:

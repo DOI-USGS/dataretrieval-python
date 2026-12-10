@@ -23,7 +23,7 @@ from __future__ import annotations
 import httpx2
 
 from dataretrieval.credentials import without_embedded_credentials
-from dataretrieval.exceptions import DataRetrievalError
+from dataretrieval.exceptions import DataRetrievalError, UnsafeURL
 
 __all__ = ["resolve_next_url"]
 
@@ -45,7 +45,6 @@ def resolve_next_url(
     service: str,
     allowed_hosts: frozenset[str] | None = None,
     rewrite_host: str | None = None,
-    error: type[Exception] = DataRetrievalError,
 ) -> str:
     """Return *href* as a URL safe to request, or raise if it is not.
 
@@ -71,11 +70,6 @@ def resolve_next_url(
         Rewrite an accepted link to this host over ``https``, dropping any
         explicit port. For a service whose links name a hostname
         that does not serve the API.
-    error : type of Exception, optional
-        Exception type to raise. Defaults to
-        :class:`~dataretrieval.exceptions.DataRetrievalError`; the OGC engine
-        passes ``RuntimeError`` to keep the type it has always raised, since changing
-        that type would be a released behavior change.
 
     Returns
     -------
@@ -85,7 +79,7 @@ def resolve_next_url(
     try:
         target = httpx2.URL(href)
     except (httpx2.InvalidURL, TypeError) as exc:
-        raise error(
+        raise DataRetrievalError(
             f"The {service} service returned an unusable next-page link: "
             f"{href!r}. Pagination cannot continue; report this if it "
             f"persists."
@@ -98,12 +92,12 @@ def resolve_next_url(
         else frozenset({_page_url(response).host})
     )
     if target.host not in expected:
-        raise error(
+        raise UnsafeURL(
             f"Not following a cross-host next-page link: the {service} "
             f"response points at {target.host} rather than "
             f"{rewrite_host or ' or '.join(sorted(expected))}. Following it "
             f"would send this request, and any credentials on it, to a host "
-            f"was not requested. Retrying will not help; report this if it "
+            f"that was not requested. Retrying will not help; report this if it "
             f"persists."
         )
     if rewrite_host is not None:
@@ -120,7 +114,7 @@ def resolve_next_url(
         # passes in that case, so strip it.
         final = without_embedded_credentials(target)
     if final.scheme == "http" and _page_url(response).scheme == "https":
-        raise error(
+        raise UnsafeURL(
             f"Not following a next-page link that drops HTTPS: the {service} "
             f"response served over https points at {final.copy_with(query=None)}. "
             f"That page would arrive unencrypted and could be altered in transit. "

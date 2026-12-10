@@ -164,6 +164,7 @@ class Test_error_taxonomy:
             (exceptions.error_for_status(414, "x"), None, None, False),  # URLTooLong
             (exceptions.NetworkError("x"), None, None, True),
             (exceptions.Unchunkable("x"), None, None, False),
+            (exceptions.UnsafeURL("x"), None, None, False),
         ]
         for err, status, retry_after, retryable in cases:
             assert err.status_code == status, err
@@ -183,6 +184,7 @@ class Test_error_taxonomy:
             exceptions.error_for_status(503, "down"),
             exceptions.TransientError("boom", status_code=502, retry_after=1.5),
             exceptions.NetworkError("could not reach the service"),
+            exceptions.UnsafeURL("not following a redirect"),
         ]
         for err in samples:
             for revived in (pickle.loads(pickle.dumps(err)), copy.deepcopy(err)):

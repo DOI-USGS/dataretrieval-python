@@ -18,7 +18,7 @@ from dataretrieval.credentials import (
     strip_api_key_from_untrusted_host_async,
     without_embedded_credentials,
 )
-from dataretrieval.exceptions import DataRetrievalError, NetworkError
+from dataretrieval.exceptions import NetworkError, UnsafeURL
 
 # Re-exported for the adapters that import credential policy through the
 # transport module they already import. ``dataretrieval.credentials`` is the
@@ -91,7 +91,7 @@ def refuse_downgrade_redirect(response: httpx2.Response) -> None:
         # httpx2 rejects the location itself when it builds the next request.
         return
     if target.scheme == "http":
-        raise DataRetrievalError(
+        raise UnsafeURL(
             f"Not following a redirect from HTTPS to plain HTTP: {source.host} "
             f"redirected {without_embedded_credentials(source).copy_with(query=None)} "
             f"to {without_embedded_credentials(target).copy_with(query=None)}. "

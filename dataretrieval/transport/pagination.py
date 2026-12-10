@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
-from typing import Any, TypeVar
+from typing import Any, NoReturn, TypeVar
 
 import httpx2
 import pandas as pd
@@ -23,7 +23,7 @@ from dataretrieval.combining import (
     _safe_elapsed,
 )
 from dataretrieval.credentials import accepts_api_key
-from dataretrieval.exceptions import DataRetrievalError, RateLimited
+from dataretrieval.exceptions import DataRetrievalError, RateLimited, UnsafeURL
 
 # One-way: ``fanout`` does not import this module, so this edge cannot cycle.
 from dataretrieval.transport.fanout import (
@@ -80,6 +80,21 @@ def paginated_failure_message(
     )
 
 
+def _raise_page_failure(
+    pages_collected: int, cause: Exception, url: str | httpx2.URL | None
+) -> NoReturn:
+    """Raise *cause* for a failed page, wrapped with recovery advice.
+
+    An :class:`UnsafeURL` is raised as it is, because retrying or a smaller request
+    cannot help with a URL the service returns again, and its message names the remedy.
+    """
+    if isinstance(cause, UnsafeURL):
+        raise cause
+    raise DataRetrievalError(
+        paginated_failure_message(pages_collected, cause, url)
+    ) from cause
+
+
 async def paginate(
     initial_req: httpx2.Request,
     *,
@@ -116,11 +131,9 @@ async def paginate(
 
         try:
             frame, cursor = parse_response(response)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - _raise_page_failure re-raises
             logger.warning("Initial response parse failed.")
-            raise DataRetrievalError(
-                paginated_failure_message(0, exc, response.url)
-            ) from exc
+            _raise_page_failure(0, exc, response.url)
 
         frames = [frame]
         nrows = len(frame)
@@ -141,13 +154,11 @@ async def paginate(
                 nrows += len(frame)
                 total_elapsed += _safe_elapsed(response)
                 report_page(response, frame)
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 - _raise_page_failure re-raises
                 logger.warning(
                     "Request failed at cursor %r. Data download interrupted.", cursor
                 )
-                raise DataRetrievalError(
-                    paginated_failure_message(len(frames), exc, response.url)
-                ) from exc
+                _raise_page_failure(len(frames), exc, response.url)
 
         final_response = _merge_response(
             initial_response,

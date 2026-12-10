@@ -20,6 +20,7 @@ from dataretrieval.exceptions import (
     RateLimited,
     ServiceUnavailable,
     TransientError,
+    UnsafeURL,
 )
 from dataretrieval.interruptions import ServiceInterrupted
 from dataretrieval.ogc.dates import _format_api_dates
@@ -305,6 +306,24 @@ def _walk_pages_with_failure(failure_resp_or_exc):
     mock_req.url = "https://example.com/page1"
 
     return _run_walk_pages(geopd=False, req=mock_req, client=mock_client)
+
+
+def test_walk_pages_reports_a_refused_link_unwrapped():
+    """A refused next-page link is not wrapped with advice to retry, which cannot
+    help: the service returns the same link again."""
+    resp1 = _resp_ok([{"id": "1", "properties": {"val": "a"}}])
+    resp1.json.return_value["links"] = [
+        {"rel": "next", "href": "https://outside.example.org/page2"}
+    ]
+    client = mock.AsyncMock(spec=httpx2.AsyncClient)
+    client.send.return_value = resp1
+    req = mock.MagicMock(spec=httpx2.Request)
+    req.method, req.headers, req.url = "GET", {}, "https://example.com/page1"
+
+    with pytest.raises(UnsafeURL, match="^Not following a cross-host") as excinfo:
+        _run_walk_pages(geopd=False, req=req, client=client)
+    assert "retry the request" not in str(excinfo.value)
+    client.request.assert_not_called()
 
 
 def test_walk_pages_raises_on_connection_error_mid_pagination():
@@ -1592,7 +1611,7 @@ def test_next_req_url_rejects_cross_host():
         "features": [{"id": "1"}],
         "links": [{"rel": "next", "href": "https://evil.example.org/secret"}],
     }
-    with pytest.raises(RuntimeError, match="cross-host next-page"):
+    with pytest.raises(UnsafeURL, match="cross-host next-page"):
         _next_req_url(resp, body=body)
 
 

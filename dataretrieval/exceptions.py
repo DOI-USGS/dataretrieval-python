@@ -11,7 +11,8 @@ Most failures are an :class:`HTTPError` with the response's ``.status_code``,
 of which :class:`TransientError` (429 / 5xx) is the retryable subset. The rest
 aren't a plain status: :class:`RequestTooLarge` (with :class:`URLTooLong` /
 :class:`Unchunkable`), :class:`NetworkError` (a failed connection, per above),
-and :class:`ConfigurationError` for an unusable setting.
+:class:`UnsafeURL` for a server-supplied URL that is not followed, and
+:class:`ConfigurationError` for an unusable setting.
 :func:`error_for_status` maps a status to its type. ``ConfigurationError`` is
 the only member that is not a request failure. It reports an unusable
 setting or config file, raised from wherever a setting is first resolved, which,
@@ -42,6 +43,7 @@ __all__ = [
     "URLTooLong",
     "Unchunkable",
     "NetworkError",
+    "UnsafeURL",
     "ConfigurationError",
     "DataCurrencyWarning",
     "SkippedItemWarning",
@@ -260,6 +262,16 @@ class NetworkError(DataRetrievalError):
     """
 
     retryable: ClassVar[bool] = True
+
+
+class UnsafeURL(DataRetrievalError):
+    """A URL the server supplied that is not followed.
+
+    Raised for a next-page link or a redirect that names a host the caller did not
+    request, or that leaves ``https`` for plain ``http``. Not retryable
+    (:attr:`~DataRetrievalError.retryable` is ``False``): the service returns the
+    same URL again, so the remedy is to report it to the service operator.
+    """
 
 
 # --- Invalid configuration -----------------------------------------------

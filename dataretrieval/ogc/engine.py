@@ -108,11 +108,8 @@ def _next_req_url(
         # The link is response data: parsing it, resolving a relative
         # reference, rejecting a foreign host and stripping embedded
         # credentials is one shared policy, so this pagination cannot drift from
-        # the other two. ``RuntimeError`` rather than the taxonomy's
-        # ``DataRetrievalError`` because that is what this pagination has always
-        # raised; retyping it is a released behavior change to make
-        # deliberately, not a side effect of sharing the check.
-        return resolve_next_url(href, resp, service="OGC", error=RuntimeError)
+        # the other two.
+        return resolve_next_url(href, resp, service="OGC")
     return None
 
 

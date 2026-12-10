@@ -59,6 +59,7 @@ from dataretrieval.exceptions import (
     SkippedRatingWarning,
     TransientError,
     Unchunkable,
+    UnsafeURL,
     URLTooLong,
 )
 
@@ -145,6 +146,7 @@ __all__ = [
     "TransientError",
     "URLTooLong",
     "Unchunkable",
+    "UnsafeURL",
     # resumable fan-out interruption exceptions (defined in interruptions)
     "ChunkInterrupted",
     "FanOutInterrupted",
