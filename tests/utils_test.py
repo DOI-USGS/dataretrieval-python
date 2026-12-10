@@ -238,6 +238,9 @@ class Test_error_taxonomy:
         assert issubclass(
             dataretrieval.ChunkInterrupted, dataretrieval.DataRetrievalError
         )
+        # No ``RuntimeError`` mixin, so one ``except DataRetrievalError`` spans
+        # chunked and single-shot failures alike.
+        assert not issubclass(dataretrieval.ChunkInterrupted, RuntimeError)
 
     def test_ordinary_imports_do_not_load_ogc_interruptions(self):
         """Only callers naming the deprecated path should see its warning."""
@@ -331,41 +334,27 @@ class Test_BaseMetadata:
 class Test_to_str:
     """Tests of the to_str function."""
 
-    def test_to_str_list(self):
-        assert utils.to_str([1, "a", 2]) == "1,a,2"
-
-    def test_to_str_tuple(self):
-        assert utils.to_str((1, "b", 3)) == "1,b,3"
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [
+            pytest.param([1, "a", 2], "1,a,2", id="list"),
+            pytest.param((1, "b", 3), "1,b,3", id="tuple"),
+            pytest.param((i for i in (1, 2, 3)), "1,2,3", id="generator"),
+            pytest.param(pd.Series([10, 20]), "10,20", id="series"),
+            pytest.param(pd.Index(["x", "y"]), "x,y", id="index"),
+            pytest.param("already a string", "already a string", id="string"),
+            pytest.param(123, None, id="non-iterable"),
+        ],
+    )
+    def test_to_str_joins_an_iterable(self, value, expected):
+        assert utils.to_str(value) == expected
 
     def test_to_str_set(self):
-        # Sets are unordered, so we check if elements are present
-        result = utils.to_str({1, 2})
-        assert "1" in result
-        assert "2" in result
-        assert "," in result
-
-    def test_to_str_generator(self):
-        def gen():
-            yield from [1, 2, 3]
-
-        assert utils.to_str(gen()) == "1,2,3"
-
-    def test_to_str_pandas_series(self):
-        s = pd.Series([10, 20])
-        assert utils.to_str(s) == "10,20"
-
-    def test_to_str_pandas_index(self):
-        idx = pd.Index(["x", "y"])
-        assert utils.to_str(idx) == "x,y"
-
-    def test_to_str_string(self):
-        assert utils.to_str("already a string") == "already a string"
+        # A set has no order, so only its elements are fixed.
+        assert sorted(utils.to_str({1, 2}).split(",")) == ["1", "2"]
 
     def test_to_str_custom_delimiter(self):
         assert utils.to_str([1, 2, 3], delimiter="|") == "1|2|3"
-
-    def test_to_str_non_iterable(self):
-        assert utils.to_str(123) is None
 
 
 class Test_attach_datetime_columns:

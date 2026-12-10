@@ -1,3 +1,4 @@
+import json
 from unittest import mock
 
 import pytest
@@ -74,119 +75,94 @@ def mock_request(httpx_mock, request_url, file_path):
         )
 
 
-def test_get_basin(httpx_mock):
-    """Tests NLDI get basin query"""
-    request_url = (
-        f"{NLDI_API_BASE_URL}/WQP/USGS-054279485/basin"
-        f"?simplified=true&splitCatchment=false"
-    )
-    response_file_path = "tests/data/nldi_get_basin.json"
+@pytest.mark.parametrize(
+    ("getter", "kwargs", "path", "fixture", "size"),
+    [
+        pytest.param(
+            get_basin,
+            {"feature_source": "WQP", "feature_id": "USGS-054279485"},
+            "/WQP/USGS-054279485/basin?simplified=true&splitCatchment=false",
+            "nldi_get_basin.json",
+            1,
+            id="basin",
+        ),
+        pytest.param(
+            get_flowlines,
+            {
+                "feature_source": "WQP",
+                "feature_id": "USGS-054279485",
+                "navigation_mode": "UM",
+            },
+            "/WQP/USGS-054279485/navigation/UM/flowlines?distance=5&trimStart=false",
+            "nldi_get_flowlines.json",
+            2,
+            id="flowlines-from-feature",
+        ),
+        pytest.param(
+            get_flowlines,
+            {"navigation_mode": "UM", "comid": 13294314, "distance": 50},
+            "/comid/13294314/navigation/UM/flowlines?distance=50&trimStart=false",
+            "nldi_get_flowlines_by_comid.json",
+            16,
+            id="flowlines-from-comid",
+        ),
+        pytest.param(
+            get_features,
+            {
+                "feature_source": "WQP",
+                "feature_id": "USGS-054279485",
+                "data_source": "nwissite",
+                "navigation_mode": "UM",
+                "distance": 50,
+            },
+            "/WQP/USGS-054279485/navigation/UM/nwissite?distance=50",
+            "nldi_get_features_by_feature_source_with_nav_mode.json",
+            108,
+            id="features-navigated-from-feature",
+        ),
+        pytest.param(
+            get_features,
+            {"feature_source": "WQP", "feature_id": "USGS-054279485"},
+            "/WQP/USGS-054279485",
+            "nldi_get_features_by_feature_source_without_nav_mode.json",
+            10,
+            id="features-of-feature",
+        ),
+        pytest.param(
+            get_features,
+            {
+                "comid": 13294314,
+                "data_source": "WQP",
+                "navigation_mode": "UM",
+                "distance": 5,
+            },
+            "/comid/13294314/navigation/UM/WQP?distance=5",
+            "nldi_get_features_by_comid.json",
+            405,
+            id="features-navigated-from-comid",
+        ),
+        pytest.param(
+            get_features,
+            {"lat": 43.087, "long": -89.509},
+            "/comid/position?coords=POINT%28-89.509%2043.087%29",
+            "nldi_get_features_by_lat_long.json",
+            6,
+            id="features-at-point",
+        ),
+    ],
+)
+def test_getter_requests_its_url_and_returns_a_frame(
+    httpx_mock, getter, kwargs, path, fixture, size
+):
+    """Each origin and navigation builds its URL, and the response is parsed
+    into a GeoDataFrame. A request to any other URL finds no mocked response."""
     mock_request_data_sources(httpx_mock)
-    mock_request(httpx_mock, request_url, response_file_path)
+    mock_request(httpx_mock, f"{NLDI_API_BASE_URL}{path}", f"tests/data/{fixture}")
 
-    gdf = get_basin(feature_source="WQP", feature_id="USGS-054279485")
+    gdf = getter(**kwargs)
+
     assert isinstance(gdf, GeoDataFrame)
-    assert gdf.size == 1
-
-
-def test_get_flowlines(httpx_mock):
-    """Tests NLDI get flowlines query using feature source as the origin"""
-    request_url = (
-        f"{NLDI_API_BASE_URL}/WQP/USGS-054279485/navigation/UM/flowlines"
-        f"?distance=5&trimStart=false"
-    )
-    response_file_path = "tests/data/nldi_get_flowlines.json"
-    mock_request_data_sources(httpx_mock)
-    mock_request(httpx_mock, request_url, response_file_path)
-
-    gdf = get_flowlines(
-        feature_source="WQP", feature_id="USGS-054279485", navigation_mode="UM"
-    )
-    assert isinstance(gdf, GeoDataFrame)
-    assert gdf.size == 2
-
-
-def test_get_flowlines_by_comid(httpx_mock):
-    """Tests NLDI get flowlines query using comid as the origin"""
-    request_url = (
-        f"{NLDI_API_BASE_URL}/comid/13294314/navigation/UM/flowlines"
-        "?distance=50&trimStart=false"
-    )
-    response_file_path = "tests/data/nldi_get_flowlines_by_comid.json"
-    mock_request_data_sources(httpx_mock)
-    mock_request(httpx_mock, request_url, response_file_path)
-
-    gdf = get_flowlines(navigation_mode="UM", comid=13294314, distance=50)
-    assert isinstance(gdf, GeoDataFrame)
-    assert gdf.size == 16
-
-
-def test_features_by_feature_source_with_navigation(httpx_mock):
-    """Tests NLDI get features query using feature source as the origin
-    with navigation mode
-    """
-    request_url = (
-        f"{NLDI_API_BASE_URL}/WQP/USGS-054279485/navigation/UM/nwissite?distance=50"
-    )
-    response_file_path = (
-        "tests/data/nldi_get_features_by_feature_source_with_nav_mode.json"
-    )
-    mock_request_data_sources(httpx_mock)
-    mock_request(httpx_mock, request_url, response_file_path)
-
-    gdf = get_features(
-        feature_source="WQP",
-        feature_id="USGS-054279485",
-        data_source="nwissite",
-        navigation_mode="UM",
-        distance=50,
-    )
-    assert isinstance(gdf, GeoDataFrame)
-    assert gdf.size == 108
-
-
-def test_features_by_feature_source_without_navigation(httpx_mock):
-    """Tests NLDI get features query using feature source as the origin
-    without navigation mode
-    """
-    request_url = f"{NLDI_API_BASE_URL}/WQP/USGS-054279485"
-    response_file_path = (
-        "tests/data/nldi_get_features_by_feature_source_without_nav_mode.json"
-    )
-    mock_request_data_sources(httpx_mock)
-    mock_request(httpx_mock, request_url, response_file_path)
-
-    gdf = get_features(feature_source="WQP", feature_id="USGS-054279485")
-    assert isinstance(gdf, GeoDataFrame)
-    assert gdf.size == 10
-
-
-def test_get_features_by_comid(httpx_mock):
-    """Tests NLDI get features query using comid as the origin"""
-    request_url = f"{NLDI_API_BASE_URL}/comid/13294314/navigation/UM/WQP?distance=5"
-    response_file_path = "tests/data/nldi_get_features_by_comid.json"
-    mock_request_data_sources(httpx_mock)
-    mock_request(httpx_mock, request_url, response_file_path)
-
-    gdf = get_features(
-        comid=13294314, data_source="WQP", navigation_mode="UM", distance=5
-    )
-    assert isinstance(gdf, GeoDataFrame)
-    assert gdf.size == 405
-
-
-def test_get_features_by_lat_long(httpx_mock):
-    """Tests NLDI get features query using lat/long as the origin"""
-    request_url = (
-        f"{NLDI_API_BASE_URL}/comid/position?coords=POINT%28-89.509%2043.087%29"
-    )
-    response_file_path = "tests/data/nldi_get_features_by_lat_long.json"
-    mock_request_data_sources(httpx_mock)
-    mock_request(httpx_mock, request_url, response_file_path)
-
-    gdf = get_features(lat=43.087, long=-89.509)
-    assert isinstance(gdf, GeoDataFrame)
-    assert gdf.size == 6
+    assert gdf.size == size
 
 
 @pytest.mark.parametrize(
@@ -248,140 +224,86 @@ def test_get_features_includes_stop_comid(httpx_mock):
     assert isinstance(result, dict)
 
 
-def test_search_for_basin(httpx_mock):
-    """Tests NLDI search query for basin"""
-    request_url = (
-        f"{NLDI_API_BASE_URL}/WQP/USGS-054279485/basin"
-        "?simplified=true&splitCatchment=false"
-    )
-    response_file_path = "tests/data/nldi_get_basin.json"
+@pytest.mark.parametrize(
+    ("kwargs", "path", "fixture"),
+    [
+        pytest.param(
+            {"feature_source": "WQP", "feature_id": "USGS-054279485", "find": "basin"},
+            "/WQP/USGS-054279485/basin?simplified=true&splitCatchment=false",
+            "nldi_get_basin.json",
+            id="basin",
+        ),
+        pytest.param(
+            {
+                "feature_source": "WQP",
+                "feature_id": "USGS-054279485",
+                "navigation_mode": "UM",
+                "find": "flowlines",
+            },
+            "/WQP/USGS-054279485/navigation/UM/flowlines?distance=50&trimStart=false",
+            "nldi_get_flowlines.json",
+            id="flowlines-from-feature",
+        ),
+        pytest.param(
+            {"comid": 13294314, "navigation_mode": "UM", "find": "flowlines"},
+            "/comid/13294314/navigation/UM/flowlines?distance=50&trimStart=false",
+            "nldi_get_flowlines_by_comid.json",
+            id="flowlines-from-comid",
+        ),
+        pytest.param(
+            {
+                "feature_source": "WQP",
+                "feature_id": "USGS-054279485",
+                "data_source": "nwissite",
+                "navigation_mode": "UM",
+                "find": "features",
+            },
+            "/WQP/USGS-054279485/navigation/UM/nwissite?distance=50",
+            "nldi_get_features_by_feature_source_with_nav_mode.json",
+            id="features-navigated-from-feature",
+        ),
+        pytest.param(
+            {
+                "feature_source": "WQP",
+                "feature_id": "USGS-054279485",
+                "find": "features",
+            },
+            "/WQP/USGS-054279485",
+            "nldi_get_features_by_feature_source_without_nav_mode.json",
+            id="features-of-feature",
+        ),
+        pytest.param(
+            {
+                "comid": 13294314,
+                "data_source": "WQP",
+                "navigation_mode": "UM",
+                "find": "features",
+                "distance": 5,
+            },
+            "/comid/13294314/navigation/UM/WQP?distance=5",
+            "nldi_get_features_by_comid.json",
+            id="features-navigated-from-comid",
+        ),
+        pytest.param(
+            {"lat": 43.087, "long": -89.509, "find": "features"},
+            "/comid/position?coords=POINT%28-89.509%2043.087%29",
+            "nldi_get_features_by_lat_long.json",
+            id="features-at-point",
+        ),
+    ],
+)
+def test_search_returns_the_feature_collection_unchanged(
+    httpx_mock, kwargs, path, fixture
+):
+    """``search`` sends its getter's request with its own default distance of
+    50 km (``get_flowlines`` defaults to 5) and returns the service's JSON as
+    a dict."""
     mock_request_data_sources(httpx_mock)
-    mock_request(httpx_mock, request_url, response_file_path)
+    mock_request(httpx_mock, f"{NLDI_API_BASE_URL}{path}", f"tests/data/{fixture}")
+    with open(f"tests/data/{fixture}", encoding="utf-8") as text:
+        expected = json.load(text)
 
-    search_results = search(
-        feature_source="WQP", feature_id="USGS-054279485", find="basin"
-    )
-    assert isinstance(search_results, dict)
-    assert search_results["features"][0]["type"] == "Feature"
-    assert search_results["features"][0]["geometry"]["type"] == "Polygon"
-    assert len(search_results["features"][0]["geometry"]["coordinates"][0]) == 122
-
-
-def test_search_for_flowlines(httpx_mock):
-    """Tests NLDI search query for flowlines"""
-    request_url = (
-        f"{NLDI_API_BASE_URL}/WQP/USGS-054279485/navigation/UM/flowlines"
-        "?distance=50&trimStart=false"
-    )
-    response_file_path = "tests/data/nldi_get_flowlines.json"
-    mock_request_data_sources(httpx_mock)
-    mock_request(httpx_mock, request_url, response_file_path)
-
-    search_results = search(
-        feature_source="WQP",
-        feature_id="USGS-054279485",
-        navigation_mode="UM",
-        find="flowlines",
-    )
-    assert isinstance(search_results, dict)
-    assert search_results["features"][0]["type"] == "Feature"
-    assert search_results["features"][0]["geometry"]["type"] == "LineString"
-    assert len(search_results["features"][0]["geometry"]["coordinates"]) == 27
-
-
-def test_search_for_flowlines_by_comid(httpx_mock):
-    """Tests NLDI search query for flowlines by comid"""
-    request_url = (
-        f"{NLDI_API_BASE_URL}/comid/13294314/navigation/UM/flowlines"
-        "?distance=50&trimStart=false"
-    )
-    response_file_path = "tests/data/nldi_get_flowlines_by_comid.json"
-    mock_request_data_sources(httpx_mock)
-    mock_request(httpx_mock, request_url, response_file_path)
-
-    search_results = search(comid=13294314, navigation_mode="UM", find="flowlines")
-    assert isinstance(search_results, dict)
-    assert search_results["features"][0]["type"] == "Feature"
-    assert search_results["features"][0]["geometry"]["type"] == "LineString"
-    assert len(search_results["features"][0]["geometry"]["coordinates"]) == 27
-
-
-def test_search_for_features_by_feature_source_with_navigation(httpx_mock):
-    """Tests NLDI search query for features by feature source"""
-    request_url = (
-        f"{NLDI_API_BASE_URL}/WQP/USGS-054279485/navigation/UM/nwissite?distance=50"
-    )
-    response_file_path = (
-        "tests/data/nldi_get_features_by_feature_source_with_nav_mode.json"
-    )
-    mock_request_data_sources(httpx_mock)
-    mock_request(httpx_mock, request_url, response_file_path)
-
-    search_results = search(
-        feature_source="WQP",
-        feature_id="USGS-054279485",
-        data_source="nwissite",
-        navigation_mode="UM",
-        find="features",
-    )
-    assert isinstance(search_results, dict)
-    assert search_results["features"][0]["type"] == "Feature"
-    assert search_results["features"][0]["geometry"]["type"] == "Point"
-    assert len(search_results["features"]) == 9
-
-
-def test_search_for_features_by_feature_source_without_navigation(httpx_mock):
-    """Tests NLDI search query for features by feature source"""
-    request_url = f"{NLDI_API_BASE_URL}/WQP/USGS-054279485"
-    response_file_path = (
-        "tests/data/nldi_get_features_by_feature_source_without_nav_mode.json"
-    )
-    mock_request_data_sources(httpx_mock)
-    mock_request(httpx_mock, request_url, response_file_path)
-
-    search_results = search(
-        feature_source="WQP", feature_id="USGS-054279485", find="features"
-    )
-    assert isinstance(search_results, dict)
-    assert search_results["features"][0]["type"] == "Feature"
-    assert search_results["features"][0]["geometry"]["type"] == "Point"
-    assert len(search_results["features"]) == 1
-
-
-def test_search_for_features_by_comid(httpx_mock):
-    """Tests NLDI search query for features by comid"""
-    request_url = f"{NLDI_API_BASE_URL}/comid/13294314/navigation/UM/WQP?distance=5"
-    response_file_path = "tests/data/nldi_get_features_by_comid.json"
-    mock_request_data_sources(httpx_mock)
-    mock_request(httpx_mock, request_url, response_file_path)
-
-    search_results = search(
-        comid=13294314,
-        data_source="WQP",
-        navigation_mode="UM",
-        find="features",
-        distance=5,
-    )
-    assert isinstance(search_results, dict)
-    assert search_results["features"][0]["type"] == "Feature"
-    assert search_results["features"][0]["geometry"]["type"] == "Point"
-    assert len(search_results["features"]) == 45
-
-
-def test_search_for_features_by_lat_long(httpx_mock):
-    """Tests NLDI search query for features by lat/long"""
-    request_url = (
-        f"{NLDI_API_BASE_URL}/comid/position?coords=POINT%28-89.509%2043.087%29"
-    )
-    response_file_path = "tests/data/nldi_get_features_by_lat_long.json"
-    mock_request_data_sources(httpx_mock)
-    mock_request(httpx_mock, request_url, response_file_path)
-
-    search_results = search(lat=43.087, long=-89.509, find="features")
-    assert isinstance(search_results, dict)
-    assert search_results["features"][0]["type"] == "Feature"
-    assert search_results["features"][0]["geometry"]["type"] == "LineString"
-    assert len(search_results["features"][0]["geometry"]["coordinates"]) == 27
+    assert search(**kwargs) == expected
 
 
 def test_validate_data_source_rejects_invalid_after_cache_populated(httpx_mock):

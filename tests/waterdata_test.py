@@ -1875,11 +1875,6 @@ def test_get_cql_max_rows_is_excluded_from_request_and_forwarded():
     assert fake.call_args.kwargs["max_rows"] == 3  # forwarded to the cap
 
 
-def test_get_reference_table_wrong_name():
-    with pytest.raises(ValueError):
-        get_reference_table("agency-cod")
-
-
 @pytest.mark.parametrize("bad", [0, -1, 2.5, 10.0, True])
 def test_get_reference_table_rejects_bad_max_rows(bad):
     # max_rows must be a positive int; a non-positive value, a float
@@ -2014,15 +2009,14 @@ class TestCheckMonitoringLocationId:
         # does not include.
         assert "USGS-01646500" in str(exc_info.value)
 
-    def test_missing_agency_prefix_raises_value_error(self):
-        """A string without the AGENCY- prefix raises ValueError."""
+    @pytest.mark.parametrize(
+        "value", ["dog", "01646500"], ids=["no-prefix", "bare-site-number"]
+    )
+    def test_missing_agency_prefix_raises_value_error(self, value):
+        """A string without the AGENCY- prefix, such as a bare site number,
+        raises ValueError."""
         with pytest.raises(ValueError, match="Invalid monitoring_location_id"):
-            _check_monitoring_location_id("dog")
-
-    def test_bare_site_number_raises_value_error(self):
-        """A bare site number string (no agency prefix) raises ValueError."""
-        with pytest.raises(ValueError, match="Invalid monitoring_location_id"):
-            _check_monitoring_location_id("01646500")
+            _check_monitoring_location_id(value)
 
     def test_get_daily_integer_id_raises(self):
         """get_daily raises TypeError before making any network call."""

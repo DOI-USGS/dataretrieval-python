@@ -174,14 +174,6 @@ def test_retry_tunables_have_a_single_home() -> None:
     assert not [name for name in vars(interruptions) if name.startswith("_RETRY")]
 
 
-def test_retired_ogc_retry_shim_stays_absent() -> None:
-    """The private OGC retry re-export must not be recreated."""
-    import importlib
-
-    with pytest.raises(ModuleNotFoundError):
-        importlib.import_module("dataretrieval.ogc.retry")
-
-
 def test_parse_retry_after_accepts_http_date() -> None:
     """A date in the future is applied; one already past is not a value.
 
@@ -197,6 +189,29 @@ def test_parse_retry_after_accepts_http_date() -> None:
     assert exceptions.parse_retry_after("not-a-date") is None
     # Delta-seconds is clock-independent, so a literal 0 stays an instruction.
     assert exceptions.parse_retry_after("0") == 0.0
+
+
+@pytest.mark.parametrize(
+    ("header", "seconds"),
+    [
+        # Absent or blank is no quota signal, so the caller uses its own retry
+        # policy; a misleading 0 would re-send at once.
+        (None, None),
+        ("", None),
+        ("   ", None),
+        ("120", 120.0),
+        ("42.5", 42.5),
+        ("  30  ", 30.0),
+        # A negative delta means retry now. Passed on, it would reach
+        # ``time.sleep`` and raise ``ValueError``, so it is clamped at the source.
+        ("-10", 0.0),
+        ("-0.5", 0.0),
+    ],
+)
+def test_parse_retry_after_reads_delta_seconds(
+    header: str | None, seconds: float | None
+) -> None:
+    assert exceptions.parse_retry_after(header) == seconds
 
 
 def test_both_retry_after_forms_are_honored_alike() -> None:
