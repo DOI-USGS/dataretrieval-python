@@ -25,7 +25,7 @@ import httpx2
 from dataretrieval import configuration as _configuration
 from dataretrieval._deprecation import REMOVALS, _accept_legacy_kwargs, warn_deprecated
 from dataretrieval._querying import _json_detail, _request_with_retry
-from dataretrieval._validation import require_one_of
+from dataretrieval._validation import reject_together, require_one_of
 from dataretrieval.configuration import (
     BaseConfiguration,
     _Redirectable,
@@ -162,7 +162,7 @@ def get_watershed(
     lon: float,
     lat: float,
     crs: int | str = 4326,
-    basin_characteristics: bool | str | Iterable[str] = True,
+    basin_characteristics: bool | str | Iterable[str] | None = None,
     includeflowtypes: bool | None = None,
     includefeatures: bool | None = None,
     simplify: bool | None = None,
@@ -192,11 +192,12 @@ def get_watershed(
         EPSG code of ``lon`` and ``lat``. SS-Delineate accepts only
         4326 (longitude and latitude), the default.
     basin_characteristics: bool, string, or list of strings, optional
-        Basin characteristics to compute for ``format='object'``: ``True``
-        (the default) for every characteristic of the region, ``False`` for
-        none, or the codes of the ones to compute (``["DRNAREA", "FOREST"]``,
-        or a comma-separated string). Computing a few is faster than computing
-        all of them.
+        Basin characteristics to compute for ``format='object'``: ``None``
+        (the default) or ``True`` for every characteristic of the region,
+        ``False`` for none, or the codes of the ones to compute
+        (``["DRNAREA", "FOREST"]``, or a comma-separated string). Computing a
+        few is faster than computing all of them. Naming any with
+        ``format='geojson'`` raises ``ValueError``.
     includeflowtypes: bool, optional
         Deprecated. ``True`` raises ``ValueError``, because SS-Delineate does
         not compute flow statistics; the National Streamflow Statistics
@@ -226,12 +227,14 @@ def get_watershed(
     NotImplementedError
         If ``format='shape'``, which is not yet implemented.
     ValueError
-        If ``crs`` is not 4326, if ``includeflowtypes`` is true, or if
-        SS-Hydro did not compute a basin characteristic that
-        ``basin_characteristics`` names.
+        If ``crs`` is not 4326, if ``includeflowtypes`` is true, if
+        ``basin_characteristics`` names characteristics with
+        ``format='geojson'``, or if SS-Hydro did not compute a basin
+        characteristic that ``basin_characteristics`` names.
     DataRetrievalError
         For ``format='object'``, if the SS-Delineate response has no
-        delineation point and basin polygon.
+        delineation point and basin polygon, or the SS-Hydro response has no
+        list of basin characteristics.
 
     Examples
     --------
@@ -261,14 +264,7 @@ def get_watershed(
         "the point to EPSG:4326 and pass its longitude as lon and its "
         "latitude as lat.",
     )
-    if format == "shape":
-        # Returning a shapefile/Fiona object isn't implemented; raise
-        # instead of falling through to a Watershed.
-        raise NotImplementedError(
-            "format='shape' is not implemented. Use format='geojson' "
-            "(default) for the raw response, or format='object' for a "
-            "parsed Watershed."
-        )
+    _check_format(format, basin_characteristics)
 
     response = _delineate(region, lon, lat)
     if format == "geojson":
@@ -277,6 +273,32 @@ def get_watershed(
     watershed: Watershed = Watershed.__new__(Watershed)
     watershed._fill(response, basin_characteristics)
     return watershed
+
+
+def _check_format(
+    format: str, basin_characteristics: bool | str | Iterable[str] | None
+) -> None:
+    """Reject a format that cannot return what the call requests."""
+    if format == "shape":
+        # Returning a shapefile/Fiona object isn't implemented; raise
+        # instead of falling through to a Watershed.
+        raise NotImplementedError(
+            "format='shape' is not implemented. Use format='geojson' "
+            "(default) for the raw response, or format='object' for a "
+            "parsed Watershed."
+        )
+    if (
+        format == "geojson"
+        and basin_characteristics is not None
+        and _bc_labels(basin_characteristics)
+    ):
+        reject_together(
+            {"format": format, "basin_characteristics": basin_characteristics},
+            context="format='geojson' returns the raw SS-Delineate response, "
+            "which has no basin characteristics",
+            remedy="Pass format='object' to compute them, or omit "
+            "basin_characteristics.",
+        )
 
 
 def _check_retired_options(**options: bool | None) -> None:
@@ -328,19 +350,20 @@ def _delineate(region: str, lon: float, lat: float) -> httpx2.Response:
     )
 
 
-def _unreadable_response(response: httpx2.Response) -> DataRetrievalError:
-    """The error for an SS-Delineate response with no delineation in it."""
+def _unreadable_response(
+    response: httpx2.Response, *, service: str, expected: str, remedy: str
+) -> DataRetrievalError:
+    """The error for a StreamStats response that lacks what was requested."""
     return DataRetrievalError(
-        "SS-Delineate returned a response with no delineation point and basin "
-        f"polygon (URL: {response.url}). The service may have changed its "
-        "response. Pass format='geojson' to receive the raw response, and "
-        "report the change at "
-        "https://github.com/DOI-USGS/dataretrieval-python/issues."
+        f"{service} returned a response with no {expected} (URL: {response.url}). "
+        f"The service may have changed its response. {remedy}, and report the "
+        "change at https://github.com/DOI-USGS/dataretrieval-python/issues."
     )
 
 
 def _basin_characteristics(
-    delineation: dict[str, Any], basin_characteristics: bool | str | Iterable[str]
+    delineation: dict[str, Any],
+    basin_characteristics: bool | str | Iterable[str] | None,
 ) -> list[dict[str, Any]]:
     """Compute basin characteristics for a delineation with SS-Hydro.
 
@@ -358,18 +381,38 @@ def _basin_characteristics(
     response = _request(
         "POST", "ss-hydro/v1/basin-characteristics/calculate", json=body
     )
-    parameters: list[dict[str, Any]] = response.json()
+    parameters = _read_characteristics(response)
     if labels != "*":
         _require_computed(parameters, region=delineation["stateAbbreviation"])
     return parameters
 
 
-def _bc_labels(basin_characteristics: bool | str | Iterable[str]) -> str:
+def _read_characteristics(response: httpx2.Response) -> list[dict[str, Any]]:
+    """Parse an SS-Hydro response, a list of basin characteristics."""
+    try:
+        parameters = response.json()
+    except ValueError:
+        parameters = None
+    if isinstance(parameters, list) and all(
+        isinstance(item, dict) for item in parameters
+    ):
+        return parameters
+    raise _unreadable_response(
+        response,
+        service="SS-Hydro",
+        expected="list of basin characteristics",
+        remedy="Call get_watershed() with format='object' and "
+        "basin_characteristics=False to receive the delineation without them",
+    )
+
+
+def _bc_labels(basin_characteristics: bool | str | Iterable[str] | None) -> str:
     """Render ``basin_characteristics`` as ``bcLabels``, or ``""`` for none.
 
-    A blank code, as in ``"DRNAREA,"``, is dropped.
+    ``None``, the default, requests every one. A blank code, as in
+    ``"DRNAREA,"``, is dropped.
     """
-    if basin_characteristics is True:
+    if basin_characteristics is None or basin_characteristics is True:
         return "*"
     if not basin_characteristics:
         return ""
@@ -453,7 +496,7 @@ class Watershed:
     def _fill(
         self,
         response: httpx2.Response,
-        basin_characteristics: bool | str | Iterable[str],
+        basin_characteristics: bool | str | Iterable[str] | None,
     ) -> None:
         """Parse an SS-Delineate ``response``, then compute its characteristics.
 
@@ -464,7 +507,13 @@ class Watershed:
             delineation = response.json()
             self._populate(delineation)
         except ValueError as exc:
-            raise _unreadable_response(response) from exc
+            raise _unreadable_response(
+                response,
+                service="SS-Delineate",
+                expected="delineation point and basin polygon",
+                remedy="Call get_watershed() with format='geojson' and without "
+                "basin_characteristics to receive the raw response",
+            ) from exc
         self.parameters = _basin_characteristics(delineation, basin_characteristics)
 
     def _populate(self, delineation: dict[str, Any]) -> None:
