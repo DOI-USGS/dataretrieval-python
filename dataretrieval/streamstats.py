@@ -1,7 +1,7 @@
-"""Wrapper for the StreamStats services `SS-Delineate`_ and `SS-Hydro`_.
+"""Delineate watersheds and compute basin characteristics with StreamStats.
 
-SS-Delineate delineates the watershed that drains to a point on a stream, and
-SS-Hydro computes basin characteristics for that watershed. On January 30,
+`SS-Delineate`_ delineates the watershed that drains to a point on a stream,
+and `SS-Hydro`_ computes basin characteristics for that watershed. On January 30,
 2026 the two replaced the StreamStats Services, which this module called
 before. Flow statistics are computed by the National Streamflow Statistics
 (`NSS`_) services, which this module does not wrap; the StreamStats example
@@ -51,8 +51,8 @@ _WGS84 = (4326, "4326", "EPSG:4326")
 #: The value SS-Hydro reports for a basin characteristic it did not compute.
 _NOT_COMPUTED = -999.0
 
-#: Arguments of the StreamStats Services that SS-Delineate has no counterpart
-#: for, each with what to use instead.
+#: Parameters of get_watershed that SS-Delineate has no counterpart for, each
+#: with what to use instead.
 _RETIRED_OPTIONS = {
     "includeflowtypes": "the National Streamflow Statistics services",
     "includefeatures": "the features of the returned Watershed",
@@ -86,7 +86,7 @@ def _error_detail(response: httpx2.Response) -> str | None:
     return detail if isinstance(detail, str) else None
 
 
-# The arguments are kept so that existing calls reach the error below.
+# The parameters are kept so that existing calls reach the error below.
 def download_workspace(workspaceID: str, format: str = "") -> NoReturn:  # noqa: ARG001
     """Raise an error, because StreamStats no longer keeps workspaces.
 
@@ -142,13 +142,17 @@ def get_sample_watershed() -> Watershed:
     )
 
 
-#: The names of the retired StreamStats Services, by the names SS-Delineate and
-#: SS-Hydro use, which the arguments now follow.
-_RENAMED = {"rcode": "region", "xlocation": "lon", "ylocation": "lat"}
+#: Parameter names of the retired StreamStats Services, mapped to the names
+#: SS-Delineate and SS-Hydro use.
 _ACCEPT_RENAMED = _accept_legacy_kwargs(
-    {**_RENAMED, "includeparameters": "basin_characteristics"},
-    removal=REMOVALS["streamstats.get_watershed(renamed arguments)"],
-    detail="The arguments are named as SS-Delineate and SS-Hydro name them.",
+    {
+        "rcode": "region",
+        "xlocation": "lon",
+        "ylocation": "lat",
+        "includeparameters": "basin_characteristics",
+    },
+    removal=REMOVALS["streamstats.get_watershed(renamed parameters)"],
+    detail="The parameter names are those of SS-Delineate and SS-Hydro.",
 )
 
 
@@ -170,10 +174,10 @@ def get_watershed(
     watershed upstream of it. For ``format='object'``, SS-Hydro then computes
     the basin characteristics that ``basin_characteristics`` names.
 
-    The arguments are named as SS-Delineate and SS-Hydro name them. The names of
-    the retired StreamStats Services (``rcode``, ``xlocation``, ``ylocation`` and
-    ``includeparameters``) still work, with a ``DeprecationWarning``, until
-    2027-12-09.
+    The parameter names are those of SS-Delineate and SS-Hydro. The names of
+    the retired StreamStats Services (``rcode``, ``xlocation``, ``ylocation``,
+    and ``includeparameters``) still work, with a ``DeprecationWarning``; see
+    :data:`dataretrieval._deprecation.REMOVALS` for the removal date.
 
     Parameters
     ----------
@@ -292,11 +296,11 @@ def _check_retired_options(**options: bool | None) -> None:
             warn_deprecated(
                 f"streamstats.get_watershed({name}=)",
                 replacement=_RETIRED_OPTIONS[name],
-                removal=REMOVALS["streamstats.get_watershed(retired arguments)"],
+                removal=REMOVALS["streamstats.get_watershed(retired parameters)"],
                 detail="SS-Delineate, which replaced the StreamStats Services, "
                 "has no such option, so it has no effect.",
-                # This function, get_watershed, its renamed-argument wrapper,
-                # then the caller.
+                # This function, get_watershed, the wrapper that accepts the
+                # old parameter names, then the caller.
                 stacklevel=4,
             )
 
