@@ -138,6 +138,20 @@ def test_a_response_with_no_delineation_raises_before_ss_hydro(httpx_mock, body)
     assert httpx_mock.get_requests(method="POST") == []
 
 
+@pytest.mark.parametrize(
+    "body",
+    [{"text": "<html>Down for maintenance</html>"}, {"json": {"detail": "Busy"}}],
+)
+def test_a_response_with_no_characteristics_raises(httpx_mock, body):
+    _mock_delineate(httpx_mock)
+    httpx_mock.add_response(method="POST", url=_HYDRO_URL, **body)
+
+    with pytest.raises(
+        dataretrieval.DataRetrievalError, match="basin_characteristics=False"
+    ):
+        get_watershed("NY", -74.524, 43.939, format="object")
+
+
 def test_the_region_code_is_escaped_in_the_path(httpx_mock):
     httpx_mock.add_response(method="GET", json=_DELINEATION)
 
@@ -184,6 +198,18 @@ def test_every_characteristic_keeps_the_values_ss_hydro_reports(httpx_mock):
 def test_wgs84_is_accepted(httpx_mock, crs):
     _mock_delineate(httpx_mock)
     assert get_watershed("NY", -74.524, 43.939, crs=crs).status_code == 200
+
+
+@pytest.mark.parametrize("basin_characteristics", [True, ["DRNAREA"]])
+def test_characteristics_with_the_raw_response_raise_before_any_request(
+    httpx_mock, basin_characteristics
+):
+    """The raw SS-Delineate response has no basin characteristics to return."""
+    with pytest.raises(ValueError, match="Pass format='object'"):
+        get_watershed(
+            "NY", -74.524, 43.939, basin_characteristics=basin_characteristics
+        )
+    assert httpx_mock.get_requests() == []
 
 
 def test_another_crs_raises_before_any_request(httpx_mock):
