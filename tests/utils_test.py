@@ -282,19 +282,26 @@ class Test_error_taxonomy:
         for name in module.__all__:
             assert getattr(module, name) is getattr(dataretrieval, name)
 
-    def test_parallel_chunks_exported_at_top_level_and_waterdata(self):
-        """The ``parallel_chunks`` context manager is reachable both from the top
-        level (``from dataretrieval import parallel_chunks``) and from the
-        user-facing ``dataretrieval.waterdata`` namespace, and both resolve to
-        the single object defined in ``dataretrieval.ogc.chunking``."""
+    def test_top_level_parallel_chunks_is_deprecated_and_keeps_its_scope(self):
+        """``dataretrieval.parallel_chunks`` still works but warns and names
+        ``waterdata.target_chunks`` and ``ngwmn.target_chunks``, the per-adapter
+        replacements (ADR 0010: a top-level name implies every adapter applies it,
+        and the non-OGC adapters ignore it without an error; ADR 0015 renames it).
+        Until removal it keeps its package-wide effect, so a block written for
+        both OGC adapters still reaches both."""
         import dataretrieval
-        from dataretrieval import waterdata
-        from dataretrieval.ogc import chunking
+        from dataretrieval import configuration, ngwmn
 
-        assert dataretrieval.parallel_chunks is chunking.parallel_chunks
-        assert waterdata.parallel_chunks is chunking.parallel_chunks
-        assert "parallel_chunks" in dataretrieval.__all__
-        assert "parallel_chunks" in waterdata.__all__
+        assert "parallel_chunks" not in dataretrieval.__all__
+        assert "target_chunks" in ngwmn.__all__
+
+        with pytest.warns(DeprecationWarning, match="`ngwmn.target_chunks`") as caught:
+            top_level = dataretrieval.parallel_chunks
+        assert caught[0].filename == __file__
+
+        with top_level(4):
+            assert configuration.target_chunks(adapter="waterdata") == 4
+            assert configuration.target_chunks(adapter="ngwmn") == 4
 
 
 class Test_BaseMetadata:

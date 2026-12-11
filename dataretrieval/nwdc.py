@@ -465,7 +465,7 @@ def _nwdc_error_detail(response: httpx2.Response) -> str | None:
 class NwdcConfiguration(_Concurrent, _Redirectable, _Retrying, BaseConfiguration):
     """Settings for NWDC calls alone.
 
-    No ``parallel_chunks``: the NWDC is a plain CSV service, so a query
+    No ``target_chunks``: the NWDC is a plain CSV service, so a query
     fans out per location. There is nothing for the planner to divide more
     finely.
 

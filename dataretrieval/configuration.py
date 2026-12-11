@@ -60,7 +60,7 @@ from __future__ import annotations
 import os
 import sys
 from collections.abc import Callable, Iterator, Mapping
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from functools import partial
 from pathlib import Path
 from typing import TextIO, overload
@@ -75,7 +75,7 @@ from dataretrieval._configuration_core import (
     CONFIG_PATH_ENV as CONFIG_PATH_ENV,
     CONCURRENCY_UNBOUNDED as CONCURRENCY_UNBOUNDED,
     DEFAULT_CONCURRENCY as DEFAULT_CONCURRENCY,
-    DEFAULT_PARALLEL_CHUNKS as DEFAULT_PARALLEL_CHUNKS,
+    DEFAULT_TARGET_CHUNKS as DEFAULT_TARGET_CHUNKS,
     DEFAULT_RETRIES as DEFAULT_RETRIES,
     DEFAULT_STALL_TIMEOUT as DEFAULT_STALL_TIMEOUT,
     ENV_VARS as ENV_VARS,
@@ -97,7 +97,7 @@ from dataretrieval._configuration_core import (
     _parse_api_version as _parse_api_version,
     _parse_base_url as _parse_base_url,
     _parse_concurrency as _parse_concurrency,
-    _parse_parallel_chunks as _parse_parallel_chunks,
+    _parse_target_chunks as _parse_target_chunks,
     _parse_progress as _parse_progress,
     _parse_retries as _parse_retries,
     _parse_seconds as _parse_seconds,
@@ -209,6 +209,33 @@ def configure(*configurations: BaseConfiguration) -> Iterator[None]:
         yield
 
 
+@contextmanager
+def _target_chunks_block(
+    n: int, *, scope: Callable[..., BaseConfiguration], label: str
+) -> Iterator[None]:
+    """Set ``target_chunks`` to ``n`` for one ``with`` block.
+
+    ``scope`` is the configuration class that carries the value: an adapter's
+    class applies it to that adapter's calls alone, and :class:`Configuration`
+    to every adapter that reads it (ADR 0010). ``n`` is checked on ``with``
+    entry, before any request, by the setting's own parser (ADR 0009), and
+    ``label`` names the caller's function in the error message.
+    """
+    _validated_raw("target_chunks", n, label)
+    with configure(scope(target_chunks=n)):
+        yield
+
+
+def _package_target_chunks(n: int) -> AbstractContextManager[None]:
+    """Set ``target_chunks`` package-wide for one block.
+
+    The effect of the deprecated ``parallel_chunks`` names, which they keep until
+    their removal (ADR 0015): the value applies to Water Data and NGWMN calls
+    alike.
+    """
+    return _target_chunks_block(n, scope=Configuration, label="parallel_chunks(n)")
+
+
 def _frame(configurations: tuple[BaseConfiguration, ...]) -> _Frame:
     """Flatten one ``configure`` call's configurations into a scope frame.
 
@@ -292,19 +319,19 @@ def show_configuration(*, stream: TextIO | None = None) -> None:
         >>> with dataretrieval.configure(WaterdataConfiguration.load("bulk")):
         ...     dataretrieval.show_configuration()
         config file  /home/u/.dataretrieval/config.toml (found)
-        api_key          <set>  /home/u/.dataretrieval/config.toml
-        concurrency      16     /home/u/.dataretrieval/config.toml
-        retries          8      $API_USGS_RETRIES
-        progress         auto   built-in default
-        parallel_chunks  1      built-in default
-        stall_timeout    60s    built-in default
+        api_key        <set>  /home/u/.dataretrieval/config.toml
+        concurrency    16     /home/u/.dataretrieval/config.toml
+        retries        8      $API_USGS_RETRIES
+        progress       auto   built-in default
+        target_chunks  1      built-in default
+        stall_timeout  60s    built-in default
 
         A built-in default is package-wide. An adapter may use its own default for
         its own calls; a value from any source above overrides both.
 
         adapter overrides
-          waterdata  parallel_chunks  8  configure() block [waterdata.bulk]
-          ngwmn      concurrency      4  /home/u/.dataretrieval/config.toml [ngwmn]
+          waterdata  target_chunks  8  configure() block [waterdata.bulk]
+          ngwmn      concurrency    4  /home/u/.dataretrieval/config.toml [ngwmn]
 
         profiles in the file: [waterdata.bulk]
           A profile applies only where a row above names it; select one in
@@ -582,19 +609,20 @@ def progress() -> bool | None:
     return _parse_progress(raw, label, strict=source != _ENV)
 
 
-def parallel_chunks(*, adapter: str | None = None) -> int:
-    """Configured default fan-out for multi-value queries.
+def target_chunks(*, adapter: str | None = None) -> int:
+    """The number of chunks a multi-value query is split into, as configured.
 
     ``1`` (the default) chunks only as far as the URL byte limit forces. This is
-    the *baseline*; :func:`dataretrieval.parallel_chunks` overrides it for one
-    call. Shares the name of that context manager because it is the same
-    setting. This function returns the resolved value; the context manager sets
+    the *baseline*; :func:`dataretrieval.waterdata.target_chunks` and
+    :func:`dataretrieval.ngwmn.target_chunks` override it for one adapter's calls
+    in a block. They share this function's name because they set the same
+    setting. This function returns the resolved value; the context managers set
     it for one block.
     """
-    raw, label, _source = _resolve("parallel_chunks", adapter)
+    raw, label, _source = _resolve("target_chunks", adapter)
     if raw is None:
-        return DEFAULT_PARALLEL_CHUNKS
-    return _parse_parallel_chunks(raw, label)
+        return DEFAULT_TARGET_CHUNKS
+    return _parse_target_chunks(raw, label)
 
 
 def stall_timeout(*, adapter: str | None = None) -> float:
@@ -874,7 +902,7 @@ _DISPLAYS: dict[str, Callable[[str | None], str]] = {
     "concurrency": _display_concurrency,
     "retries": lambda adapter: str(retries(adapter=adapter)),
     "progress": _display_progress,
-    "parallel_chunks": lambda adapter: str(parallel_chunks(adapter=adapter)),
+    "target_chunks": lambda adapter: str(target_chunks(adapter=adapter)),
     "stall_timeout": lambda adapter: f"{stall_timeout(adapter=adapter):g}s",
     "base_url": lambda adapter: base_url(adapter=adapter) or "<service default>",
     "api_version": lambda adapter: api_version(adapter=adapter) or "<service default>",
