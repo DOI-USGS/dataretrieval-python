@@ -5,14 +5,14 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dataretrieval.waterdata.metadata &mdash; dataretrieval 0.1.dev1+g1a1a5cbc2 documentation</title>
+  <title>dataretrieval.waterdata.metadata &mdash; dataretrieval 0.1.dev1+g0f572575f documentation</title>
       <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../../_static/documentation_options.js?v=b515557c"></script>
+      <script src="../../../_static/documentation_options.js?v=71da97a9"></script>
       <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -1186,11 +1186,292 @@
 
 
 
+<div class="viewcode-block" id="get_time_series_revisions">
+<a class="viewcode-back" href="../../../reference/waterdata.html#dataretrieval.waterdata.get_time_series_revisions">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">get_time_series_revisions</span><span class="p">(</span>
+    <span class="n">monitoring_location_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">time_series_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">time_series_revision_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">revision_note</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">begin</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">end</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">properties</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">limit</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="nb">filter</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">filter_lang</span><span class="p">:</span> <span class="n">FILTER_LANG</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">convert_type</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+    <span class="n">max_rows</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="o">**</span><span class="n">queryables</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">,</span> <span class="n">BaseMetadata</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Get text explanations of revisions made to approved time-series data.</span>
+
+<span class="sd">    Approved water data are considered published record, but on occasion</span>
+<span class="sd">    changes or deletions (revisions) must be made to data after they are</span>
+<span class="sd">    approved. Each record explains one revision to one time series over the</span>
+<span class="sd">    interval from ``begin`` to ``end``. Changes to data are also indicated by</span>
+<span class="sd">    revision qualifier codes alongside the data. Explanations before 2017 are</span>
+<span class="sd">    not necessarily available online. Reference docs:</span>
+<span class="sd">    https://api.waterdata.usgs.gov/ogcapi/v1/openapi?f=html#/time-series-revisions</span>
+
+<span class="sd">    The collection is nonspatial: records have no geometry, so this getter</span>
+<span class="sd">    has no ``bbox`` or ``skip_geometry`` argument and returns a plain</span>
+<span class="sd">    ``pandas.DataFrame``.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    monitoring_location_id : string or iterable of strings, optional</span>
+<span class="sd">        A unique identifier representing a single monitoring location, in</span>
+<span class="sd">        ``AGENCY-ID`` form (e.g. ``"USGS-01646500"``).</span>
+<span class="sd">    time_series_id : string or iterable of strings, optional</span>
+<span class="sd">        A unique identifier representing a single time series, corresponding to</span>
+<span class="sd">        the id field in the time-series-metadata endpoint.</span>
+<span class="sd">    time_series_revision_id : string or iterable of strings, optional</span>
+<span class="sd">        A unique identifier for a single revision record (the collection's</span>
+<span class="sd">        ``id``).</span>
+<span class="sd">    revision_note : string or iterable of strings, optional</span>
+<span class="sd">        The text explanation of the revision.</span>
+<span class="sd">    begin : string or iterable of strings, optional</span>
+<span class="sd">        The start of the revised interval, in UTC. A value selects the</span>
+<span class="sd">        intervals that start within it. To select the intervals that overlap</span>
+<span class="sd">        a period, pass both ``begin`` and ``end``, as in the second example.</span>
+<span class="sd">        You can query this field using date-times or intervals, adhering to</span>
+<span class="sd">        RFC 3339, or using ISO 8601 duration objects. Intervals may be bounded</span>
+<span class="sd">        or half-bounded (double-dots at start or end).</span>
+<span class="sd">        Examples:</span>
+
+<span class="sd">            * A date-time: "2018-02-12T23:20:50Z"</span>
+<span class="sd">            * A bounded interval: "2018-02-12T00:00:00Z/2018-03-18T12:31:12Z"</span>
+<span class="sd">            * Half-bounded intervals: "2018-02-12T00:00:00Z/.." or</span>
+<span class="sd">                "../2018-03-18T12:31:12Z"</span>
+<span class="sd">            * A list of two values: ["2018-02-12", "2018-03-18"], with None</span>
+<span class="sd">                for an open end: ["2018-02-12", None]</span>
+<span class="sd">            * Duration objects: "P1M" for data from the past month or</span>
+<span class="sd">                "PT36H" for the last 36 hours</span>
+
+<span class="sd">    end : string or iterable of strings, optional</span>
+<span class="sd">        The end of the revised interval, in UTC. Same grammar as ``begin``.</span>
+<span class="sd">    properties : string or iterable of strings, optional</span>
+<span class="sd">        The columns to return from the query. Available options are:</span>
+<span class="sd">        time_series_revision_id, monitoring_location_id, time_series_id,</span>
+<span class="sd">        revision_note, begin, end. The default (None) returns all columns.</span>
+<span class="sd">    limit : int, optional</span>
+<span class="sd">        The number of features returned in each page. The maximum allowable</span>
+<span class="sd">        limit is 50000; the default (None) requests that maximum. This is a</span>
+<span class="sd">        per-page size, not a cap on the total result. Use ``max_rows`` to cap</span>
+<span class="sd">        the total instead.</span>
+<span class="sd">    filter, filter_lang : optional</span>
+<span class="sd">        Server-side CQL filter passed through as the OGC ``filter`` /</span>
+<span class="sd">        ``filter-lang`` query parameters. See</span>
+<span class="sd">        :mod:`dataretrieval.ogc.filters` for syntax, auto-chunking,</span>
+<span class="sd">        and the lexicographic-comparison pitfall.</span>
+<span class="sd">    convert_type : boolean, optional</span>
+<span class="sd">        If True, converts columns to appropriate types.</span>
+<span class="sd">    max_rows : int, optional</span>
+<span class="sd">        Cap the total number of rows returned, stopping pagination early</span>
+<span class="sd">        instead of downloading the whole result. Unlike ``limit`` (the</span>
+<span class="sd">        per-page size), this bounds the total result across every page.</span>
+<span class="sd">        The default (None) follows pagination to completion.</span>
+<span class="sd">    **queryables : string or iterable of strings, optional</span>
+<span class="sd">        Any other queryable property of this collection, passed through as a</span>
+<span class="sd">        server-side filter. Call :func:`get_queryables` to see the queryables a</span>
+<span class="sd">        collection supports.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    df : ``pandas.DataFrame``</span>
+<span class="sd">        Formatted data returned from the API query.</span>
+<span class="sd">    md : :obj:`dataretrieval.utils.BaseMetadata`</span>
+<span class="sd">        A custom metadata object pertaining to the query.</span>
+
+<span class="sd">    Raises</span>
+<span class="sd">    ------</span>
+<span class="sd">    ChunkInterrupted</span>
+<span class="sd">        A transient failure (429 / 5xx / timeout) interrupted the request</span>
+<span class="sd">        after the built-in retries. Completed work is preserved; resume</span>
+<span class="sd">        with ``exc.call.resume()`` (see :doc:`/userguide/errors`).</span>
+
+<span class="sd">    Examples</span>
+<span class="sd">    --------</span>
+<span class="sd">    .. code::</span>
+
+<span class="sd">        &gt;&gt;&gt; # Every revision explanation for one monitoring location</span>
+<span class="sd">        &gt;&gt;&gt; df, md = dataretrieval.waterdata.get_time_series_revisions(</span>
+<span class="sd">        ...     monitoring_location_id="USGS-01646500"</span>
+<span class="sd">        ... )</span>
+
+<span class="sd">        &gt;&gt;&gt; # Revisions to intervals that overlap 2018 and 2019: each interval</span>
+<span class="sd">        &gt;&gt;&gt; # begins before the period ends and ends after the period begins</span>
+<span class="sd">        &gt;&gt;&gt; df, md = dataretrieval.waterdata.get_time_series_revisions(</span>
+<span class="sd">        ...     monitoring_location_id="USGS-01646500",</span>
+<span class="sd">        ...     begin="../2020-01-01",</span>
+<span class="sd">        ...     end="2018-01-01/..",</span>
+<span class="sd">        ... )</span>
+<span class="sd">    """</span>
+    <span class="n">args</span> <span class="o">=</span> <span class="n">_get_args</span><span class="p">(</span><span class="nb">locals</span><span class="p">(),</span> <span class="n">exclude</span><span class="o">=</span><span class="p">{</span><span class="s2">"max_rows"</span><span class="p">})</span>
+
+    <span class="k">return</span> <span class="n">get_ogc_data</span><span class="p">(</span><span class="n">args</span><span class="p">,</span> <span class="s2">"time-series-revisions"</span><span class="p">,</span> <span class="n">max_rows</span><span class="o">=</span><span class="n">max_rows</span><span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="get_time_series_methods">
+<a class="viewcode-back" href="../../../reference/waterdata.html#dataretrieval.waterdata.get_time_series_methods">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">get_time_series_methods</span><span class="p">(</span>
+    <span class="n">time_series_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">time_series_method_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">method_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">method_category</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">begin</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">end</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">properties</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">limit</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="nb">filter</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">filter_lang</span><span class="p">:</span> <span class="n">FILTER_LANG</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">convert_type</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+    <span class="n">max_rows</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="o">**</span><span class="n">queryables</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">,</span> <span class="n">BaseMetadata</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Get the measurement or computation method in effect for a time series.</span>
+
+<span class="sd">    A time series can have many methods over its history. Each record is one</span>
+<span class="sd">    contiguous interval, from ``begin`` to ``end``, during which a single method</span>
+<span class="sd">    was used. An interval that is still open ends at ``9999-12-31``, and one</span>
+<span class="sd">    with no recorded start begins at ``0001-01-01``. Reference docs:</span>
+<span class="sd">    https://api.waterdata.usgs.gov/ogcapi/v1/openapi?f=html#/time-series-methods</span>
+
+<span class="sd">    The collection is nonspatial: records have no geometry, so this getter</span>
+<span class="sd">    has no ``bbox`` or ``skip_geometry`` argument and returns a plain</span>
+<span class="sd">    ``pandas.DataFrame``. It also cannot be filtered by monitoring location;</span>
+<span class="sd">    look up the location's ``time_series_id`` values with</span>
+<span class="sd">    :func:`get_time_series_metadata` first.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    time_series_id : string or iterable of strings, optional</span>
+<span class="sd">        A unique identifier representing a single time series, corresponding to</span>
+<span class="sd">        the id field in the time-series-metadata endpoint.</span>
+<span class="sd">    time_series_method_id : string or iterable of strings, optional</span>
+<span class="sd">        A unique identifier for a single method-interval record (the</span>
+<span class="sd">        collection's ``id``).</span>
+<span class="sd">    method_id : string or iterable of strings, optional</span>
+<span class="sd">        The RLMS method code identifying the measurement or computation method</span>
+<span class="sd">        in effect for the interval (e.g. ``"THM01"``).</span>
+<span class="sd">    method_category : string or iterable of strings, optional</span>
+<span class="sd">        The RLMS method category code classifying the method identified by</span>
+<span class="sd">        ``method_id``: ``STNRD``, ``LMTUS``, ``EXPER`` or ``UNKWN``.</span>
+<span class="sd">    begin : string or iterable of strings, optional</span>
+<span class="sd">        The start of the interval during which the method was in effect, in UTC.</span>
+<span class="sd">        A value selects the intervals that start within it. To select the</span>
+<span class="sd">        intervals that overlap a period, pass both ``begin`` and ``end``, as in</span>
+<span class="sd">        the second example.</span>
+<span class="sd">        You can query this field using date-times or intervals, adhering to</span>
+<span class="sd">        RFC 3339, or using ISO 8601 duration objects. Intervals may be bounded</span>
+<span class="sd">        or half-bounded (double-dots at start or end).</span>
+<span class="sd">        Examples:</span>
+
+<span class="sd">            * A date-time: "2018-02-12T23:20:50Z"</span>
+<span class="sd">            * A bounded interval: "2018-02-12T00:00:00Z/2018-03-18T12:31:12Z"</span>
+<span class="sd">            * Half-bounded intervals: "2018-02-12T00:00:00Z/.." or</span>
+<span class="sd">                "../2018-03-18T12:31:12Z"</span>
+<span class="sd">            * A list of two values: ["2018-02-12", "2018-03-18"], with None</span>
+<span class="sd">                for an open end: ["2018-02-12", None]</span>
+<span class="sd">            * Duration objects: "P1M" for data from the past month or</span>
+<span class="sd">                "PT36H" for the last 36 hours</span>
+
+<span class="sd">    end : string or iterable of strings, optional</span>
+<span class="sd">        The end of the interval during which the method was in effect, in UTC.</span>
+<span class="sd">        Same grammar as ``begin``.</span>
+<span class="sd">    properties : string or iterable of strings, optional</span>
+<span class="sd">        The columns to return from the query. Available options are:</span>
+<span class="sd">        time_series_method_id, time_series_id, begin, end, method_id,</span>
+<span class="sd">        method_category. The default (None) returns all columns.</span>
+<span class="sd">    limit : int, optional</span>
+<span class="sd">        The number of features returned in each page. The maximum allowable</span>
+<span class="sd">        limit is 50000; the default (None) requests that maximum. This is a</span>
+<span class="sd">        per-page size, not a cap on the total result. Use ``max_rows`` to cap</span>
+<span class="sd">        the total instead.</span>
+<span class="sd">    filter, filter_lang : optional</span>
+<span class="sd">        Server-side CQL filter passed through as the OGC ``filter`` /</span>
+<span class="sd">        ``filter-lang`` query parameters. See</span>
+<span class="sd">        :mod:`dataretrieval.ogc.filters` for syntax, auto-chunking,</span>
+<span class="sd">        and the lexicographic-comparison pitfall.</span>
+<span class="sd">    convert_type : boolean, optional</span>
+<span class="sd">        If True, converts columns to appropriate types.</span>
+<span class="sd">    max_rows : int, optional</span>
+<span class="sd">        Cap the total number of rows returned, stopping pagination early</span>
+<span class="sd">        instead of downloading the whole result. Unlike ``limit`` (the</span>
+<span class="sd">        per-page size), this bounds the total result across every page.</span>
+<span class="sd">        The default (None) follows pagination to completion.</span>
+<span class="sd">    **queryables : string or iterable of strings, optional</span>
+<span class="sd">        Any other queryable property of this collection, passed through as a</span>
+<span class="sd">        server-side filter. Call :func:`get_queryables` to see the queryables a</span>
+<span class="sd">        collection supports.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    df : ``pandas.DataFrame``</span>
+<span class="sd">        Formatted data returned from the API query.</span>
+<span class="sd">    md : :obj:`dataretrieval.utils.BaseMetadata`</span>
+<span class="sd">        A custom metadata object pertaining to the query.</span>
+
+<span class="sd">    Raises</span>
+<span class="sd">    ------</span>
+<span class="sd">    TypeError</span>
+<span class="sd">        If ``monitoring_location_id`` is passed. The collection cannot be</span>
+<span class="sd">        filtered by location.</span>
+<span class="sd">    ChunkInterrupted</span>
+<span class="sd">        A transient failure (429 / 5xx / timeout) interrupted the request</span>
+<span class="sd">        after the built-in retries. Completed work is preserved; resume</span>
+<span class="sd">        with ``exc.call.resume()`` (see :doc:`/userguide/errors`).</span>
+
+<span class="sd">    Examples</span>
+<span class="sd">    --------</span>
+<span class="sd">    .. code::</span>
+
+<span class="sd">        &gt;&gt;&gt; # The method history of one time series</span>
+<span class="sd">        &gt;&gt;&gt; df, md = dataretrieval.waterdata.get_time_series_methods(</span>
+<span class="sd">        ...     time_series_id="0003587a6a544f6aa37fe13dc2050985"</span>
+<span class="sd">        ... )</span>
+
+<span class="sd">        &gt;&gt;&gt; # The methods of that series in effect at any time in 2021,</span>
+<span class="sd">        &gt;&gt;&gt; # including an interval that began in 2020</span>
+<span class="sd">        &gt;&gt;&gt; df, md = dataretrieval.waterdata.get_time_series_methods(</span>
+<span class="sd">        ...     time_series_id="0003587a6a544f6aa37fe13dc2050985",</span>
+<span class="sd">        ...     begin="../2022-01-01",</span>
+<span class="sd">        ...     end="2021-01-01/..",</span>
+<span class="sd">        ... )</span>
+
+<span class="sd">        &gt;&gt;&gt; # The methods of every time series at one monitoring location</span>
+<span class="sd">        &gt;&gt;&gt; series, _ = dataretrieval.waterdata.get_time_series_metadata(</span>
+<span class="sd">        ...     monitoring_location_id="USGS-01646500"</span>
+<span class="sd">        ... )</span>
+<span class="sd">        &gt;&gt;&gt; df, md = dataretrieval.waterdata.get_time_series_methods(</span>
+<span class="sd">        ...     time_series_id=list(series["time_series_id"])</span>
+<span class="sd">        ... )</span>
+<span class="sd">    """</span>
+    <span class="c1"># The server answers this filter with a 400 that names no alternative.</span>
+    <span class="n">location</span> <span class="o">=</span> <span class="n">queryables</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"monitoring_location_id"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">location</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span>
+            <span class="s2">"get_time_series_methods() got an unexpected keyword argument "</span>
+            <span class="s2">"'monitoring_location_id': the time-series-methods collection cannot "</span>
+            <span class="s2">"be filtered by monitoring location. Look up the location's time "</span>
+            <span class="s2">"series first, then pass their IDs: series, _ = "</span>
+            <span class="sa">f</span><span class="s2">"get_time_series_metadata(monitoring_location_id=</span><span class="si">{</span><span class="n">location</span><span class="si">!r}</span><span class="s2">); "</span>
+            <span class="s2">"get_time_series_methods(time_series_id=list(series['time_series_id']))."</span>
+        <span class="p">)</span>
+    <span class="n">args</span> <span class="o">=</span> <span class="n">_get_args</span><span class="p">(</span><span class="nb">locals</span><span class="p">(),</span> <span class="n">exclude</span><span class="o">=</span><span class="p">{</span><span class="s2">"max_rows"</span><span class="p">})</span>
+
+    <span class="k">return</span> <span class="n">get_ogc_data</span><span class="p">(</span><span class="n">args</span><span class="p">,</span> <span class="s2">"time-series-methods"</span><span class="p">,</span> <span class="n">max_rows</span><span class="o">=</span><span class="n">max_rows</span><span class="p">)</span></div>
+
+
+
 <span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span>
     <span class="s2">"get_monitoring_locations"</span><span class="p">,</span>
     <span class="s2">"get_time_series_metadata"</span><span class="p">,</span>
     <span class="s2">"get_combined_metadata"</span><span class="p">,</span>
     <span class="s2">"get_field_measurements_metadata"</span><span class="p">,</span>
+    <span class="s2">"get_time_series_revisions"</span><span class="p">,</span>
+    <span class="s2">"get_time_series_methods"</span><span class="p">,</span>
 <span class="p">]</span>
 </pre></div>
 
