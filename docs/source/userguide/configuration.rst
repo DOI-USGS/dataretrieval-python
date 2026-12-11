@@ -278,7 +278,7 @@ precedence.
 
 Each adapter accepts only the settings it reads, and they are the fields of its
 configuration class. ``concurrency`` and ``target_chunks`` are meaningless to
-an adapter that issues a single request, so ``StreamstatsConfiguration`` has no
+an adapter that sends one request at a time, so ``StreamstatsConfiguration`` has no
 such field and ``[streamstats] target_chunks = 8`` is an error rather than a
 line that does nothing:
 

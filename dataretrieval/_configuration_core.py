@@ -417,7 +417,7 @@ class _Versioned:
 
 @dataclass(frozen=True)
 class _Concurrent:
-    """An adapter that issues more than one request per call."""
+    """An adapter whose call can send several requests at the same time."""
 
     concurrency: int | str | None = _UNSET
 

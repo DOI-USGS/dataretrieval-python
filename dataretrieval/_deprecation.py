@@ -9,7 +9,10 @@ stopped being updated belongs under
 
 from __future__ import annotations
 
+import functools
 import warnings
+from collections.abc import Callable, Mapping
+from typing import Any, TypeVar
 
 #: Published removal horizons, by the surface each covers. A date here is a
 #: commitment already made in a released warning message; read it rather than
@@ -25,6 +28,9 @@ REMOVALS: dict[str, str] = {
     # filters until June 2027, and the shim stops working when that endpoint is
     # retired (https://waterdata.usgs.gov/blog/api-v1-release/).
     "waterdata.get_time_series_metadata(v0 filters)": "2027-06-01",
+    "streamstats.download_workspace": "2027-12-11",
+    "streamstats.get_watershed(retired parameters)": "2027-12-11",
+    "streamstats.get_watershed(renamed parameters)": "2027-12-11",
 }
 
 
@@ -66,3 +72,68 @@ def warn_deprecated(
         DeprecationWarning,
         stacklevel=stacklevel + 1,
     )
+
+
+_R = TypeVar("_R")
+
+
+def _accept_legacy_kwargs(
+    mapping: Mapping[str, str],
+    *,
+    detail: str = "",
+    removal: str | None = None,
+) -> Callable[[Callable[..., _R]], Callable[..., _R]]:
+    """Accept deprecated keyword-argument names on the decorated function.
+
+    Translates them to their modern equivalents and emits a
+    :class:`DeprecationWarning`.
+
+    ``mapping`` maps each deprecated keyword name to the new keyword name the
+    wrapped function expects (e.g. ``{"stateFips": "state_code"}``). When a
+    caller passes a deprecated name, it is renamed to the new name before the
+    wrapped function is invoked and a ``DeprecationWarning`` naming the
+    replacement is emitted. Callers that already use the new names are
+    unaffected (no warning, no overhead beyond the wrapper call).
+
+    The wrapped function's return type is preserved; its parameter list is
+    intentionally relaxed (the wrapper accepts the extra deprecated names),
+    so static checkers won't flag legacy call sites.
+
+    ``removal`` is the published horizon (from
+    :data:`~dataretrieval._deprecation.REMOVALS`); ``None`` is rendered as "a future
+    release". ``detail`` appends a sentence to the warning. The default message states
+    only that the name changed; a rename with a reason to state (a spec that names the
+    value differently, a removal date) passes it here.
+
+    Raises
+    ------
+    TypeError
+        If both a deprecated name and its modern equivalent are supplied for the same
+        argument (ambiguous), matching Python's "got multiple values for argument"
+        error.
+    """
+
+    def decorator(func: Callable[..., _R]) -> Callable[..., _R]:
+        @functools.wraps(func)
+        def wrapper(*args: Any, **kwargs: Any) -> _R:
+            for old_name, new_name in mapping.items():
+                if old_name not in kwargs:
+                    continue
+                if new_name in kwargs:
+                    raise TypeError(
+                        f"{func.__qualname__}() received both {old_name!r} "
+                        f"(deprecated) and {new_name!r}; pass only {new_name!r}."
+                    )
+                warn_deprecated(
+                    f"The {old_name!r} argument",
+                    replacement=repr(new_name),
+                    removal=removal,
+                    detail=detail,
+                    stacklevel=2,
+                )
+                kwargs[new_name] = kwargs.pop(old_name)
+            return func(*args, **kwargs)
+
+        return wrapper
+
+    return decorator

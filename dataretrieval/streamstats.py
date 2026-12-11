@@ -1,26 +1,39 @@
-"""Wrapper for the StreamStats API (`streamstats documentation`_).
+"""Delineate watersheds and compute basin characteristics with StreamStats.
 
-.. _streamstats documentation: https://streamstats.usgs.gov/streamstatsservices/#/
+`SS-Delineate`_ delineates the watershed that drains to a point on a stream,
+and `SS-Hydro`_ computes basin characteristics for that watershed. On January 30,
+2026 the two replaced the StreamStats Services, which this module called
+before. Flow statistics are computed by the National Streamflow Statistics
+(`NSS`_) services, which this module does not wrap; the StreamStats example
+notebook calls them directly.
+
+.. _SS-Delineate: https://streamstats.usgs.gov/ss-delineate/docs
+.. _SS-Hydro: https://streamstats.usgs.gov/ss-hydro/docs
+.. _NSS: https://streamstats.usgs.gov/docs/nssservices/
 
 """
 
 from __future__ import annotations
 
-import json
+from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Any, ClassVar, cast
+from typing import Any, ClassVar, NoReturn, cast
+from urllib.parse import quote
 
 import httpx2
 
 from dataretrieval import configuration as _configuration
-from dataretrieval._querying import _get_with_retry
+from dataretrieval._deprecation import REMOVALS, _accept_legacy_kwargs, warn_deprecated
+from dataretrieval._querying import _json_detail, _request_with_retry
+from dataretrieval._validation import reject_together, require_one_of
 from dataretrieval.configuration import (
     BaseConfiguration,
     _Redirectable,
     _register,
     _Retrying,
 )
-from dataretrieval.transport.http import HTTPX_DEFAULTS
+from dataretrieval.exceptions import DataRetrievalError
+from dataretrieval.transport.http import HTTPX_DEFAULTS, default_headers
 
 __all__ = [
     "StreamstatsConfiguration",
@@ -30,7 +43,21 @@ __all__ = [
     "get_watershed",
 ]
 
-STREAMSTATS_URL = "https://streamstats.usgs.gov/streamstatsservices"
+STREAMSTATS_URL = "https://streamstats.usgs.gov"
+
+#: The ``crs`` values accepted. SS-Delineate takes only longitude and latitude.
+_WGS84 = (4326, "4326", "EPSG:4326")
+
+#: The value SS-Hydro reports for a basin characteristic it did not compute.
+_NOT_COMPUTED = -999.0
+
+#: Parameters of get_watershed that SS-Delineate has no counterpart for, each
+#: with what to use instead.
+_RETIRED_OPTIONS = {
+    "includeflowtypes": "the National Streamflow Statistics services",
+    "includefeatures": "the features of the returned Watershed",
+    "simplify": "shapely.simplify() on the geometry in Watershed.watershed_polygon",
+}
 
 
 def _service_base() -> str:
@@ -43,36 +70,57 @@ def _service_base() -> str:
     return _configuration.base_url(adapter="streamstats", default=STREAMSTATS_URL)
 
 
-def download_workspace(workspaceID: str, format: str = "") -> httpx2.Response:
-    """Download a StreamStats workspace.
+def _error_detail(response: httpx2.Response) -> str | None:
+    """Read the reason from a StreamStats ``{"detail": ...}`` error body, if any.
+
+    ``detail`` is a message, or for an argument the service cannot parse, a
+    list of validation errors that each have a ``msg``.
+    """
+    detail = _json_detail(response)
+    if isinstance(detail, list):
+        return "; ".join(
+            str(item["msg"])
+            for item in detail
+            if isinstance(item, dict) and item.get("msg")
+        )
+    return detail if isinstance(detail, str) else None
+
+
+# The parameters are kept so that existing calls reach the error below.
+def download_workspace(workspaceID: str, format: str = "") -> NoReturn:  # noqa: ARG001
+    """Raise an error, because StreamStats no longer keeps workspaces.
+
+    The StreamStats Services kept each delineation in a workspace that this
+    function downloaded. SS-Delineate, which replaced them on January 30,
+    2026, keeps none. Deprecated; see
+    :data:`dataretrieval._deprecation.REMOVALS` for the removal date.
 
     Parameters
     ----------
     workspaceID: string
-        Service workspace received from a watershed result.
-
+        Ignored.
     format: string
-        Format of the download. The default returns an ESRI geodatabase
-        zipfile; 'SHAPE' returns a zip file containing shape format.
+        Ignored.
 
-    Returns
-    -------
-    r: geodatabase or shapefiles
-        A zip file containing the workspace contents, in either a
-        geodatabase or shape files.
+    Raises
+    ------
+    DataRetrievalError
+        Always, after a ``DeprecationWarning``.
 
     """
-    payload = {"workspaceID": workspaceID, "format": format}
-    url = f"{_service_base()}/download"
-
-    r = _get_with_retry(url, params=payload, adapter="streamstats", **HTTPX_DEFAULTS)
-    return r
-    # data = r.raw.read()
-
-    # with open(filepath, 'wb') as f:
-    #    f.write(data)
-
-    # return
+    warn_deprecated(
+        "streamstats.download_workspace",
+        replacement="the GeoJSON in the Watershed that get_watershed() returns",
+        removal=REMOVALS["streamstats.download_workspace"],
+    )
+    raise DataRetrievalError(
+        "StreamStats has no workspace to download. SS-Delineate, which replaced "
+        "the StreamStats Services on 2026-01-30, does not keep one. Call "
+        "get_watershed(region, lon, lat, format='object') and save "
+        "the basin it returns, for example with geopandas: "
+        "geopandas.GeoDataFrame.from_features(watershed.watershed_polygon, "
+        "crs=4326).to_file('basin.gpkg')."
+    )
 
 
 def get_sample_watershed() -> Watershed:
@@ -94,85 +142,143 @@ def get_sample_watershed() -> Watershed:
     )
 
 
+#: Parameter names of the retired StreamStats Services, mapped to the names
+#: SS-Delineate and SS-Hydro use.
+_ACCEPT_RENAMED = _accept_legacy_kwargs(
+    {
+        "rcode": "region",
+        "xlocation": "lon",
+        "ylocation": "lat",
+        "includeparameters": "basin_characteristics",
+    },
+    removal=REMOVALS["streamstats.get_watershed(renamed parameters)"],
+    detail="The parameter names are those of SS-Delineate and SS-Hydro.",
+)
+
+
+@_ACCEPT_RENAMED
 def get_watershed(
-    rcode: str,
-    xlocation: float,
-    ylocation: float,
+    region: str,
+    lon: float,
+    lat: float,
     crs: int | str = 4326,
-    includeparameters: bool = True,
-    includeflowtypes: bool = False,
-    includefeatures: bool = True,
-    simplify: bool = True,
+    basin_characteristics: bool | str | Iterable[str] | None = None,
+    includeflowtypes: bool | None = None,
+    includefeatures: bool | None = None,
+    simplify: bool | None = None,
     format: str = "geojson",
 ) -> httpx2.Response | Watershed:
-    """Get a watershed object for a location.
+    """Delineate the watershed that drains to a point on a stream.
 
-    **StreamStats documentation:**
-    Returns a watershed object. The request configuration will determine the
-    overall request response. However, all returns will return a watershed
-    object with at least the workspaceid. The workspace id is the id to the
-    service workspace where files are stored, and can be used for further
-    processing such as for downloads and flow statistic computations.
+    SS-Delineate snaps the point to the nearest stream and delineates the
+    watershed upstream of it. For ``format='object'``, SS-Hydro then computes
+    the basin characteristics that ``basin_characteristics`` names.
 
-    See: https://streamstats.usgs.gov/streamstatsservices/#/ for more
-    information.
+    The parameter names are those of SS-Delineate and SS-Hydro. The names of
+    the retired StreamStats Services (``rcode``, ``xlocation``, ``ylocation``,
+    and ``includeparameters``) still work, with a ``DeprecationWarning``; see
+    :data:`dataretrieval._deprecation.REMOVALS` for the removal date.
 
     Parameters
     ----------
-    rcode: string
+    region: string
         StreamStats 2-3 character code that identifies the Study Area:
         either a State or a Regional Study.
-    xlocation: float
-        X location of the most downstream point of desired study area.
-    ylocation: float
-        Y location of the most downstream point of desired study area.
+    lon: float
+        Longitude of the most downstream point of desired study area.
+    lat: float
+        Latitude of the most downstream point of desired study area.
     crs: integer, string, optional
-        EPSG spatial reference code. Default is 4326.
-    includeparameters: bool, optional
-        Whether to include parameters in the response.
-    includeflowtypes: bool, string, optional
-        Comma-separated list of region flow types to compute, with the default
-        being True. Not yet implemented.
-    includefeatures: list, optional
-        Comma-separated list of features to include in the response.
+        EPSG code of ``lon`` and ``lat``. SS-Delineate accepts only
+        4326 (longitude and latitude), the default.
+    basin_characteristics: bool, string, or list of strings, optional
+        Basin characteristics to compute for ``format='object'``: ``None``
+        (the default) or ``True`` for every characteristic of the region,
+        ``False`` for none, or the codes of the ones to compute
+        (``["DRNAREA", "FOREST"]``, or a comma-separated string). Computing a
+        few is faster than computing all of them. Naming any with
+        ``format='geojson'`` raises ``ValueError``.
+    includeflowtypes: bool, optional
+        Deprecated. ``True`` raises ``ValueError``, because SS-Delineate does
+        not compute flow statistics; the National Streamflow Statistics
+        services compute them.
+    includefeatures: bool, optional
+        Deprecated, with no effect, because SS-Delineate returns the
+        delineation point and basin polygon for every request.
     simplify: bool, optional
-        Whether to simplify the returned result.
+        Deprecated, with no effect, because SS-Delineate has no
+        simplification option.
     format: string, optional
-        Controls the return type, default is 'geojson'. 'geojson' returns
-        the raw ``httpx2.Response``; 'object' parses the response into a
-        :obj:`dataretrieval.streamstats.Watershed`. 'shape' is not
-        implemented and raises ``NotImplementedError``.
+        Controls the return type, default is 'geojson'. 'geojson' returns the
+        raw SS-Delineate ``httpx2.Response``, which has no basin
+        characteristics; 'object' parses it into a
+        :obj:`dataretrieval.streamstats.Watershed` that includes them.
+        'shape' is not implemented and raises ``NotImplementedError``.
 
     Returns
     -------
     r: ``httpx2.Response`` or :obj:`dataretrieval.streamstats.Watershed`
         The raw response when ``format='geojson'`` (the default), or a
-        custom ``Watershed`` object containing the watershed information
-        extracted from the StreamStats JSON when ``format='object'``.
+        ``Watershed`` with the delineation and its basin characteristics
+        when ``format='object'``.
 
     Raises
     ------
     NotImplementedError
         If ``format='shape'``, which is not yet implemented.
+    ValueError
+        If ``crs`` is not 4326, if ``includeflowtypes`` is true, if
+        ``basin_characteristics`` names characteristics with
+        ``format='geojson'``, or if SS-Hydro did not compute a basin
+        characteristic that ``basin_characteristics`` names.
+    DataRetrievalError
+        For ``format='object'``, if the SS-Delineate response has no
+        delineation point and basin polygon, or the SS-Hydro response has no
+        list of basin characteristics.
+
+    Examples
+    --------
+    .. doctest::
+
+        >>> # Delineate a basin in New York and compute its drainage area
+        >>> watershed = dataretrieval.streamstats.get_watershed(
+        ...     "NY",
+        ...     -74.524,
+        ...     43.939,
+        ...     basin_characteristics=["DRNAREA"],
+        ...     format="object",
+        ... )
+        >>> drainage_area = watershed.parameters[0]["value"]
 
     """
-    payload: dict[str, str | int | float | bool] = {
-        "rcode": rcode,
-        "xlocation": xlocation,
-        "ylocation": ylocation,
-        "crs": crs,
-        "includeparameters": includeparameters,
-        "includeflowtypes": includeflowtypes,
-        "includefeatures": includefeatures,
-        "simplify": simplify,
-    }
-    url = f"{_service_base()}/watershed.geojson"
+    _check_retired_options(
+        includeflowtypes=includeflowtypes,
+        includefeatures=includefeatures,
+        simplify=simplify,
+    )
+    require_one_of(
+        crs,
+        _WGS84,
+        name="crs",
+        remedy="SS-Delineate accepts only longitude and latitude, so reproject "
+        "the point to EPSG:4326 and pass its longitude as lon and its "
+        "latitude as lat.",
+    )
+    _check_format(format, basin_characteristics)
 
-    r = _get_with_retry(url, params=payload, adapter="streamstats", **HTTPX_DEFAULTS)
-
+    response = _delineate(region, lon, lat)
     if format == "geojson":
-        return r
+        return response
+    # format == "object" (and any other value): parse into a Watershed.
+    watershed: Watershed = Watershed.__new__(Watershed)
+    watershed._fill(response, basin_characteristics)
+    return watershed
 
+
+def _check_format(
+    format: str, basin_characteristics: bool | str | Iterable[str] | None
+) -> None:
+    """Reject a format that cannot return what the call requests."""
     if format == "shape":
         # Returning a shapefile/Fiona object isn't implemented; raise
         # instead of falling through to a Watershed.
@@ -181,71 +287,263 @@ def get_watershed(
             "(default) for the raw response, or format='object' for a "
             "parsed Watershed."
         )
+    if (
+        format == "geojson"
+        and basin_characteristics is not None
+        and _bc_labels(basin_characteristics)
+    ):
+        reject_together(
+            {"format": format, "basin_characteristics": basin_characteristics},
+            context="format='geojson' returns the raw SS-Delineate response, "
+            "which has no basin characteristics",
+            remedy="Pass format='object' to compute them, or omit "
+            "basin_characteristics.",
+        )
 
-    # format == "object" (and any other value): parse into a Watershed.
-    data = json.loads(r.text)
-    return Watershed.from_streamstats_json(data)
+
+def _check_retired_options(**options: bool | None) -> None:
+    """Reject ``includeflowtypes=True``, and warn for each argument passed."""
+    require_one_of(
+        options["includeflowtypes"],
+        (None, False),
+        name="includeflowtypes",
+        remedy="includeflowtypes requests flow statistics, which SS-Delineate "
+        "does not compute. Remove includeflowtypes, and compute flow statistics "
+        "with the National Streamflow Statistics services "
+        "(https://streamstats.usgs.gov/docs/nssservices/), as the "
+        "StreamStats example notebook does.",
+    )
+    for name, value in options.items():
+        if value is not None:
+            warn_deprecated(
+                f"streamstats.get_watershed({name}=)",
+                replacement=_RETIRED_OPTIONS[name],
+                removal=REMOVALS["streamstats.get_watershed(retired parameters)"],
+                detail="SS-Delineate, which replaced the StreamStats Services, "
+                "has no such option, so it has no effect.",
+                # This function, get_watershed, the wrapper that accepts the
+                # old parameter names, then the caller.
+                stacklevel=4,
+            )
+
+
+def _request(method: str, path: str, **kwargs: Any) -> httpx2.Response:
+    """Send a request to ``path`` on the StreamStats host, with retry."""
+    url = f"{_service_base()}/{path}"
+    return _request_with_retry(
+        method,
+        url,
+        headers=default_headers(url),
+        detail_from=_error_detail,
+        adapter="streamstats",
+        **HTTPX_DEFAULTS,
+        **kwargs,
+    )
+
+
+def _delineate(region: str, lon: float, lat: float) -> httpx2.Response:
+    """Request the delineation of the watershed at a point from SS-Delineate."""
+    return _request(
+        "GET",
+        f"ss-delineate/v1/delineate/sshydro/{quote(region, safe='')}",
+        params={"lat": lat, "lon": lon},
+    )
+
+
+def _unreadable_response(
+    response: httpx2.Response, *, service: str, expected: str, remedy: str
+) -> DataRetrievalError:
+    """The error for a StreamStats response that lacks what was requested."""
+    return DataRetrievalError(
+        f"{service} returned a response with no {expected} (URL: {response.url}). "
+        f"The service may have changed its response. {remedy}, and report the "
+        "change at https://github.com/DOI-USGS/dataretrieval-python/issues."
+    )
+
+
+def _basin_characteristics(
+    delineation: dict[str, Any],
+    basin_characteristics: bool | str | Iterable[str] | None,
+) -> list[dict[str, Any]]:
+    """Compute basin characteristics for a delineation with SS-Hydro.
+
+    SS-Hydro reads them from the whole SS-Delineate response, whose
+    ``bcrequest.bcLabels`` names the characteristics: ``*`` for every one, or
+    codes separated by semicolons.
+    """
+    labels = _bc_labels(basin_characteristics)
+    if not labels:
+        return []
+    body = {
+        **delineation,
+        "bcrequest": {**delineation["bcrequest"], "bcLabels": labels},
+    }
+    response = _request(
+        "POST", "ss-hydro/v1/basin-characteristics/calculate", json=body
+    )
+    parameters = _read_characteristics(response)
+    if labels != "*":
+        _require_computed(parameters, region=delineation["stateAbbreviation"])
+    return parameters
+
+
+def _read_characteristics(response: httpx2.Response) -> list[dict[str, Any]]:
+    """Parse an SS-Hydro response, a list of basin characteristics."""
+    try:
+        parameters = response.json()
+    except ValueError:
+        parameters = None
+    if isinstance(parameters, list) and all(
+        isinstance(item, dict) for item in parameters
+    ):
+        return parameters
+    raise _unreadable_response(
+        response,
+        service="SS-Hydro",
+        expected="list of basin characteristics",
+        remedy="Call get_watershed() with format='object' and "
+        "basin_characteristics=False to receive the delineation without them",
+    )
+
+
+def _bc_labels(basin_characteristics: bool | str | Iterable[str] | None) -> str:
+    """Render ``basin_characteristics`` as ``bcLabels``, or ``""`` for none.
+
+    ``None``, the default, requests every one. A blank code, as in
+    ``"DRNAREA,"``, is dropped.
+    """
+    if basin_characteristics is None or basin_characteristics is True:
+        return "*"
+    if not basin_characteristics:
+        return ""
+    codes = (
+        basin_characteristics.split(",")
+        if isinstance(basin_characteristics, str)
+        else basin_characteristics
+    )
+    return ";".join(code.strip() for code in codes if code.strip())
+
+
+def _require_computed(parameters: list[dict[str, Any]], *, region: str) -> None:
+    """Raise if SS-Hydro did not compute a basin characteristic the caller named."""
+    missing = [
+        f"{parameter.get('code')} ({parameter.get('msg', '')})"
+        for parameter in parameters
+        if parameter.get("value") == _NOT_COMPUTED
+    ]
+    if missing:
+        raise ValueError(
+            "SS-Hydro did not compute these basin characteristics named in "
+            f"basin_characteristics: {', '.join(missing)}. Use codes from "
+            f"{STREAMSTATS_URL}/ss-hydro/v1/basin-characteristics/{region}, "
+            "or pass basin_characteristics=True to receive every characteristic "
+            "with the value SS-Hydro reports."
+        )
 
 
 class Watershed:
-    """Parsed StreamStats watershed result.
+    """A delineated StreamStats watershed and its basin characteristics.
 
-    Stores the delineated watershed features, the computed basin
-    parameters, and the service ``workspaceID`` extracted from a
-    StreamStats watershed response. Build one from an already-fetched
-    payload with :meth:`from_streamstats_json`, or construct directly
-    from a location to fetch and parse in a single step.
+    Stores the delineation point and basin polygon from an SS-Delineate
+    response, and the basin characteristics SS-Hydro computed for them. Build
+    one from an already-fetched response with :meth:`from_streamstats_json`,
+    or construct one from a location to fetch and parse in a single step.
 
     Attributes
     ----------
     watershed_point : dict
-        GeoJSON feature for the delineation (pour) point.
+        GeoJSON FeatureCollection with the delineation (pour) point, snapped
+        to the stream.
     watershed_polygon : dict
-        GeoJSON feature for the delineated basin polygon.
+        GeoJSON FeatureCollection with the delineated basin polygon.
     parameters : list
-        Basin characteristics returned by the service.
+        Basin characteristics, each a dict with ``code``, ``name``,
+        ``description``, ``unit``, ``value``, and ``msg``. Empty when none
+        were requested.
     _workspaceID : str
-        Service workspace id, usable with
-        :obj:`dataretrieval.streamstats.download_workspace`.
+        The ``workspace_id`` of the response, which SS-Delineate leaves empty.
     """
 
-    def __init__(self, rcode: str, xlocation: float, ylocation: float) -> None:
-        """Delineate the watershed at ``(xlocation, ylocation)``.
+    @_ACCEPT_RENAMED
+    def __init__(self, region: str, lon: float, lat: float) -> None:
+        """Delineate the watershed at ``(lon, lat)``.
 
-        Parses the response onto this instance.
+        Computes every basin characteristic of the region and parses both
+        responses onto this instance.
         """
-        response = cast(
-            "httpx2.Response",
-            get_watershed(rcode, xlocation, ylocation, format="geojson"),
-        )
-        self._populate(json.loads(response.text))
+        self._fill(_delineate(region, lon, lat), True)
 
     @classmethod
     def from_streamstats_json(cls, streamstats_json: dict[str, Any]) -> Watershed:
-        """Create a :class:`Watershed` from a parsed StreamStats JSON payload.
+        """Create a :class:`Watershed` from a parsed SS-Delineate response.
 
-        No new request is issued. Builds a new instance (via ``__new__``, so
-        the network-fetching ``__init__`` is bypassed) and populates it; each
-        call returns an independent object.
+        No new request is issued. ``streamstats_json`` is the JSON body of
+        ``get_watershed(..., format='geojson')``, which has no basin
+        characteristics, so ``parameters`` is empty; ``get_watershed(...,
+        format='object')`` computes them. Builds a new instance (via
+        ``__new__``, so the network-fetching ``__init__`` is bypassed) and
+        populates it; each call returns an independent object.
+
+        Raises
+        ------
+        ValueError
+            If ``streamstats_json`` has no delineation point and basin polygon.
         """
         self = cls.__new__(cls)
         self._populate(streamstats_json)
         return self
 
-    def _populate(self, streamstats_json: dict[str, Any]) -> None:
-        """Extract watershed fields from ``streamstats_json`` onto this instance."""
-        self.watershed_point = streamstats_json["featurecollection"][0]["feature"]
-        self.watershed_polygon = streamstats_json["featurecollection"][1]["feature"]
-        self.parameters = streamstats_json["parameters"]
-        self._workspaceID = streamstats_json["workspaceID"]
+    def _fill(
+        self,
+        response: httpx2.Response,
+        basin_characteristics: bool | str | Iterable[str] | None,
+    ) -> None:
+        """Parse an SS-Delineate ``response``, then compute its characteristics.
+
+        Parsed first, so a response of another shape raises before SS-Hydro is
+        called.
+        """
+        try:
+            delineation = response.json()
+            self._populate(delineation)
+        except ValueError as exc:
+            raise _unreadable_response(
+                response,
+                service="SS-Delineate",
+                expected="delineation point and basin polygon",
+                remedy="Call get_watershed() with format='geojson' and without "
+                "basin_characteristics to receive the raw response",
+            ) from exc
+        self.parameters = _basin_characteristics(delineation, basin_characteristics)
+
+    def _populate(self, delineation: dict[str, Any]) -> None:
+        """Extract watershed fields from ``delineation`` onto this instance."""
+        try:
+            wsresp = delineation["bcrequest"]["wsresp"]
+            features = {
+                item["name"]: item["feature"]
+                for group in wsresp["featurecollection"]
+                for item in group
+            }
+            self.watershed_point = features["globalwatershedpoint"]
+            self.watershed_polygon = features["globalwatershed"]
+        except (KeyError, TypeError) as exc:
+            raise ValueError(
+                "streamstats_json is not an SS-Delineate response: it has no "
+                "bcrequest.wsresp.featurecollection with the globalwatershedpoint "
+                "and globalwatershed features. Pass the JSON body of "
+                "get_watershed(..., format='geojson')."
+            ) from exc
+        self.parameters = []
+        self._workspaceID = wsresp.get("workspace_id", "")
 
 
 @dataclass(frozen=True)
 class StreamstatsConfiguration(_Redirectable, _Retrying, BaseConfiguration):
     """Settings for StreamStats calls alone.
 
-    No fan-out settings: a StreamStats query is served by a single
-    request.
+    No fan-out settings: a StreamStats call sends at most two requests, one
+    after the other.
 
     Declared here, in the module that reads it (ADR 0011).
 
@@ -257,9 +555,9 @@ class StreamstatsConfiguration(_Redirectable, _Retrying, BaseConfiguration):
         Seconds a call may go without receiving any data before retrying
         stops.
     base_url : str, optional
-        Services base to send StreamStats requests to, replacing
-        ``STREAMSTATS_URL``. Both endpoints are built on it. Code only:
-        the file and the environment reject it.
+        Host to send StreamStats requests to, replacing ``STREAMSTATS_URL``.
+        Both the SS-Delineate and SS-Hydro endpoints are built on it. Code
+        only: the file and the environment reject it.
     """
 
     adapter: ClassVar[str] = "streamstats"

@@ -120,7 +120,6 @@ html_static_path = ["_static"]
 
 # Links to not "check" because they are problematic for the link checker
 linkcheck_ignore = [
-    r"https://streamstats.usgs.gov/streamstatsservices/#/",
     r"https://www.waterqualitydata.us/public_srsnames/",
     r"https://waterqualitydata.us",
     r"https://github.com/USGS-python/dataretrieval/tree/main/demos/hydroshare",

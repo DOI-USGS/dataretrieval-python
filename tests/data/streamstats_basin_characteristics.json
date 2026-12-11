@@ -1,0 +1,18 @@
+[
+  {
+    "name": "Drainage Area",
+    "description": "Area that drains to a point on a stream",
+    "code": "DRNAREA",
+    "unit": "square miles",
+    "value": 1.86,
+    "msg": "Local AreaOp successful"
+  },
+  {
+    "name": "Percent Forest",
+    "description": "Percentage of area covered by forest",
+    "code": "FOREST",
+    "unit": "percent",
+    "value": 91.81,
+    "msg": "Local SSZonal successful"
+  }
+]

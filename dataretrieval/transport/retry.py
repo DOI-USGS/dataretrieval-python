@@ -30,7 +30,7 @@ from dataretrieval.transport.liveness import (
 # every 5xx, for chunked calls that retry through a transient upstream failure; the
 # gateway-only set is for the single-shot adapters whose service responds to a
 # *rejected query* with a 500: WQP for an over-large request, StreamStats for
-# out-of-network coordinates. Which failures may be re-sent is ADR 0006.
+# an unknown region code. Which failures may be re-sent is ADR 0006.
 _RETRYABLE_STATUSES = frozenset({429, *range(500, 600)})
 _GATEWAY_STATUSES = frozenset({429, 502, 503, 504})
 _RETRY_BASE_BACKOFF = 0.5
