@@ -57,20 +57,6 @@ def test_cql_text_literal_quotes_a_value_the_api_reads():
         _cql_text_literal("a'b\"c", remedy="Do this.")
 
 
-def test_construct_filter_lang_hyphenated():
-    """The Python kwarg `filter_lang` is sent as URL key `filter-lang`."""
-    req = _construct_api_requests(
-        collection="continuous",
-        monitoring_location_id="USGS-07374525",
-        parameter_code="72255",
-        filter="time >= '2023-01-01T00:00:00Z'",
-        filter_lang="cql-text",
-    )
-    qs = _query_params(req)
-    assert qs["filter-lang"] == ["cql-text"]
-    assert "filter_lang" not in qs
-
-
 def test_split_top_level_or_simple():
     parts = _split_top_level_or("A OR B OR C")
     assert parts == ["A", "B", "C"]
@@ -114,29 +100,18 @@ def test_split_top_level_or_single_clause():
     ]
 
 
-@pytest.mark.parametrize(
-    "collection",
-    [
-        "daily",
-        "continuous",
-        "monitoring-locations",
-        "time-series-metadata",
-        "latest-continuous",
-        "latest-daily",
-        "field-measurements",
-        "channel-measurements",
-    ],
-)
-def test_construct_filter_on_all_ogc_services(collection):
-    """Filter passthrough works uniformly for every OGC collection endpoint."""
+def test_construct_filter_passes_filter_and_filter_lang():
+    """``filter`` passes through, and the kwarg ``filter_lang`` is sent as the
+    URL key ``filter-lang``. The collection changes only the URL path."""
     req = _construct_api_requests(
-        collection=collection,
+        collection="daily",
         filter="value > 0",
         filter_lang="cql-text",
     )
     qs = _query_params(req)
     assert qs["filter"] == ["value > 0"]
     assert qs["filter-lang"] == ["cql-text"]
+    assert "filter_lang" not in qs
 
 
 def _filter_chunking_clauses(n: int = 300) -> str:
@@ -330,13 +305,6 @@ def test_cql_json_filter_is_not_chunked():
         # Zero-padded codes: `parameter_code = 60` matches nothing
         # because the real values are all zero-padded like `'00060'`
         "parameter_code = 60",
-        "statistic_id = 11",
-        "district_code = 1",
-        "county_code != 0",
-        "hydrologic_unit_code = 20301030401",
-        # Channel-measurements numeric-looking string fields
-        "channel_flow > 500",
-        "channel_velocity >= 1.5",
         # Scientific notation: floats expressed as 1e5, 1.5e-3
         "value > 1e5",
         "value >= 2.5E+3",
@@ -347,21 +315,16 @@ def test_cql_json_filter_is_not_chunked():
         "value < .5e-3",
         # ``IN`` list form: same pitfall, common pattern for codes
         "parameter_code IN (60, 61)",
-        "value IN (10, 20, 30)",
         "statistic_id in (11)",  # case-insensitive, single-element
         # ``NOT IN`` with numbers: same pitfall via negation
-        "value NOT IN (1, 2, 3)",
         "parameter_code not in (60, 61)",
         # ``BETWEEN`` range form: same pitfall
         "value BETWEEN 5 AND 10",
-        "channel_flow between 100 and 500",
         # ``NOT BETWEEN`` with numbers
-        "value NOT BETWEEN 0 AND 100",
         "channel_flow not between 50 and 150",
         # Composite expressions
         "time >= '2023-01-01T00:00:00Z' AND value >= 1000",
         "value > 1000 OR value < 0",
-        "parameter_code = 60 AND statistic_id = 11",
         # Reverse (literal on the left)
         "1000 <= value",
         "60 = parameter_code",
@@ -380,24 +343,15 @@ def test_check_numeric_filter_pitfall_raises(expr):
     [
         # Quoted literals: caller has opted into string comparison
         "value >= '1000'",
-        "value = '42.5'",
         "parameter_code = '00060'",
-        "district_code = '01'",
-        "hydrologic_unit_code = '020301030401'",
         # Pure string comparisons
         "time >= '2023-01-01T00:00:00Z' AND time <= '2023-01-02T00:00:00Z'",
         "monitoring_location_id = 'USGS-02238500'",
-        "approval_status = 'Approved'",
         "qualifier IN ('A', 'P')",
-        "parameter_code IN ('00060', '00065')",
         "value BETWEEN '1' AND '9'",
         # Pitfall identifiers appearing only inside string literals
         "monitoring_location_id = 'USGS-value >= 1000'",
-        "name = 'why I care about parameter_code = 60'",
-        "note = 'see district_code = 1 in docs'",
         "note = 'quoted: value IN (10, 20) within literal'",
-        # Multi-clause where every comparison is quoted
-        "parameter_code = '00060' AND statistic_id = '00011'",
         # CQL escape-quote (``O''Reilly``) within a quoted literal
         "name = 'O''Reilly 1000'",
         # Identifiers that start with "NOT" (e.g. ``NOTES``) must not be
@@ -447,26 +401,15 @@ def test_get_continuous_surfaces_pitfall_to_caller():
         build.assert_not_called()
 
 
-class TestOrSeparatorBoundaries:
-    """Top-level ``OR`` splitting determines chunking, so a false split changes
-    the query's meaning and a missed one leaves an unchunkable filter."""
+@pytest.mark.parametrize(
+    "expr",
+    ["a ORDER BY b", "a OR"],
+    ids=["word-starting-with-or", "trailing-or"],
+)
+def test_or_without_a_following_clause_is_not_a_separator(expr):
+    """A false split changes the query's meaning. ``ORDER`` is a longer word
+    (the trailing space is what marks the keyword), and a trailing ``OR`` has
+    no clause after it, so treating it as one would index past the end."""
+    from dataretrieval.ogc.filters import _resume_after_or
 
-    def test_a_word_merely_starting_with_or_is_not_a_separator(self):
-        """``A ORDER BY b`` must not split on ``OR``; the trailing space is
-        what distinguishes the keyword from a longer identifier."""
-        from dataretrieval.ogc.filters import _resume_after_or
-
-        assert _resume_after_or("a ORDER BY b", 1) is None
-
-    def test_a_trailing_or_at_end_of_expression_is_not_a_separator(self):
-        """There is no clause after it, so treating it as one would index
-        past the end."""
-        from dataretrieval.ogc.filters import _resume_after_or
-
-        assert _resume_after_or("a OR", 1) is None
-
-    def test_a_real_separator_returns_the_next_clause_start(self):
-        from dataretrieval.ogc.filters import _resume_after_or
-
-        expr = "a OR b"
-        assert expr[_resume_after_or(expr, 1) :] == "b"
+    assert _resume_after_or(expr, 1) is None

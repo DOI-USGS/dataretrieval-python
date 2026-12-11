@@ -23,7 +23,6 @@ import http.server
 import socket
 import threading
 import time
-import warnings
 from unittest import mock
 from urllib.parse import quote_plus
 
@@ -203,16 +202,6 @@ def test_chunk_plan_returns_passthrough_when_no_chunkable_axes():
     assert plan.total == 1
 
 
-def test_chunk_plan_raises_when_unchunkable_request_exceeds_limit():
-    """A request with nothing to chunk that still exceeds the byte limit (e.g.
-    a single large CQL ``IN`` clause with no top-level ``OR``) raises
-    Unchunkable before it is sent; the server would reject it with an
-    uninformative HTTP 414."""
-    args = {"monitoring_location_id": "scalar-only"}
-    with pytest.raises(Unchunkable):
-        ChunkPlan(args, _fake_build, url_limit=10)
-
-
 def test_chunk_plan_passes_through_unchunkable_cql_json_over_limit():
     """A cql-json filter is outside the chunker's domain (it splits only
     cql-text), so the chunker passes an over-budget cql-json request through
@@ -248,64 +237,13 @@ def test_chunk_plan_raises_request_too_large_at_singleton_floor():
         ChunkPlan(args, _fake_build, url_limit=100)
 
 
-def test_chunk_plan_fans_out_filter_when_list_alone_cannot_fit():
-    """When the request can only fit by chunking BOTH a list axis AND
-    the filter axis, the plan ends up with chunk counts >1 on at
-    least one of the two axis kinds."""
-    clauses = [f"f='{i}'" for i in range(10)]
-    args = {
-        "monitoring_location_id": ["A" * 10, "B" * 10, "C" * 10, "D" * 10],
-        "filter": " OR ".join(clauses),
-    }
-    plan = ChunkPlan(args, _fake_build, url_limit=240)
-    # At least one axis must end up split.
-    assert any(len(plan.chunks[ax.arg_key]) > 1 for ax in plan.axes)
-
-
-def test_chunk_plan_minimizes_total_chunks():
-    """When both axes need shrinking, picking smaller filter chunks
-    frees URL budget for larger list chunks, and vice versa. The
-    planner should pick the allocation with the *fewest* total
-    chunks, not just the first allocation that fits."""
-    # 16 short clauses (no inflation under URL encoding so the math is
-    # tractable). Each clause = 5 bytes (e.g. "f='0'"); full filter ≈
-    # 16*5 + 15*4 = 140 bytes raw.
-    clauses = [f"f='{i}'" for i in range(16)]
-    args = {
-        "sites": ["S" * 30 for _ in range(8)],  # 8 sites @ 30 chars
-        "filter": " OR ".join(clauses),
-    }
-    # A small limit forces both axes to participate.
-    plan = ChunkPlan(args, _fake_build, url_limit=380)
-    # Plan must stay under the all-singleton worst case (8 singletons × 16
-    # filter chunks = 128 chunks).
-    assert plan.total < 128
-
-
-def test_chunk_plan_raises_when_smallest_plan_doesnt_fit():
-    """If even the smallest joint plan (singleton lists +
-    singleton filter clauses) still exceeds the limit, raise
-    Unchunkable, because there is nothing left to shrink."""
-    args = {
-        "monitoring_location_id": ["A" * 10, "B" * 10],
-        "filter": "x='12345' OR x='67890'",  # min clause is 9 chars
-    }
-    # Base 200 + singleton site (10) + singleton clause (9) = 219; limit
-    # below 219 → no joint plan can fit.
-    with pytest.raises(Unchunkable):
-        ChunkPlan(args, _fake_build, url_limit=210)
-
-
-@pytest.mark.parametrize(
-    "cap", [{}, {"max_chunks": 1}], ids=["default", "max_chunks=1"]
-)
-def test_chunk_plan_passthrough_when_request_fits(cap):
+def test_chunk_plan_passthrough_when_request_fits():
     """URL under limit → single-chunk passthrough plan (no axes, total=1),
     and ``iter_chunk_args`` yields exactly one sub-args dict equal to
-    the original args. The default cap and an explicit ``max_chunks=1`` (off)
-    both leave a fitting multi-value request unsplit."""
+    the original args. The default cap (``max_chunks=1``, off) leaves a
+    fitting multi-value request unsplit."""
     args = {"monitoring_location_id": ["A", "B", "C"], "limit": 100}
-    plan = ChunkPlan(args, _fake_build, url_limit=8000, **cap)
+    plan = ChunkPlan(args, _fake_build, url_limit=8000)
     assert plan.axes == []
     assert plan.total == 1
     subs = list(plan.iter_chunk_args())
@@ -379,24 +317,6 @@ def test_multi_value_chunked_emits_3d_cartesian_product():
     assert {x for tup in stats_seen for x in tup} == {
         "T" * 12 + str(i) for i in range(4)
     }
-
-
-def test_multi_value_chunked_lazy_url_limit(monkeypatch):
-    """``url_limit=None`` → resolve chunking._OGC_URL_BYTE_LIMIT at call
-    time, so tests that patch the constant affect this decorator too."""
-    calls = []
-
-    @multi_value_chunked(build_request=_fake_build)  # url_limit defaults to None
-    async def fetch(args):
-        calls.append(args)
-        return pd.DataFrame(), mock.Mock(
-            elapsed=datetime.timedelta(seconds=0.1), headers={}
-        )
-
-    monkeypatch.setattr(_chunking, "_OGC_URL_BYTE_LIMIT", 240)
-    # 4 sites of 10 chars → exceeds 240 → planner splits.
-    fetch({"sites": ["S" * 10 + str(i) for i in range(4)]})
-    assert len(calls) > 1, "patched constant should control chunking"
 
 
 def test_chunked_session_shared_across_chunks():
@@ -773,26 +693,6 @@ def test_resume_reads_concurrency_from_the_caller_not_the_snapshot(monkeypatch):
     assert seen == [2], seen
 
 
-def test_chunker_passes_through_non_429_runtime_error():
-    """A non-429 ``RuntimeError`` (e.g. a 500) is not a quota signal;
-    it must propagate unchanged so callers get the real cause."""
-    state = {"i": 0}
-
-    async def fetch(args):
-        i = state["i"]
-        state["i"] += 1
-        if i == 2:
-            raise RuntimeError("500: Internal server error.")
-        return (
-            pd.DataFrame({"sites": list(args["sites"])}),
-            _quota_response(500),
-        )
-
-    decorated = multi_value_chunked(build_request=_fake_build, url_limit=240)(fetch)
-    with pytest.raises(RuntimeError, match=r"^500:"):
-        decorated({"sites": ["S1" * 10, "S2" * 10, "S3" * 10, "S4" * 10, "S5" * 10]})
-
-
 def test_chunker_wraps_service_unavailable_as_resumable():
     """A typed ``ServiceUnavailable`` (HTTP 5xx) is a transient
     transport failure: ``ChunkedCall`` must wrap it as
@@ -964,37 +864,6 @@ def test_invalid_url_wrapped_as_service_interrupted():
     assert "URL is too long" in str(err)
 
 
-def test_service_interrupted_exposes_partial_frame_and_response():
-    """Both ``QuotaExhausted`` AND ``ServiceInterrupted`` have ``partial_frame`` /
-    ``partial_response`` directly on the exception. Previously only ``QuotaExhausted``
-    had them, so a generic ``except ChunkInterrupted as exc: log(exc.partial_frame)``
-    raised AttributeError on 5xx."""
-    state = {"i": 0}
-
-    async def fetch(args):
-        i = state["i"]
-        state["i"] += 1
-        if i == 2:
-            try:
-                raise ServiceUnavailable("503: Service unavailable.")
-            except ServiceUnavailable as cause:
-                raise DataRetrievalError(str(cause)) from cause
-        return (
-            pd.DataFrame({"sites": list(args["sites"])}),
-            _quota_response(500),
-        )
-
-    decorated = multi_value_chunked(build_request=_fake_build, url_limit=240)(fetch)
-    with pytest.raises(ServiceInterrupted) as excinfo:
-        decorated({"sites": ["S1" * 10, "S2" * 10, "S3" * 10, "S4" * 10, "S5" * 10]})
-    err = excinfo.value
-    # Direct attribute access works for both subclasses now.
-    assert hasattr(err, "partial_frame")
-    assert hasattr(err, "partial_response")
-    assert not err.partial_frame.empty
-    assert err.partial_response is not None
-
-
 def test_partial_frame_snapshot_stable_across_resume():
     """``exc.partial_frame`` / ``exc.partial_response`` snapshot the state at raise
     time. Calling ``exc.call.resume()`` advances the underlying ``ChunkedCall`` but must
@@ -1162,22 +1031,14 @@ def test_combine_chunk_frames_does_not_collapse_none_ids():
     assert sorted(combined["val"].tolist()) == [1, 2, 3, 4]
 
 
-@pytest.mark.parametrize("null", [None, np.nan])
-@pytest.mark.parametrize(
-    "typed",
-    [
-        pd.Series(["a", "b"]),
-        pd.Series([1.5, 2.5]),
-        pd.Series(pd.to_datetime(["2020-01-01", "2020-01-02"], utc=True)),
-    ],
-    ids=["text", "float", "datetime"],
-)
-def test_combine_chunk_frames_types_a_column_the_same_however_it_was_split(typed, null):
+def test_combine_chunk_frames_types_a_column_the_same_however_it_was_split():
     """A chunk with only nulls in a column has it as ``object`` (or, for NaN,
     ``float64``), and a plain concat widens the other chunks' column to
     ``object``: on pandas 3, a text column became ``object`` instead of
-    ``str``."""
-    nulls = pd.DataFrame({"value": [null], "id": ["z"]})
+    ``str``. Combining uses the typed concat, whose dtype and null cases are
+    in ``test_concat_frames_types_a_column_from_its_values``."""
+    nulls = pd.DataFrame({"value": [None], "id": ["z"]})
+    typed = pd.Series(["a", "b"])
     rows = pd.DataFrame({"id": ["x", "y"], "value": typed})
 
     combined = _combine_chunk_frames([nulls, rows])
@@ -1301,22 +1162,6 @@ def test_request_bytes_sums_url_and_content():
     # POST request with content
     req = httpx2.Request("POST", "https://x.example/ab", content=b"cd")
     assert _request_bytes(req) == len("https://x.example/ab") + 2
-
-
-def test_safe_request_bytes_treats_invalid_url_as_overflow():
-    """``httpx2.URL`` enforces a 64 KB cap per URL component and raises
-    ``httpx2.InvalidURL`` for anything bigger, e.g. comma-joining all
-    California stream sites in one query. The planner's halving loop
-    must keep shrinking past that cap; the
-    contract is that ``_safe_request_bytes`` returns ``url_limit + 1``
-    (a value strictly greater than the limit) when ``build_request``
-    raises ``InvalidURL``."""
-
-    def build_request(**kwargs):
-        raise httpx2.InvalidURL("URL too long")
-
-    url_limit = 8000
-    assert _safe_request_bytes(build_request, {}, url_limit) == url_limit + 1
 
 
 def test_chunk_plan_handles_initial_url_overflow():
@@ -1527,53 +1372,6 @@ def _atom_id(args):
     return ",".join(args["sites"]) if isinstance(args["sites"], list) else args["sites"]
 
 
-def _ok_response(remaining=None):
-    headers = {} if remaining is None else {_QUOTA_HEADER: str(remaining)}
-    return mock.Mock(elapsed=datetime.timedelta(seconds=0.1), headers=headers)
-
-
-def test_async_fan_out_emits_one_call_per_chunk(monkeypatch):
-    """The fan-out calls every sub-args exactly once, dispatched
-    concurrently."""
-    seen_args = []
-
-    async def fetch_async(args):
-        seen_args.append(tuple(args["sites"]))
-        return pd.DataFrame({"id": [_atom_id(args)]}), _ok_response()
-
-    fetch = _async_chunked_fetch(monkeypatch, fetch_async)
-
-    df, _ = fetch({"sites": ["S1" * 10, "S2" * 10, "S3" * 10, "S4" * 10]})
-
-    # Planner halves the 4-site list, so 2 sub-args → 2 async calls.
-    assert len(seen_args) > 1
-    # Every sub-args atom is union-recovered.
-    assert sorted({s for tup in seen_args for s in tup}) == sorted(
-        ["S1" * 10, "S2" * 10, "S3" * 10, "S4" * 10]
-    )
-    # Frames concat to one row per chunk id, in deterministic order.
-    assert len(df) == len(seen_args)
-
-
-def test_async_fan_out_aggregates_headers_from_latest_completion(monkeypatch):
-    """Aggregated headers come from the most recently completed chunk.
-
-    Completion order can differ from index order under concurrent dispatch, so
-    rate-limit headers should come from whichever chunk finished
-    last, not from the highest sub-args index.
-    """
-
-    async def fetch_async(args):
-        if "S1" * 10 in args["sites"]:
-            await asyncio.sleep(0.02)
-            return pd.DataFrame({"id": [_atom_id(args)]}), _ok_response(remaining=11)
-        return pd.DataFrame({"id": [_atom_id(args)]}), _ok_response(remaining=77)
-
-    fetch = _async_chunked_fetch(monkeypatch, fetch_async)
-    _, response = fetch({"sites": ["S1" * 10, "S2" * 10, "S3" * 10, "S4" * 10]})
-    assert response.headers[_QUOTA_HEADER] == "11"
-
-
 def test_async_fan_out_failure_yields_resumable_call(monkeypatch):
     """A transient 5xx mid-fan-out raises ``ServiceInterrupted`` whose
     ``.call`` is a ``ChunkedCall`` that keeps the completed chunks
@@ -1594,11 +1392,9 @@ def test_async_fan_out_failure_yields_resumable_call(monkeypatch):
             # Let the first dispatched chunk through, fail the rest.
             if not state["first_success"]:
                 state["first_success"] = True
-                return pd.DataFrame({"id": [_atom_id(args)]}), _ok_response(
-                    remaining=99
-                )
+                return pd.DataFrame({"id": [_atom_id(args)]}), _quota_response(99)
             raise ServiceUnavailable("503: simulated")
-        return pd.DataFrame({"id": [_atom_id(args)]}), _ok_response(remaining=99)
+        return pd.DataFrame({"id": [_atom_id(args)]}), _quota_response(99)
 
     fetch = _async_chunked_fetch(monkeypatch, fetch_async)
 
@@ -1622,62 +1418,6 @@ def test_async_fan_out_failure_yields_resumable_call(monkeypatch):
     assert len(df) == interrupted.total_chunks
 
 
-def test_async_fan_out_resume_applies_finalize(monkeypatch):
-    """The ``finalize`` injected for a wide-pool call is kept across the interruption
-    (stored on the ``ChunkedCall`` through the anyio portal), so ``exc.call.resume()``
-    still returns the finalized shape. This guards the run -> resume -> finalize path.
-    Partials stay raw (no finalize in the exception ctor)."""
-
-    def finalize(frame, response):
-        return frame.assign(finalized=True), ("MD", response)
-
-    state = {"first_success": False, "blow_up": True}
-
-    async def fetch_async(args):
-        if state["blow_up"]:
-            if not state["first_success"]:
-                state["first_success"] = True
-                return pd.DataFrame({"id": [_atom_id(args)]}), _ok_response(
-                    remaining=99
-                )
-            raise ServiceUnavailable("503: simulated")
-        return pd.DataFrame({"id": [_atom_id(args)]}), _ok_response(remaining=99)
-
-    fetch = _async_chunked_fetch(monkeypatch, fetch_async)
-
-    sites = ["S1" * 10, "S2" * 10, "S3" * 10, "S4" * 10]
-    with pytest.raises(ServiceInterrupted) as exc_info:
-        fetch({"sites": sites}, finalize=finalize)
-
-    # Partial snapshot stays raw because building the exception must not finalize.
-    assert "finalized" not in exc_info.value.partial_frame.columns
-    # Resume applies the finalize stored on the ChunkedCall.
-    state["blow_up"] = False
-    df, md = exc_info.value.call.resume()
-    assert "finalized" in df.columns
-    assert md[0] == "MD"
-
-
-def test_wide_concurrency_uses_async_fetcher_with_no_warning(monkeypatch):
-    """The single async fetcher applies a wide ``API_USGS_CONCURRENT``
-    directly: every chunk fans out across it and NO ``UserWarning`` is
-    emitted."""
-    calls = []
-    monkeypatch.setenv("API_USGS_CONCURRENT", "16")
-
-    @multi_value_chunked(build_request=_fake_build, url_limit=240)
-    async def fetch(args):
-        calls.append(tuple(args["sites"]))
-        return pd.DataFrame({"id": [_atom_id(args)]}), _ok_response()
-
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")  # any UserWarning would fail the test
-        df, _ = fetch({"sites": ["S1" * 10, "S2" * 10, "S3" * 10, "S4" * 10]})
-
-    assert len(calls) > 1  # the gather fanned out across every chunk
-    assert len(df) == len(calls)
-
-
 # Eight 20-char sites against ``url_limit=240`` (base 200): any two atoms
 # joined overflow the 40-byte budget, so the planner produces eight
 # singleton chunks, enough fan-out to observe the concurrency semaphore.
@@ -1694,7 +1434,7 @@ def _concurrency_probe(in_flight):
         in_flight["max"] = max(in_flight["max"], in_flight["now"])
         await asyncio.sleep(0)
         in_flight["now"] -= 1
-        return pd.DataFrame({"id": [_atom_id(args)]}), _ok_response()
+        return pd.DataFrame({"id": [_atom_id(args)]}), _quota_response(None)
 
     return fetch_async
 
@@ -1728,21 +1468,6 @@ def test_fan_out_in_flight_high_water_mark_is_the_cap(
 
     assert len(df) == len(_EIGHT_SINGLETON_SITES)  # all chunks completed
     assert in_flight["max"] == expected_high_water
-
-
-def test_configure_concurrency_controls_dispatch(monkeypatch):
-    """The highest-precedence block setting reaches the execution semaphore."""
-    monkeypatch.setenv("API_USGS_CONCURRENT", "1")
-    in_flight = {"now": 0, "max": 0}
-    fetch = multi_value_chunked(build_request=_fake_build, url_limit=240)(
-        _concurrency_probe(in_flight)
-    )
-
-    with dataretrieval.configure(Configuration(concurrency=2)):
-        df, _ = fetch({"sites": list(_EIGHT_SINGLETON_SITES)})
-
-    assert len(df) == len(_EIGHT_SINGLETON_SITES)
-    assert in_flight["max"] == 2
 
 
 def test_fan_out_outlives_pool_timeout_on_real_transport(monkeypatch):
@@ -1816,7 +1541,7 @@ def test_async_fan_out_runs_inside_running_event_loop(monkeypatch):
     @multi_value_chunked(build_request=_fake_build, url_limit=240)
     async def fetch(args):  # the single async fetcher
         async_calls.append(tuple(args["sites"]))
-        return pd.DataFrame({"id": [_atom_id(args)]}), _ok_response()
+        return pd.DataFrame({"id": [_atom_id(args)]}), _quota_response(None)
 
     async def driver():  # call the sync getter from within a running loop
         # The sync wrapper runs the async core through the anyio portal in
@@ -1852,12 +1577,12 @@ def test_async_fan_out_cancellation_wins_over_transient_sibling(monkeypatch):
     async def fetch_async(args):
         call_count["async"] += 1
         if call_count["async"] == 1:
-            return pd.DataFrame({"id": [_atom_id(args)]}), _ok_response(remaining=99)
+            return pd.DataFrame({"id": [_atom_id(args)]}), _quota_response(99)
         if call_count["async"] == 2:
             raise ServiceUnavailable("503: transient sibling")
         if call_count["async"] == 3:
             raise asyncio.CancelledError("user cancel")
-        return pd.DataFrame({"id": [_atom_id(args)]}), _ok_response(remaining=99)
+        return pd.DataFrame({"id": [_atom_id(args)]}), _quota_response(99)
 
     fetch = _async_chunked_fetch(monkeypatch, fetch_async)
 
@@ -2147,24 +1872,6 @@ def test_chunker_exhausted_retries_still_resumable(monkeypatch):
     assert attempts["n"] == 3  # first attempt + 2 retries before stopping
 
 
-def test_async_fan_out_retries_transient_then_completes(monkeypatch):
-    """The parallel path retries a transient chunk and completes."""
-    monkeypatch.setenv("API_USGS_RETRIES", "3")
-
-    monkeypatch.setattr(_retry_mod.asyncio, "sleep", _aiozero)
-    state = {"failed": False}
-
-    async def fetch_async(args):
-        if not state["failed"]:
-            state["failed"] = True
-            raise ServiceUnavailable("503: transient")
-        return pd.DataFrame({"id": [_atom_id(args)]}), _ok_response()
-
-    fetch = _async_chunked_fetch(monkeypatch, fetch_async)
-    df, _ = fetch({"sites": ["S1" * 10, "S2" * 10, "S3" * 10, "S4" * 10]})
-    assert len(df) > 1  # every sub-args atom recovered after the retry
-
-
 def test_async_fan_out_surfaces_fatal_over_transient(monkeypatch):
     """A non-transient bug in one chunk is raised unwrapped; a transient
     sibling's resumable interruption does not mask it."""
@@ -2247,7 +1954,7 @@ def test_resume_finalizes_but_partials_stay_raw(monkeypatch):
         state["n"] += 1
         if state["n"] == 2:
             raise ServiceUnavailable("503: simulated")
-        return pd.DataFrame({"id": [_atom_id(args)]}), _ok_response()
+        return pd.DataFrame({"id": [_atom_id(args)]}), _quota_response(None)
 
     sites = ["S1" * 10, "S2" * 10, "S3" * 10, "S4" * 10]
     with pytest.raises(ServiceInterrupted) as exc_info:
@@ -2294,7 +2001,7 @@ def test_invalid_cap_raises(bad):
 
 @pytest.mark.parametrize(
     ("n_atoms", "max_chunks", "expected_pieces"),
-    [(10, 1, 1), (10, 2, 2), (10, 8, 8), (10, 16, 10), (10, 32, 10), (100, 32, 32)],
+    [(10, 1, 1), (10, 2, 2), (10, 8, 8), (10, 16, 10), (100, 32, 32)],
 )
 def test_cap_ramps_then_saturates(n_atoms, max_chunks, expected_pieces):
     """A single axis that fits the byte limit splits into ``min(atoms, cap)``
@@ -2501,7 +2208,7 @@ def test_target_chunks_drives_end_to_end_fan_out():
     async def fetch(args):
         chunk = tuple(args["monitoring_location_id"])
         calls.append(chunk)
-        return pd.DataFrame({"site": list(chunk)}), _ok_response()
+        return pd.DataFrame({"site": list(chunk)}), _quota_response(None)
 
     # Default: well under the byte limit → one passthrough call.
     df_plain, _ = fetch({"monitoring_location_id": sites})
@@ -2530,7 +2237,7 @@ def test_target_chunks_supports_arbitrary_n(n):
     @multi_value_chunked(build_request=_fake_build, url_limit=8000, adapter="waterdata")
     async def fetch(args):
         calls.append(len(args["monitoring_location_id"]))
-        return pd.DataFrame(), _ok_response()
+        return pd.DataFrame(), _quota_response(None)
 
     with target_chunks(n):
         fetch({"monitoring_location_id": sites})

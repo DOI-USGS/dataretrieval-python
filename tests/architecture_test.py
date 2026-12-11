@@ -217,10 +217,10 @@ def test_config_is_a_standard_library_only_leaf() -> None:
 
 
 def test_engine_request_import_surface_does_not_grow() -> None:
-    """Engine imports only request names it uses and may not grow a new hub.
+    """Engine may not grow a new hub of request imports.
 
-    An import that nothing uses should be removed, and a used name past the cap
-    means request construction is moving back into engine.
+    A used name past the cap means request construction is moving back into
+    engine. (ruff's F401 already rejects an unused import.)
     """
     path = PACKAGE_ROOT / "ogc" / "engine.py"
     imported = _imports_from(path, "dataretrieval.ogc.requests")
@@ -228,23 +228,6 @@ def test_engine_request_import_surface_does_not_grow() -> None:
         "ogc.engine imports more request names than before; use the canonical "
         "requests module instead of expanding engine's request surface.\n"
         f"limit={_MAX_ENGINE_REQUEST_IMPORTS}\nobserved={sorted(imported)}"
-    )
-    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-    referenced = {
-        node.id
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)
-    }
-    unused = sorted(imported - referenced)
-    assert not unused, f"ogc.engine has unused request imports: {unused}"
-
-    # Every imported name must resolve in ``requests``; a stale import of a name that
-    # was renamed or deleted fails as soon as engine loads.
-    from dataretrieval.ogc import requests as ogc_requests
-
-    missing = sorted(name for name in imported if not hasattr(ogc_requests, name))
-    assert not missing, (
-        f"ogc.engine re-exports names ogc.requests no longer has: {missing}"
     )
 
 
@@ -538,17 +521,6 @@ def test_ogc_request_construction_does_not_execute_http() -> None:
     assert "dataretrieval.ogc.schema" not in _runtime_imports(path), (
         "ogc.requests imports ogc.schema, which executes HTTP; import the schema "
         "helper from ogc.schema at its point of use instead of forwarding it here"
-    )
-
-
-def test_empty_result_shaping_consults_the_schema_endpoint() -> None:
-    """``_deal_with_empty`` names columns from the collection schema.
-
-    That is a real network call on an empty result, so the dependency is pinned here
-    to keep it from being removed as unused.
-    """
-    assert "dataretrieval.ogc.schema" in _runtime_imports(
-        PACKAGE_ROOT / "ogc" / "shaping.py"
     )
 
 

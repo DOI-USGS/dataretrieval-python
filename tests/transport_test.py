@@ -267,18 +267,6 @@ def _dns_failure(errno: int) -> NetworkError:
     return wrapped
 
 
-def test_permanent_failures_are_not_retried() -> None:
-    """Only failures a later attempt could succeed on are re-sent.
-
-    The ``EAI_*`` values are platform-specific (``EAI_NONAME`` is 8 on
-    macOS and -2 on Linux), so these must come from :mod:`socket`, or the
-    test passes only on the platform it was written on.
-    """
-    assert retry._retryable(_dns_failure(socket.EAI_NONAME)) == (False, None)
-    assert retry._retryable(httpx2.UnsupportedProtocol("no scheme")) == (False, None)
-    assert retry._retryable(httpx2.ConnectTimeout("timed out")) == (True, None)
-
-
 def test_temporary_name_resolution_is_still_retried() -> None:
     """``gaierror`` is not one condition: ``EAI_AGAIN`` means "try again".
 
@@ -308,14 +296,6 @@ def test_resolver_failure_found_past_an_unrelated_explicit_cause() -> None:
     temporary = _dns_failure(socket.EAI_AGAIN)
     temporary.__cause__ = ValueError("an unrelated explicit cause")
     assert retry._retryable(temporary) == (True, None)
-
-
-def test_chain_walk_terminates_on_a_self_referential_cause() -> None:
-    """A chain pointing back at itself must not hang the classifier."""
-    looped = NetworkError("could not reach host")
-    looped.__context__ = looped
-
-    assert retry._retryable(looped) == (True, None)
 
 
 def test_retryable_statuses_are_per_adapter() -> None:

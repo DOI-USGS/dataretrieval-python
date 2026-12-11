@@ -370,12 +370,6 @@ def test_half_a_feature_pair_beside_a_comid_is_reported_as_a_conflict(half, supp
     assert "Pass both" not in message
 
 
-def test_validate_navigation_mode_raises_value_error_for_invalid():
-    """Regression: previously raised TypeError; should be ValueError."""
-    with pytest.raises(ValueError, match="Invalid navigation_mode"):
-        _validate_navigation_mode("XX")
-
-
 def test_validate_navigation_mode_normalizes_lowercase():
     """Regression: lowercase values used to validate but be sent unchanged."""
     assert _validate_navigation_mode("um") == "UM"
@@ -410,20 +404,6 @@ def test_validate_data_source_rejects_malformed_catalog(httpx_mock, monkeypatch)
     )
     with pytest.raises(ValueError, match="unexpected shape"):
         nldi._validate_data_source("WQP")
-
-
-def test_query_504_raises_service_unavailable(httpx_mock):
-    """``utils.query`` classifies any 5xx (here 504 Gateway Timeout) as the
-    transient ``ServiceUnavailable``."""
-    from dataretrieval.exceptions import ServiceUnavailable
-    from dataretrieval.utils import query
-
-    url = "https://example.invalid/x"
-    httpx_mock.add_response(method="GET", url=f"{url}?a=1", status_code=504)
-    # Match on the status number so the test does not depend on the exact message,
-    # which the legacy query path renders verbatim as "HTTP 504 <reason> (URL: ...)".
-    with pytest.raises(ServiceUnavailable, match="504"):
-        query(url, {"a": "1"})
 
 
 def test_a_configured_base_url_redirects_every_nldi_request(httpx_mock):

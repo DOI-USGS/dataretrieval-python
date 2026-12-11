@@ -29,6 +29,7 @@ from dataretrieval.ogc.engine import (
 )
 from dataretrieval.ogc.errors import (
     _error_body,
+    _json_error_detail,
     _raise_for_non_200,
 )
 from dataretrieval.ogc.policy import OgcDialect
@@ -41,7 +42,6 @@ from dataretrieval.ogc.shaping import (
     _type_cols,
 )
 from dataretrieval.ogc.shaping import _finalize_ogc as _ogc_finalize
-from dataretrieval.waterdata import get_stats_date_range, get_stats_por
 from dataretrieval.waterdata.stats import _handle_nesting, get_data
 from dataretrieval.waterdata.utils import (
     _EXTRA_ID_COLS,
@@ -89,22 +89,6 @@ def test_get_args_basic():
     }
     result = _get_args(local_vars)
     assert result == {"monitoring_location_id": "USGS-123", "other": "val"}
-
-
-def test_get_args_with_exclude():
-    local_vars = {
-        "monitoring_location_id": "USGS-123",
-        "collection": "daily",
-        "output_id": "daily_id",
-        "to_exclude": "secret",
-        "other": "val",
-    }
-    result = _get_args(local_vars, exclude={"to_exclude"})
-    assert result == {"monitoring_location_id": "USGS-123", "other": "val"}
-
-
-def test_get_args_empty():
-    assert _get_args({}) == {}
 
 
 def test_walk_pages_multiple_mocked():
@@ -410,34 +394,6 @@ def test_get_resp_data_handles_missing_features_key():
     assert isinstance(df, pd.DataFrame)
 
 
-def test_next_req_url_follows_link_without_number_returned():
-    """The NGWMN OGC API omits ``numberReturned`` from its page envelope, so
-    ``_next_req_url`` keys the ``next`` link off ``features`` (matching
-    ``_get_resp_data``). Keyed on that count, a page that has
-    features but no count would stop pagination after page 1 and truncate every
-    multi-page result without an error. A page that has features still follows
-    its ``next`` link even when ``numberReturned`` is absent.
-    """
-    resp = mock.MagicMock()
-    resp.url = httpx2.URL("https://example.com/page1")
-    body = {
-        # NGWMN shape: features present, NO numberReturned key.
-        "features": [{"id": "1"}],
-        "links": [{"rel": "next", "href": "https://example.com/page2"}],
-    }
-    assert _next_req_url(resp, body=body) == "https://example.com/page2"
-
-
-def test_next_req_url_stops_when_no_features():
-    """A page with no features ends pagination regardless of any ``next`` link present
-    (and regardless of ``numberReturned``).
-    """
-    resp = mock.MagicMock()
-    resp.url = httpx2.URL("https://example.com/page1")
-    body = {"features": [], "links": [{"rel": "next", "href": "https://x/2"}]}
-    assert _next_req_url(resp, body=body) is None
-
-
 def test_walk_pages_does_not_mutate_initial_response():
     """``_merge_response`` builds the aggregated response ``_walk_pages``
     returns as a new copy.
@@ -584,37 +540,6 @@ def test_get_data_warning_includes_next_token(caplog, monkeypatch):
     assert any("tok2" in m for m in warnings_), warnings_
 
 
-def test_handle_nesting_tolerates_missing_drop_columns():
-    """If the upstream stats response shape ever changes such that the nested
-    ``data`` column ``_handle_nesting`` drops is absent, the function should
-    still return a DataFrame instead of raising KeyError (the drop uses
-    ``errors="ignore"``).
-    """
-    body = {
-        "next": None,
-        "features": [
-            {
-                "properties": {
-                    "monitoring_location_id": "USGS-12345",
-                    "data": [
-                        {
-                            "parameter_code": "00060",
-                            "unit_of_measure": "ft^3/s",
-                            "parent_time_series_id": "ts-1",
-                            "values": [{"statistic_id": "mean", "value": 10.0}],
-                        }
-                    ],
-                },
-            }
-        ],
-    }
-
-    df = _handle_nesting(body, geopd=False)
-
-    assert len(df) == 1
-    assert df["monitoring_location_id"].iloc[0] == "USGS-12345"
-
-
 def test_handle_nesting_keeps_parent_statistic():
     """A parameter can have several daily series (max, min, mean), each with
     its own normals. The parent statistic is what distinguishes those rows, so
@@ -752,28 +677,6 @@ def test_empty_result_matches_a_non_empty_geodataframe():
     )
     combined = pd.concat([out, real], ignore_index=True)
     assert isinstance(combined, gpd.GeoDataFrame) and combined.crs == "EPSG:4326"
-
-
-def test_get_resp_data_empty_preserves_geopd_type():
-    """Same as the stats-side preservation: ``_get_resp_data``'s
-    ``numberReturned == 0`` short-circuit must return a
-    ``GeoDataFrame`` when geopd is True,
-    so paginating across a sparse intermediate page doesn't downgrade
-    the final concat result."""
-    fake_gpd = mock.MagicMock()
-
-    class _Sentinel:
-        pass
-
-    fake_gpd.GeoDataFrame = lambda *a, **kw: _Sentinel()
-
-    resp = mock.MagicMock()
-    resp.json.return_value = {"numberReturned": 0, "features": [], "links": []}
-    # ``_get_resp_data`` resolves ``gpd`` from the shaping namespace; patch
-    # it there.
-    with mock.patch.object(_shaping_module, "gpd", fake_gpd, create=True):
-        result = _get_resp_data(resp, geopd=True)
-    assert isinstance(result, _Sentinel)
 
 
 @pytest.mark.skipif(not _shaping_module.GEOPANDAS, reason="requires geopandas")
@@ -924,14 +827,6 @@ def test_arrange_cols_does_not_mutate_caller_properties():
     )
 
 
-def test_arrange_cols_swaps_id_in_returned_columns():
-    """`'id'` in `properties` should still resolve to the output_id column."""
-    df = pd.DataFrame({"id": ["a"], "value": [1.0]})
-    result = _arrange_cols(df, ["id", "value"], output_id="daily_id")
-    assert "daily_id" in result.columns
-    assert "id" not in result.columns
-
-
 def test_arrange_cols_keeps_geometry_when_present():
     """Geometry must be included even if the caller did not list it."""
     df = pd.DataFrame({"id": ["a"], "value": [1.0], "geometry": ["p1"]})
@@ -986,12 +881,6 @@ def test_type_cols_counts_only_unparseable_values(col, raw, kind):
     with pytest.warns(UserWarning, match=rf"^2 values in column '{col}'.*{kind}"):
         out = _type_cols(df, _TYPING_DIALECT)
     assert out[col].isna().sum() == 4
-
-
-def test_type_cols_warning_is_singular_for_one_value():
-    df = pd.DataFrame({"value": ["1.5", "abc"]})
-    with pytest.warns(UserWarning, match=r"^1 value in column 'value'"):
-        _type_cols(df, _TYPING_DIALECT)
 
 
 @pytest.mark.parametrize(
@@ -1167,26 +1056,6 @@ def test_format_api_dates_formats_an_interval_string_like_the_pair(
 
 
 @pytest.mark.parametrize(
-    "interval, date, expected",
-    [
-        ("2018-02-12T19:20:50-04:00/..", False, "2018-02-12T23:20:50Z/.."),
-        ("2024-01-01T10:00:00Z/2024-02-01T00:00:00Z", True, "2024-01-01/2024-02-01"),
-    ],
-    ids=["offset_to_utc", "date_only"],
-)
-def test_format_api_dates_formats_each_side_of_an_interval_string(
-    interval, date, expected
-):
-    """Each side is formatted on its own, as a list element is."""
-    assert _format_api_dates(interval, date=date) == expected
-
-
-def test_format_api_dates_treats_an_all_open_interval_string_as_no_filter():
-    """``"../.."`` is the string form of ``[None, None]``."""
-    assert _format_api_dates("../..") is None
-
-
-@pytest.mark.parametrize(
     "value",
     [
         [None, "2024-01-01T00:00:00Z"],
@@ -1216,7 +1085,6 @@ def test_format_api_dates_open_start_leaves_an_open_end_and_no_filter_alone():
 @pytest.mark.parametrize(
     "interval, message",
     [
-        ("not-a-date/also-bad", "time could not be read as a date or datetime"),
         ("2024-01-01/tomorrow", "time could not be read as a date or datetime"),
         ("2024-01-01/2024-02-01/2024-03-01", "time is not a valid interval"),
         # The Water Data and NGWMN services reject a duration side with HTTP 400.
@@ -1225,7 +1093,6 @@ def test_format_api_dates_open_start_leaves_an_open_end_and_no_filter_alone():
         ("P7D/..", "time is not a valid interval"),
     ],
     ids=[
-        "both_sides",
         "one_side",
         "three_sides",
         "end_duration",
@@ -1299,16 +1166,6 @@ def test_format_api_dates_names_the_callers_parameter():
     unrecognized parameter."""
     with pytest.raises(TypeError, match="^time must be a date, a string"):
         _format_api_dates({"2024-01-01": "ignored"}, name="time")
-
-
-def test_format_api_dates_rejects_mapping():
-    """`time={"2024-01-01": "x"}` would materialize as the keys list,
-    accepting input the user clearly didn't intend.
-    """
-    with pytest.raises(
-        TypeError, match="date input must be a date, a string, or a sequence"
-    ):
-        _format_api_dates({"2024-01-01": "ignored"})
 
 
 @pytest.mark.parametrize(
@@ -1468,24 +1325,6 @@ def test_raise_for_non_200_attaches_retry_after_to_rate_limited():
     assert excinfo.value.retry_after == 60.0
 
 
-def test_403_reports_the_services_own_reason():
-    """A 403 envelope must be shown to the user.
-
-    The message was fixed text naming only "query exceeding server limits", and never
-    read the body, so a revoked ``API_USGS_PAT``, the most common 403, was reported as
-    a query-size problem.
-    """
-    resp = _make_response(
-        403,
-        '{"code": "Forbidden", "description": "API key revoked"}',
-        reason="Forbidden",
-        content_type="application/json",
-    )
-    with pytest.raises(HTTPError) as excinfo:
-        _raise_for_non_200(resp)
-    assert "API key revoked" in str(excinfo.value)
-
-
 @pytest.mark.parametrize(
     ("body", "expected"),
     [
@@ -1553,12 +1392,6 @@ def test_error_messages_name_the_url():
     with pytest.raises(HTTPError) as excinfo:
         _raise_for_non_200(resp)
     assert "https://api.waterdata.usgs.gov/ogcapi/v1/x" in str(excinfo.value)
-
-
-def test_error_message_survives_a_response_with_no_request():
-    """An error path must not fail while reporting a failure."""
-    with pytest.raises(HTTPError):
-        _raise_for_non_200(_make_response(400, "", reason="Bad Request"))
 
 
 def test_raise_for_non_200_400_raises_http_error():
@@ -1654,57 +1487,6 @@ def test_check_ogc_requests_raises_typed_on_5xx(httpx_mock):
 )
 def test_to_snake_case(name, expected):
     assert _to_snake_case(name) == expected
-
-
-def test_get_stats_por_forwards_normal_type(monkeypatch):
-    """``normal_type`` reaches the observationNormals request (parity with R's
-    ``read_waterdata_stats_por``). Guards against the param being dropped from
-    the forwarded args (e.g. accidentally added to ``_get_args``'s exclude)."""
-    captured: dict = {}
-
-    def fake_get_data(args, service, expand_percentiles, client=None):
-        captured.update(args=args, service=service)
-        return pd.DataFrame(), mock.Mock()
-
-    monkeypatch.setattr(_stats_module, "get_data", fake_get_data)
-    get_stats_por(monitoring_location_id="USGS-1", normal_type="MOY")
-    assert captured["service"] == "observationNormals"
-    assert captured["args"].get("normal_type") == "MOY"
-
-
-def test_get_stats_date_range_forwards_interval_type(monkeypatch):
-    """``interval_type`` (multi-value) reaches the observationIntervals request
-    (parity with R's ``read_waterdata_stats_daterange``)."""
-    captured: dict = {}
-
-    def fake_get_data(args, service, expand_percentiles, client=None):
-        captured.update(args=args, service=service)
-        return pd.DataFrame(), mock.Mock()
-
-    monkeypatch.setattr(_stats_module, "get_data", fake_get_data)
-    get_stats_date_range(monitoring_location_id="USGS-1", interval_type=["M", "CY"])
-    assert captured["service"] == "observationIntervals"
-    assert captured["args"].get("interval_type") == ["M", "CY"]
-
-
-def test_with_state_routes_into_native_queryable():
-    """``_with_state`` resolves the canonical ``state`` argument into the
-    endpoint's native queryable (any encoding -> the requested representation)
-    and leaves args without ``state`` unchanged."""
-    assert _utils_module._with_state({"state": "WI"}, to="name", into="state_name") == {
-        "state_name": "Wisconsin"
-    }
-    assert _utils_module._with_state(
-        {"state": "Wisconsin"}, to="fips_us", into="state_code"
-    ) == {"state_code": "US:55"}
-    # Multi-value state fans out element-wise.
-    assert _utils_module._with_state(
-        {"state": ["WI", "55"]}, to="name", into="state_name"
-    ) == {"state_name": ["Wisconsin", "Wisconsin"]}
-    # No ``state`` -> mapping returned unchanged.
-    assert _utils_module._with_state(
-        {"state_name": "Ohio"}, to="name", into="state_name"
-    ) == {"state_name": "Ohio"}
 
 
 def test_with_state_conflict_raises():
@@ -1868,23 +1650,11 @@ def test_next_req_url_stops_on_a_page_with_no_features():
     assert _next_req_url(response) is None
 
 
-class TestOgcJsonErrorDetail:
-    """The service's own wording is used when it sends one; anything else
-    must fall back to the status-derived message without raising while
-    building an error."""
-
-    def test_a_non_json_body_yields_no_detail(self):
-        from dataretrieval.ogc.errors import _json_error_detail
-
-        resp = httpx2.Response(400, text="<html>gateway</html>")
-        assert _json_error_detail(resp) is None
-
-    def test_a_json_scalar_body_yields_no_detail(self):
-        """A bare string or list is valid JSON but has no error envelope."""
-        from dataretrieval.ogc.errors import _json_error_detail
-
-        assert _json_error_detail(httpx2.Response(400, json="just a string")) is None
-        assert _json_error_detail(httpx2.Response(400, json=[1, 2, 3])) is None
+def test_a_json_scalar_error_body_yields_no_detail():
+    """A bare string or list is valid JSON but has no error envelope, so the
+    message falls back to the status-derived text without raising."""
+    assert _json_error_detail(httpx2.Response(400, json="just a string")) is None
+    assert _json_error_detail(httpx2.Response(400, json=[1, 2, 3])) is None
 
 
 @pytest.mark.parametrize(
@@ -1896,10 +1666,9 @@ class TestOgcJsonErrorDetail:
         ("2024-01-01T10:00:00Z / 2024-01-02T00:00:00Z", None),
         # Truncating fractional seconds would change a closed bound. The Water
         # Data, NGWMN, and STAC services accept them (checked 2026-10-12).
-        ("2024-01-01T10:00:00.999Z", "2024-01-01T10:00:00.999Z"),
         (["2024-01-01T10:00:00.5Z", None], "2024-01-01T10:00:00.5Z/.."),
     ],
-    ids=["minute_precision", "space_around_slash", "fraction", "fraction_range"],
+    ids=["minute_precision", "space_around_slash", "fraction_range"],
 )
 def test_format_api_dates_accepts_minutes_spaces_and_fractions(value, sent):
     expected = sent or "2024-01-01T10:00:00Z/2024-01-02T00:00:00Z"

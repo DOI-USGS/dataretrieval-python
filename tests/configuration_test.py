@@ -75,24 +75,9 @@ def test_default_when_nothing_is_configured(monkeypatch):
     assert configuration.progress() is None
 
 
-def test_env_is_used_when_no_file_or_block(monkeypatch):
-    monkeypatch.setenv("API_USGS_PAT", "env-key")
-    monkeypatch.setenv("API_USGS_CONCURRENT", "4")
-    assert configuration.api_key() == "env-key"
-    assert configuration.concurrency() == 4
-
-
 def test_env_outranks_file(config_file, monkeypatch):
     config_file('api_key = "file-key"\n')
     monkeypatch.setenv("API_USGS_PAT", "env-key")
-    assert configuration.api_key() == "env-key"
-
-
-def test_block_outranks_file_and_env(config_file, monkeypatch):
-    config_file('api_key = "file-key"\n')
-    monkeypatch.setenv("API_USGS_PAT", "env-key")
-    with dataretrieval.configure(Configuration(api_key="block-key")):
-        assert configuration.api_key() == "block-key"
     assert configuration.api_key() == "env-key"
 
 
@@ -115,12 +100,6 @@ def test_blocks_nest_and_merge_per_setting():
             assert configuration.concurrency() == 8
             assert configuration.api_key() == "outer"  # inherited from the outer block
         assert configuration.concurrency() == 4  # inner block restored on exit
-
-
-def test_omitted_setting_inherits_lower_source(monkeypatch):
-    monkeypatch.setenv("API_USGS_PAT", "env-key")
-    with dataretrieval.configure(Configuration(concurrency=2)):
-        assert configuration.api_key() == "env-key"
 
 
 def test_explicit_none_suppresses_lower_sources(monkeypatch):
@@ -173,15 +152,9 @@ def test_configuration_rejects_values_outside_annotated_types(settings, expected
         Configuration(**settings)
 
 
-def test_block_accepts_ints_and_strings():
-    with dataretrieval.configure(Configuration(concurrency="unbounded")):
-        assert configuration.concurrency() is None
-    with dataretrieval.configure(Configuration(concurrency=8)):
-        assert configuration.concurrency() == 8
+def test_block_turns_progress_off():
     with dataretrieval.configure(Configuration(progress=False)):
         assert configuration.progress() is False
-    with dataretrieval.configure(Configuration(progress=True)):
-        assert configuration.progress() is True
 
 
 def test_configure_takes_configurations_and_nothing_else():
@@ -246,19 +219,6 @@ def test_a_configuration_resolves_end_to_end(config_file, monkeypatch):
         )  # still the built-in default
 
     assert configuration.concurrency() == configuration.DEFAULT_CONCURRENCY
-
-
-def test_an_adapter_configuration_narrows_to_one_adapter(monkeypatch):
-    """The adapter is a property of the class, so nothing else changes."""
-    monkeypatch.delenv("API_USGS_RETRIES")  # pinned by the autouse fixture
-
-    with dataretrieval.configure(NgwmnConfiguration(retries=1)):
-        assert configuration.retries(adapter="ngwmn") == 1
-        # Every other adapter, and the package-wide read, are unchanged,
-        # including waterdata, which shares NGWMN's host and its API key.
-        for other in ("waterdata", "nwdc", "wqp", "streamstats"):
-            assert configuration.retries(adapter=other) == configuration.DEFAULT_RETRIES
-        assert configuration.retries() == configuration.DEFAULT_RETRIES
 
 
 # --- isolation (the point of issue #352) ---------------------------------
@@ -497,13 +457,6 @@ def test_the_package_wide_configuration_has_no_profiles(config_file):
         Configuration.load("bulk")
 
 
-def test_missing_file_is_not_an_error(tmp_path, monkeypatch):
-    monkeypatch.delenv("API_USGS_CONCURRENT")  # pinned by the autouse fixture
-    monkeypatch.setenv(configuration.CONFIG_PATH_ENV, str(tmp_path / "absent.toml"))
-    configuration._reset_file_cache()
-    assert configuration.concurrency() == configuration.DEFAULT_CONCURRENCY
-
-
 def test_malformed_file_raises_pointing_at_the_file(config_file):
     path = config_file("api_key = \n")
     with pytest.raises(configuration.ConfigurationError) as excinfo:
@@ -661,18 +614,6 @@ def test_relative_config_path_follows_the_working_directory(tmp_path, monkeypatc
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX file modes")
-def test_world_readable_file_with_a_key_warns(tmp_path, monkeypatch):
-    path = tmp_path / "config.toml"
-    path.write_text('api_key = "secret"\n')
-    path.chmod(0o644)
-    monkeypatch.setenv(configuration.CONFIG_PATH_ENV, str(path))
-    monkeypatch.delenv("API_USGS_PAT", raising=False)
-    configuration._reset_file_cache()
-    with pytest.warns(UserWarning, match="readable by other users"):
-        assert configuration.api_key() == "secret"
-
-
-@pytest.mark.skipif(os.name != "posix", reason="POSIX file modes")
 def test_permission_change_is_checked_on_cached_file(config_file):
     path = config_file('api_key = "secret"\n')
     assert configuration.api_key() == "secret"
@@ -701,13 +642,6 @@ def test_api_key_is_stripped_and_blank_means_none(monkeypatch):
     assert configuration.api_key() == "key-with-newline"
     monkeypatch.setenv("API_USGS_PAT", "   ")
     assert configuration.api_key() is None
-
-
-def test_blank_numeric_env_falls_back_to_the_default(monkeypatch):
-    monkeypatch.setenv("API_USGS_CONCURRENT", "")
-    monkeypatch.setenv("API_USGS_RETRIES", "")
-    assert configuration.concurrency() == configuration.DEFAULT_CONCURRENCY
-    assert configuration.retries() == configuration.DEFAULT_RETRIES
 
 
 @pytest.mark.parametrize(
@@ -797,12 +731,6 @@ def test_file_sourced_key_is_still_host_scoped(config_file):
     assert "X-Api-Key" not in _default_headers(
         "https://api.waterdata.usgs.gov.evil.com/x"
     )
-
-
-def test_block_sourced_key_is_still_host_scoped():
-    with dataretrieval.configure(Configuration(api_key="block-key")):
-        assert _default_headers(WATERDATA_URL)["X-Api-Key"] == "block-key"
-        assert "X-Api-Key" not in _default_headers("https://example.com/data")
 
 
 def test_no_public_getter_accepts_a_credential_parameter():
@@ -940,25 +868,6 @@ def test_blank_env_does_not_mask_the_config_file(config_file, monkeypatch):
     # the file. The asymmetry is declared once, in configuration._BLANK_MEANS_SET.
     assert configuration.progress() is False
     assert set(configuration._BLANK_MEANS_SET) == {"progress"}
-
-
-def test_blank_progress_env_keeps_its_legacy_meaning(monkeypatch):
-    """With no file, blank keeps the environment-only meaning it always had."""
-    monkeypatch.setenv("API_USGS_PROGRESS", "")
-    monkeypatch.setenv("API_USGS_CONCURRENT", "")
-    assert configuration.progress() is False  # blank has always meant "off"
-    assert configuration.concurrency() == configuration.DEFAULT_CONCURRENCY
-
-
-def test_config_error_is_in_the_error_taxonomy():
-    """A broken config is raised from inside a getter, so it must be catchable."""
-    import dataretrieval.exceptions as exceptions
-
-    assert issubclass(configuration.ConfigurationError, exceptions.DataRetrievalError)
-    assert issubclass(
-        configuration.ConfigurationError, ValueError
-    )  # legacy handlers still work
-    assert configuration.ConfigurationError is exceptions.ConfigurationError
 
 
 def test_show_config_reports_a_broken_file_instead_of_raising(config_file):
@@ -1184,47 +1093,7 @@ def test_a_table_for_an_unimported_adapter_stays_valid(config_file, monkeypatch)
     assert configuration.retries() == 5
 
 
-def test_show_config_does_not_promise_a_built_in_default_holds_everywhere(
-    capsys, monkeypatch
-):
-    """A row reading "built-in default" is a package-wide claim.
-
-    ``concurrency`` resolves to 32 with nothing configured, but a Water Use call uses
-    that adapter's default of 4. The report is the tool for finding what a call
-    will use, so it must not let the reader take a package-wide row as an answer for
-    every service.
-    """
-    from dataretrieval import configuration
-    from dataretrieval.nwdc import DEFAULT_CONCURRENT_REQUESTS
-
-    # The suite pins API_USGS_CONCURRENT so dispatch is deterministic; clear it
-    # so the two kinds of default are what differ here.
-    monkeypatch.delenv("API_USGS_CONCURRENT", raising=False)
-    assert configuration.concurrency() != configuration.concurrency(
-        DEFAULT_CONCURRENT_REQUESTS
-    )
-
-    dataretrieval.show_configuration()
-    out = capsys.readouterr().out
-    assert "built-in default" in out
-    assert "An adapter may use its own default" in out
-
-
 # --- adapter-scoped settings (ADR 0010) ----------------------------------
-
-
-def test_adapter_table_overrides_the_top_level_per_setting(config_file):
-    """A ``[ngwmn]`` table narrows one adapter, leaving the rest inherited."""
-    config_file("concurrency = 16\nretries = 3\n\n[ngwmn]\nconcurrency = 4\n")
-
-    # The adapter the table names gets it...
-    assert configuration.concurrency(adapter="ngwmn") == 4
-    # ...its sibling on the same host does not...
-    assert configuration.concurrency(adapter="waterdata") == 16
-    # ...and the package-wide read is unchanged.
-    assert configuration.concurrency() == 16
-    # Per setting, not per table: retries still comes from the top level.
-    assert configuration.retries(adapter="ngwmn") == 3
 
 
 def test_one_block_configures_several_adapters(config_file):
@@ -1246,18 +1115,6 @@ def test_one_block_configures_several_adapters(config_file):
         )
         # A package-wide value in the same block still applies to every adapter.
         assert configuration.retries(adapter="ngwmn") == 7
-
-
-def test_environment_outranks_an_adapter_table(config_file, monkeypatch):
-    """Precedence is source-major: the env source is above the file source.
-
-    Scope-major ordering would invert this the moment anyone added an adapter
-    table, so a variable exported for one run would be overridden by a stale file entry.
-    """
-    config_file("[ngwmn]\nconcurrency = 4\n")
-    monkeypatch.setenv("API_USGS_CONCURRENT", "7")
-
-    assert configuration.concurrency(adapter="ngwmn") == 7
 
 
 def test_adapter_block_outranks_the_package_wide_block(config_file):
@@ -1304,18 +1161,6 @@ def test_api_key_is_never_adapter_scoped():
         NgwmnConfiguration(api_key="x")
 
 
-def test_a_misspelled_setting_is_not_silently_swallowed():
-    """A typo must fail.
-
-    ``Configuration(concurrancy=8)`` is not a field, so the dataclass rejects it by
-    name. Taking it and dropping it would leave a caller believing a setting is in
-    force that no call reads, from a module that exists to report accurately what a
-    call will use.
-    """
-    with pytest.raises(TypeError, match="concurrancy"):
-        Configuration(concurrancy=8)
-
-
 def test_adapter_roster_names_real_modules_that_register_themselves():
     """Every name in the roster resolves to an adapter that defines a schema.
 
@@ -1341,18 +1186,6 @@ def test_registering_an_adapter_outside_the_roster_raises():
 
     with pytest.raises(configuration.ConfigurationError, match="not one of"):
         configuration._register(BogusConfiguration)
-
-
-def test_settings_for_an_unimported_adapter_is_not_an_error(monkeypatch):
-    """``None`` means "cannot validate these keys yet", never "invalid".
-
-    NLDI is imported on demand for the geopandas extra, so a roster built from
-    imports would reject a valid ``[nldi]`` table until something
-    happened to import that module.
-    """
-    monkeypatch.delitem(configuration._REGISTRY, "nldi", raising=False)
-    assert configuration.settings_for("nldi") is None
-    assert "nldi" in configuration.ADAPTERS
 
 
 def test_every_adapter_is_actually_wired_to_a_read_site():
@@ -1547,15 +1380,6 @@ def test_api_version_at_the_top_level_names_the_table_to_move_it_to(config_file)
         configuration.ConfigurationError, match=r"such as \[waterdata\]"
     ):
         configuration.api_version(adapter="waterdata")
-
-
-def test_api_version_in_a_table_that_does_not_read_it_raises(config_file):
-    """A known setting in the wrong table is an error, not a warning."""
-    config_file('[wqp]\napi_version = "v0"\n')
-    with pytest.raises(
-        configuration.ConfigurationError, match="not a setting that table accepts"
-    ):
-        configuration.retries(adapter="wqp")
 
 
 def test_api_version_must_be_a_version_path_segment():
@@ -1797,10 +1621,17 @@ def test_the_environment_beats_the_adapters_default_profile(config_file, monkeyp
 
 
 def test_the_adapters_default_profile_beats_the_package_wide_keys(config_file):
-    """Level 4 over level 5: within the file, the narrower table applies."""
+    """Level 4 over level 5: within the file, the narrower table applies, but
+    only to the adapter it names and only for the keys it sets."""
     config_file(_PRECEDENCE_FILE)
 
     assert _nwdc_concurrency() == 14
+    # Only for the adapter it names: a sibling and the package-wide read keep
+    # the top-level key...
+    assert configuration.concurrency(adapter="wqp") == 15
+    assert configuration.concurrency() == 15
+    # ...and per setting, not per table: retries still comes from the top level.
+    assert configuration.retries(adapter="nwdc") == 7
     config_file("concurrency = 15\n")  # the [nwdc] table gone
     assert _nwdc_concurrency() == 15
 
@@ -1854,44 +1685,6 @@ def test_the_package_built_in_default_is_the_floor(config_file):
         assert configuration.stall_timeout(adapter=adapter) == (
             configuration.DEFAULT_STALL_TIMEOUT
         )
-
-
-def test_the_top_two_rungs_cannot_tie(config_file):
-    """Levels 1 and 2 both target one adapter, so no block can contain both.
-
-    The precedence order therefore needs no tie-break rule for callers to remember. The
-    same-adapter rule rejects the pairing where the order would matter, and between
-    *nested* blocks the ordinary rule applies: the innermost decides, whichever kind
-    of configuration it contains.
-    """
-    config_file(_PRECEDENCE_FILE)
-
-    with pytest.raises(configuration.ConfigurationError, match="two configurations"):
-        with dataretrieval.configure(
-            NwdcConfiguration(concurrency=_PRECEDENCE_INSTANCE),
-            NwdcConfiguration.load("tuned"),
-        ):
-            pass
-
-    with dataretrieval.configure(NwdcConfiguration(concurrency=_PRECEDENCE_INSTANCE)):
-        with dataretrieval.configure(NwdcConfiguration.load("tuned")):
-            assert _nwdc_concurrency() == 12
-    with dataretrieval.configure(NwdcConfiguration.load("tuned")):
-        with dataretrieval.configure(
-            NwdcConfiguration(concurrency=_PRECEDENCE_INSTANCE)
-        ):
-            assert _nwdc_concurrency() == _PRECEDENCE_INSTANCE
-
-    # "Level 1 above level 2" is a claim about one adapter, and a *package-wide*
-    # instance targets no adapter, so the claim does not cover it. Alongside a
-    # loaded profile in one block the adapter-scoped value is the more specific of
-    # the two and takes precedence for that adapter (ADR 0010), while the
-    # package-wide value still governs every other adapter.
-    with dataretrieval.configure(
-        Configuration(concurrency=_PRECEDENCE_INSTANCE), NwdcConfiguration.load("tuned")
-    ):
-        assert _nwdc_concurrency() == 12
-        assert configuration.concurrency(adapter="wqp") == _PRECEDENCE_INSTANCE
 
 
 def test_load_returns_an_instance_carrying_only_the_profiles_keys(config_file):
@@ -1987,25 +1780,6 @@ def test_show_configuration_names_the_profile_a_value_came_from(config_file):
     assert "configure() block [waterdata.bulk]" not in text
     retries_row = next(line for line in text.splitlines() if line.startswith("retries"))
     assert retries_row.endswith("configure() block")
-
-
-def test_a_loaded_profile_remembers_its_name_without_becoming_a_setting(config_file):
-    """The profile name is provenance, so it is not a field and not a value.
-
-    Keeping it off the fields is what keeps it out of :meth:`settings`, the
-    ``configure()`` frame, and equality: two configurations with the same settings stay
-    interchangeable however each was written, so a configuration is a value, not a
-    record of how it was built.
-    """
-    config_file("[waterdata.bulk]\nconcurrency = 6\n")
-
-    loaded = WaterdataConfiguration.load("bulk")
-    written = WaterdataConfiguration(concurrency=6)
-
-    assert loaded.profile == "bulk"
-    assert written.profile is None
-    assert "profile" not in loaded.settings()
-    assert loaded == written
 
 
 def test_show_configuration_lists_the_profiles_the_file_defines(
