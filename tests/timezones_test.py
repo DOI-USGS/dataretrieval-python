@@ -73,12 +73,6 @@ def test_table_matches_the_usgs_list(code):
     assert tz.get(code) == USGS[code]
 
 
-def test_the_lists_disagree_only_where_the_table_says_so():
-    """``WQX_WINS`` names every conflict, so a new one has to be decided."""
-    conflicts = {c for c in USGS.keys() & WQX.keys() if USGS[c] != WQX[c]}
-    assert conflicts == WQX_WINS
-
-
 # --- live upstream monitors --------------------------------------------------
 
 

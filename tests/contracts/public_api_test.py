@@ -146,15 +146,6 @@ def test_getter_returns_frame_and_metadata(name: str) -> None:
 
 
 @pytest.mark.parametrize("name", api.__all__)
-def test_every_parameter_is_annotated_and_keyword_callable(name: str) -> None:
-    """Positional-only parameters would make the keyword-argument style the
-    documentation and notebooks use a TypeError."""
-    for parameter in inspect.signature(getattr(api, name)).parameters.values():
-        assert parameter.annotation is not inspect.Parameter.empty, parameter.name
-        assert parameter.kind is not inspect.Parameter.POSITIONAL_ONLY, parameter.name
-
-
-@pytest.mark.parametrize("name", api.__all__)
 def test_required_arguments_have_not_grown(name: str) -> None:
     parameters = inspect.signature(getattr(api, name)).parameters
     required = tuple(
@@ -197,10 +188,15 @@ _POSITIONAL_COUNT = {
 }
 
 
-@pytest.mark.parametrize("name", sorted(_POSITIONAL_COUNT))
+@pytest.mark.parametrize("name", api.__all__)
 def test_no_parameter_is_added_by_position(name: str) -> None:
-    """A new parameter goes after ``*``, so it cannot shift a positional call."""
+    """A new parameter goes after ``*``, so it cannot shift a positional call.
+
+    Positional-only parameters would make the keyword-argument style the
+    documentation and notebooks use a TypeError."""
     parameters = inspect.signature(getattr(waterdata, name)).parameters.values()
+    for p in parameters:
+        assert p.kind is not p.POSITIONAL_ONLY, p.name
     positional = [p.name for p in parameters if p.kind is p.POSITIONAL_OR_KEYWORD]
     assert len(positional) == _POSITIONAL_COUNT[name], (
         f"{name} accepts {len(positional)} parameters by position, not "

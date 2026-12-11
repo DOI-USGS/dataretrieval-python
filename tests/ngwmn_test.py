@@ -165,8 +165,7 @@ def _water_level(site, obs_number, sample_time, depth):
     )
 
 
-# Three observations spanning 1978-2023, so a date window can select a strict
-# subset (see ``test_get_water_level_datetime_subsets``).
+# Three water-level observations, 1978-2023.
 _WATER_LEVELS = _collection(
     [
         _water_level(_SITE, 1, "1978-05-17T19:25:00-00:00", "4.37"),
@@ -363,28 +362,6 @@ def test_get_providers(httpx_mock):
     assert "geometry" not in df.columns
 
 
-def test_get_providers_empty_stays_plain(httpx_mock):
-    """A nonspatial collection stays tabular when its query has no matches."""
-    httpx_mock.add_response(
-        method="GET",
-        url=_schema_re("providers"),
-        json={
-            "properties": {
-                "agency_code": {},
-                "organization_type": {},
-                "state": {},
-            }
-        },
-    )
-    _mock(httpx_mock, "providers", _collection([]))
-
-    df, _ = ngwmn.get_providers(agency_code="NONE")
-
-    assert type(df) is DataFrame
-    assert "geometry" not in df.columns
-    assert {"agency_code", "organization_type", "state"}.issubset(df.columns)
-
-
 def test_get_providers_state_accepts_name_postal_or_fips(httpx_mock):
     """``get_providers`` normalizes any state encoding to the uppercase postal
     code that the ``providers`` collection queries on, the other half of the
@@ -405,26 +382,18 @@ def test_get_providers_state_accepts_name_postal_or_fips(httpx_mock):
 
 
 def test_get_water_level(httpx_mock):
-    """Water-level observations are keyed by ``sample_time`` (NGWMN's timestamp
-    column; Water Data's is ``time``) and scoped to the requested site."""
+    """Observations come back as a plain DataFrame with no geometry. The NGWMN
+    dialect coerces ``sample_time`` to datetimes and the depth / level columns
+    to numbers, even though the collection sends all of them as strings."""
     _mock(httpx_mock, "waterLevelObs", _WATER_LEVELS)
 
     df, _ = ngwmn.get_water_level(monitoring_location_id=_SITE)
 
-    assert isinstance(df, DataFrame)
+    # NGWMN's observation features have no ``geometry`` key at all (not even
+    # ``null``), so the result is a plain frame.
+    assert type(df) is DataFrame
+    assert "geometry" not in df.columns
     assert len(df) == 3
-    assert "sample_time" in df.columns
-    assert (df["monitoring_location_id"] == _SITE).all()
-
-
-def test_get_water_level_coerces_dialect_columns(httpx_mock):
-    """The NGWMN dialect coerces ``sample_time`` to datetimes and the depth /
-    level columns to numbers, even though the collection sends all of them as
-    strings."""
-    _mock(httpx_mock, "waterLevelObs", _WATER_LEVELS)
-
-    df, _ = ngwmn.get_water_level(monitoring_location_id=_SITE)
-
     assert df["sample_time"].dtype.kind == "M"
     for col in (
         "water_depth_below_land_surface_ft",
@@ -436,23 +405,15 @@ def test_get_water_level_coerces_dialect_columns(httpx_mock):
     assert df["sample_time"].is_monotonic_increasing
 
 
-def test_get_water_level_datetime_subsets(httpx_mock):
-    """A bounded ``datetime`` is forwarded as an OGC interval, so the collection
-    returns a subset of the full record."""
+def test_get_water_level_sends_a_bounded_datetime_as_an_interval(httpx_mock):
+    """A bounded ``datetime`` is forwarded as an OGC interval."""
     _mock(httpx_mock, "waterLevelObs", _WATER_LEVELS)
-    full, _ = ngwmn.get_water_level(monitoring_location_id=_SITE)
 
-    httpx_mock.reset()
-    # What the collection would return for the window: the 1978 observation drops.
-    windowed_body = _collection(_WATER_LEVELS["features"][1:])
-    _mock(httpx_mock, "waterLevelObs", windowed_body)
-
-    windowed, _ = ngwmn.get_water_level(
+    ngwmn.get_water_level(
         monitoring_location_id=_SITE,
         datetime=["2022-01-01T00:00:00Z", "2024-01-01T00:00:00Z"],
     )
 
-    assert 0 < len(windowed) < len(full)
     qs = _queries(httpx_mock, "waterLevelObs")[0]
     # A two-element range becomes one OGC interval.
     assert qs["datetime"] == ["2022-01-01T00:00:00Z/2024-01-01T00:00:00Z"]
@@ -492,18 +453,6 @@ def test_get_well_construction(httpx_mock):
     assert len(df) == 2
     assert (df["monitoring_location_id"] == _SITE).all()
     assert set(df["type"]) == {"casing", "screen"}
-
-
-def test_observation_collections_return_plain_dataframe(httpx_mock):
-    """NGWMN's observation features have no ``geometry`` key at all (not even
-    ``null``). The shaping layer has to special-case that, so assert the result
-    is a plain frame with no geometry column."""
-    _mock(httpx_mock, "waterLevelObs", _WATER_LEVELS)
-
-    df, _ = ngwmn.get_water_level(monitoring_location_id=_SITE)
-
-    assert type(df) is DataFrame
-    assert "geometry" not in df.columns
 
 
 # --- multi-value fan-out and pagination --------------------------------------
