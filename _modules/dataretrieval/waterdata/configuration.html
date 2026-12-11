@@ -5,14 +5,14 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dataretrieval.waterdata.configuration &mdash; dataretrieval 0.1.dev1+g0f572575f documentation</title>
+  <title>dataretrieval.waterdata.configuration &mdash; dataretrieval 0.1.dev1+gfe38b0065 documentation</title>
       <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../../_static/documentation_options.js?v=71da97a9"></script>
+      <script src="../../../_static/documentation_options.js?v=c7506100"></script>
       <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -85,20 +85,25 @@
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Iterator</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">AbstractContextManager</span><span class="p">,</span> <span class="n">contextmanager</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">ClassVar</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">dataretrieval._deprecation</span><span class="w"> </span><span class="kn">import</span> <span class="n">REMOVALS</span><span class="p">,</span> <span class="n">warn_deprecated</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataretrieval.configuration</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">BaseConfiguration</span><span class="p">,</span>
     <span class="n">_Chunked</span><span class="p">,</span>
     <span class="n">_Concurrent</span><span class="p">,</span>
+    <span class="n">_package_target_chunks</span><span class="p">,</span>
     <span class="n">_Redirectable</span><span class="p">,</span>
     <span class="n">_register</span><span class="p">,</span>
     <span class="n">_Retrying</span><span class="p">,</span>
+    <span class="n">_target_chunks_block</span><span class="p">,</span>
     <span class="n">_Versioned</span><span class="p">,</span>
 <span class="p">)</span>
 
-<span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"WaterdataConfiguration"</span><span class="p">]</span>
+<span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"WaterdataConfiguration"</span><span class="p">,</span> <span class="s2">"parallel_chunks"</span><span class="p">,</span> <span class="s2">"target_chunks"</span><span class="p">]</span>
 
 
 <div class="viewcode-block" id="WaterdataConfiguration">
@@ -139,8 +144,8 @@
 <span class="sd">        version's columns as the service sends them.</span>
 <span class="sd">    concurrency : int or str, optional</span>
 <span class="sd">        Maximum number of chunks fetched concurrently, or ``"unbounded"``.</span>
-<span class="sd">    parallel_chunks : int, optional</span>
-<span class="sd">        The maximum number of chunks to split a multi-value query into. Each</span>
+<span class="sd">    target_chunks : int, optional</span>
+<span class="sd">        The number of chunks to aim for when splitting a multi-value query. Each</span>
 <span class="sd">        chunk counts against the rate limit, so raise it only for large queries.</span>
 <span class="sd">    """</span>
 
@@ -155,6 +160,122 @@
 
 
 <span class="n">_register</span><span class="p">(</span><span class="n">WaterdataConfiguration</span><span class="p">)</span>
+
+
+<div class="viewcode-block" id="target_chunks">
+<a class="viewcode-back" href="../../../reference/waterdata.html#dataretrieval.waterdata.target_chunks">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">target_chunks</span><span class="p">(</span><span class="n">n</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AbstractContextManager</span><span class="p">[</span><span class="kc">None</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Split the Water Data getters' multi-value queries into about ``n`` chunks.</span>
+
+<span class="sd">    Applies to the Water Data calls inside the ``with`` block. By default a getter</span>
+<span class="sd">    splits a query only as far as the service's ~8 KB limit on request size (URL</span>
+<span class="sd">    and body together) requires, so the plan has the fewest chunks that fit.</span>
+<span class="sd">    Large queries benefit from more</span>
+<span class="sd">    chunks. Because every chunk paginates, a finer split costs little or no extra</span>
+<span class="sd">    quota *as long as each chunk still spans many pages*: a request for ten states</span>
+<span class="sd">    takes nearly as many pages as ten requests for one state each. When a split</span>
+<span class="sd">    leaves each chunk only a page or two, its partial final page is extra, so finer</span>
+<span class="sd">    chunks do add some requests. This context manager requests the finer split for</span>
+<span class="sd">    a query the caller knows is large. The result is roughly the same pages in</span>
+<span class="sd">    more, smaller chunks. With smaller chunks, the progress line advances in</span>
+<span class="sd">    smaller steps, the work is distributed more evenly across the concurrent</span>
+<span class="sd">    requests, and a retry or resume repeats less.</span>
+
+<span class="sd">    A per-call setting that applies inside a ``with`` block, with no environment</span>
+<span class="sd">    variable (ADR 0009). Outside any block the getters use the conservative default. It</span>
+<span class="sd">    applies only to Water Data calls; :func:`dataretrieval.ngwmn.target_chunks`</span>
+<span class="sd">    sets it for NGWMN calls, and a call to any other adapter ignores it.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    n : int</span>
+<span class="sd">        The number of chunks to aim for across the whole call: a positive integer</span>
+<span class="sd">        such as ``2``, ``8``, or ``32``. It counts the plan's *total* chunks (the</span>
+<span class="sd">        cartesian product across every multi-value argument), so several</span>
+<span class="sd">        multi-value arguments cannot multiply past it. The planner makes fewer</span>
+<span class="sd">        chunks when no further split fits: it stops at one chunk per value, and</span>
+<span class="sd">        with several multi-value arguments whole splits may not reach ``n``</span>
+<span class="sd">        exactly. It makes more when the byte limit alone requires more.</span>
+<span class="sd">        ``n=1`` requests no extra splitting.</span>
+
+<span class="sd">        Each chunk fetches at least one page, so each counts as at least one</span>
+<span class="sd">        request against your hourly rate limit, and a larger ``n`` uses more</span>
+<span class="sd">        quota. How many chunks run concurrently is capped separately by</span>
+<span class="sd">        the ``concurrency`` setting (default 32), so an ``n`` beyond that</span>
+<span class="sd">        adds quota without adding concurrency; the useful range is roughly</span>
+<span class="sd">        ``2`` up to the effective ``concurrency``.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    contextlib.AbstractContextManager</span>
+<span class="sd">        A context manager to use in a ``with`` statement.</span>
+
+<span class="sd">    Raises</span>
+<span class="sd">    ------</span>
+<span class="sd">    ValueError</span>
+<span class="sd">        If ``n`` is not a positive integer. Raised on ``with`` entry, before</span>
+<span class="sd">        any request is issued.</span>
+
+<span class="sd">    Notes</span>
+<span class="sd">    -----</span>
+<span class="sd">    Splitting further has the same consequences as the byte-limit chunking the</span>
+<span class="sd">    getters already do for oversized requests; opting in applies them to a</span>
+<span class="sd">    request that would otherwise be a single call:</span>
+
+<span class="sd">    - ``max_rows``: each chunk paginates up to ``max_rows`` rows</span>
+<span class="sd">      independently, then the combined result is sorted and truncated to</span>
+<span class="sd">      ``max_rows``. So a call with ``max_rows`` set returns a *different*</span>
+<span class="sd">      (though still valid and deterministically sorted) row set inside a</span>
+<span class="sd">      ``target_chunks`` block than without one. The cap applies to the</span>
+<span class="sd">      union of the chunks. Do not combine a small</span>
+<span class="sd">      ``max_rows`` preview with ``target_chunks`` if you need exactly the</span>
+<span class="sd">      rows the unsplit call would return.</span>
+<span class="sd">    - Resumability: a single request either fully succeeds or fully fails,</span>
+<span class="sd">      but a split call can fail partway (e.g. a mid-call rate-limit) and</span>
+<span class="sd">      raise a resumable :class:`~dataretrieval.interruptions.ChunkInterrupted`</span>
+<span class="sd">      (or ``QuotaExhausted``) with the completed chunks. Finish the</span>
+<span class="sd">      call with ``exc.call.resume()``.</span>
+<span class="sd">    - Cross-chunk deduplication keys on the feature ``id``; features</span>
+<span class="sd">      with no ``id`` cannot be deduplicated, so overlapping filter clauses</span>
+<span class="sd">      split across chunks may yield duplicate rows.</span>
+
+<span class="sd">    Examples</span>
+<span class="sd">    --------</span>
+<span class="sd">    &gt;&gt;&gt; from dataretrieval import waterdata</span>
+<span class="sd">    &gt;&gt;&gt; with waterdata.target_chunks(32):</span>
+<span class="sd">    ...     df, md = waterdata.get_daily(</span>
+<span class="sd">    ...         monitoring_location_id=many_sites, parameter_code="00060"</span>
+<span class="sd">    ...     )  # doctest: +SKIP</span>
+<span class="sd">    """</span>
+    <span class="k">return</span> <span class="n">_target_chunks_block</span><span class="p">(</span>
+        <span class="n">n</span><span class="p">,</span> <span class="n">scope</span><span class="o">=</span><span class="n">WaterdataConfiguration</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s2">"waterdata.target_chunks(n)"</span>
+    <span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="parallel_chunks">
+<a class="viewcode-back" href="../../../reference/waterdata.html#dataretrieval.waterdata.parallel_chunks">[docs]</a>
+<span class="nd">@contextmanager</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">parallel_chunks</span><span class="p">(</span><span class="n">n</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Iterator</span><span class="p">[</span><span class="kc">None</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Deprecated name for :func:`target_chunks`.</span>
+
+<span class="sd">    It keeps the old name's effect until its removal (ADR 0015): it sets the value</span>
+<span class="sd">    package-wide, so it also applies to NGWMN calls in the block, where</span>
+<span class="sd">    :func:`target_chunks` applies to Water Data calls alone. Use</span>
+<span class="sd">    ``waterdata.target_chunks(n)``, and ``ngwmn.target_chunks(n)`` for NGWMN</span>
+<span class="sd">    calls.</span>
+<span class="sd">    """</span>
+    <span class="n">warn_deprecated</span><span class="p">(</span>
+        <span class="s2">"`waterdata.parallel_chunks`"</span><span class="p">,</span>
+        <span class="n">replacement</span><span class="o">=</span><span class="p">(</span>
+            <span class="s2">"`waterdata.target_chunks`, and `ngwmn.target_chunks` for NGWMN calls"</span>
+        <span class="p">),</span>
+        <span class="n">removal</span><span class="o">=</span><span class="n">REMOVALS</span><span class="p">[</span><span class="s2">"parallel_chunks"</span><span class="p">],</span>
+        <span class="n">stacklevel</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span>
+    <span class="p">)</span>
+    <span class="k">with</span> <span class="n">_package_target_chunks</span><span class="p">(</span><span class="n">n</span><span class="p">):</span>
+        <span class="k">yield</span></div>
+
 </pre></div>
 
            </div>

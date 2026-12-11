@@ -5,14 +5,14 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dataretrieval._configuration_core &mdash; dataretrieval 0.1.dev1+g0f572575f documentation</title>
+  <title>dataretrieval._configuration_core &mdash; dataretrieval 0.1.dev1+gfe38b0065 documentation</title>
       <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../_static/documentation_options.js?v=71da97a9"></script>
+      <script src="../../_static/documentation_options.js?v=c7506100"></script>
       <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -92,7 +92,7 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">stat</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Mapping</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span><span class="p">,</span> <span class="n">field</span><span class="p">,</span> <span class="n">fields</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">InitVar</span><span class="p">,</span> <span class="n">dataclass</span><span class="p">,</span> <span class="n">field</span><span class="p">,</span> <span class="n">fields</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">functools</span><span class="w"> </span><span class="kn">import</span> <span class="n">partial</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">numbers</span><span class="w"> </span><span class="kn">import</span> <span class="n">Integral</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
@@ -100,6 +100,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">ClassVar</span><span class="p">,</span> <span class="n">Self</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataretrieval._ambient</span><span class="w"> </span><span class="kn">import</span> <span class="n">Ambient</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">dataretrieval._deprecation</span><span class="w"> </span><span class="kn">import</span> <span class="n">REMOVALS</span><span class="p">,</span> <span class="n">warn_deprecated</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataretrieval.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">ConfigurationError</span>
 
 <span class="c1">#: Settings only an adapter's configuration can include, because they name one</span>
@@ -114,16 +115,21 @@
 <span class="c1">#: the configuration file raises ``ConfigurationError`` (ADR 0011).</span>
 <span class="n">BLOCK_ONLY_SETTINGS</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"base_url"</span><span class="p">,)</span>
 
+<span class="c1">#: Settings renamed under a deprecation, old name to new (ADR 0015). A configuration</span>
+<span class="c1">#: class and the configuration file both accept the old name, warn, and store the</span>
+<span class="c1">#: value under the new one, so no code downstream of them receives the old name.</span>
+<span class="n">RENAMED_SETTINGS</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"parallel_chunks"</span><span class="p">:</span> <span class="s2">"target_chunks"</span><span class="p">}</span>
+
 <span class="c1">#: Environment variable backing a setting (precedence step 2).</span>
 <span class="c1">#:</span>
-<span class="c1">#: Not every setting has one. ``parallel_chunks`` has none, because it splits a</span>
+<span class="c1">#: Not every setting has one. ``target_chunks`` has none, because it splits a</span>
 <span class="c1">#: query into more chunks, each of which uses rate-limit quota, and</span>
-<span class="c1">#: ``dataretrieval.parallel_chunks`` documents why that must stay a deliberate choice</span>
-<span class="c1">#: rather than a process-wide default. An environment variable is process-wide and</span>
-<span class="c1">#: implicit: exported once in a shell profile, inherited by every subprocess,</span>
-<span class="c1">#: invisible at the call site. A config-file entry is written deliberately and appears</span>
-<span class="c1">#: in :func:`show_configuration`, so the file and :func:`configure` block are the only</span>
-<span class="c1">#: sources for it.</span>
+<span class="c1">#: ``dataretrieval.waterdata.target_chunks`` documents why that must stay a</span>
+<span class="c1">#: deliberate choice rather than a process-wide default. An environment variable</span>
+<span class="c1">#: is process-wide and implicit: exported once in a shell profile, inherited by</span>
+<span class="c1">#: every subprocess, invisible at the call site. A config-file entry is written</span>
+<span class="c1">#: deliberately and appears in :func:`show_configuration`, so the file and</span>
+<span class="c1">#: :func:`configure` block are the only sources for it.</span>
 <span class="n">ENV_VARS</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span>
     <span class="s2">"api_key"</span><span class="p">:</span> <span class="s2">"API_USGS_PAT"</span><span class="p">,</span>
     <span class="s2">"concurrency"</span><span class="p">:</span> <span class="s2">"API_USGS_CONCURRENT"</span><span class="p">,</span>
@@ -158,17 +164,17 @@
 <span class="c1">#: Settings that warn when written at the top level of the file, and the warning</span>
 <span class="c1">#: text. Declared as data, beside the other per-setting policies (``ENV_VARS``,</span>
 <span class="c1">#: ``_REFUSED_ENV_VARS``, ``_BLANK_MEANS_SET``, ``_VALIDATORS``, ``_DISPLAYS``),</span>
-<span class="c1">#: so what is special about ``parallel_chunks`` can be read from this block and</span>
+<span class="c1">#: so what is special about ``target_chunks`` can be read from this block and</span>
 <span class="c1">#: a second setting that uses quota is a row here.</span>
 <span class="c1">#:</span>
 <span class="c1">#: Top level only: a value in a ``[&lt;adapter&gt;.&lt;name&gt;]`` table is opt-in per run,</span>
 <span class="c1">#: which is the scope a setting that uses quota should have.</span>
 <span class="n">_WARN_AT_TOP_LEVEL</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span>
-    <span class="s2">"parallel_chunks"</span><span class="p">:</span> <span class="p">(</span>
-        <span class="sa">f</span><span class="s2">"'parallel_chunks' at </span><span class="si">{</span><span class="n">_TOP_LEVEL</span><span class="si">}</span><span class="s2"> applies to every query in every "</span>
+    <span class="s2">"target_chunks"</span><span class="p">:</span> <span class="p">(</span>
+        <span class="sa">f</span><span class="s2">"'target_chunks' at </span><span class="si">{</span><span class="n">_TOP_LEVEL</span><span class="si">}</span><span class="s2"> applies to every query in every "</span>
         <span class="s2">"process and spends rate-limit quota. Prefer a [&lt;adapter&gt;.&lt;name&gt;] "</span>
-        <span class="s2">"table selected per run, or the dataretrieval.parallel_chunks(n) "</span>
-        <span class="s2">"block for a single call."</span>
+        <span class="s2">"table selected per run, or a waterdata.target_chunks(n) or "</span>
+        <span class="s2">"ngwmn.target_chunks(n) block for a single call."</span>
     <span class="p">),</span>
 <span class="p">}</span>
 
@@ -177,7 +183,7 @@
 <span class="c1"># anyone who configures nothing.</span>
 <span class="n">DEFAULT_CONCURRENCY</span> <span class="o">=</span> <span class="mi">32</span>
 <span class="n">DEFAULT_RETRIES</span> <span class="o">=</span> <span class="mi">4</span>
-<span class="n">DEFAULT_PARALLEL_CHUNKS</span> <span class="o">=</span> <span class="mi">1</span>
+<span class="n">DEFAULT_TARGET_CHUNKS</span> <span class="o">=</span> <span class="mi">1</span>
 <span class="n">DEFAULT_STALL_TIMEOUT</span> <span class="o">=</span> <span class="mf">60.0</span>
 <span class="n">CONCURRENCY_UNBOUNDED</span> <span class="o">=</span> <span class="s2">"unbounded"</span>
 
@@ -514,13 +520,48 @@
     <span class="n">concurrency</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">_UNSET</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_apply_rename</span><span class="p">(</span><span class="n">config</span><span class="p">:</span> <span class="n">BaseConfiguration</span><span class="p">,</span> <span class="n">old</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">value</span><span class="p">:</span> <span class="nb">object</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Store a value passed under a deprecated setting name under its new name.</span>
+
+<span class="sd">    Called from ``__post_init__`` before values are validated, so the value is</span>
+<span class="sd">    checked by the new setting's grammar. Passing both names raises</span>
+<span class="sd">    ``TypeError``, as Python does for an argument given twice and as</span>
+<span class="sd">    ``_accept_legacy_kwargs`` does for a getter's renamed parameter.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">value</span> <span class="ow">is</span> <span class="n">_UNSET</span><span class="p">:</span>
+        <span class="k">return</span>
+    <span class="n">new</span> <span class="o">=</span> <span class="n">RENAMED_SETTINGS</span><span class="p">[</span><span class="n">old</span><span class="p">]</span>
+    <span class="bp">cls</span> <span class="o">=</span> <span class="nb">type</span><span class="p">(</span><span class="n">config</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span>
+    <span class="k">if</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">config</span><span class="p">,</span> <span class="n">new</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="n">_UNSET</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="bp">cls</span><span class="si">}</span><span class="s2">() got both </span><span class="si">{</span><span class="n">old</span><span class="si">}</span><span class="s2">= and </span><span class="si">{</span><span class="n">new</span><span class="si">}</span><span class="s2">=, and </span><span class="si">{</span><span class="n">old</span><span class="si">}</span><span class="s2">= is the deprecated "</span>
+            <span class="sa">f</span><span class="s2">"name of </span><span class="si">{</span><span class="n">new</span><span class="si">}</span><span class="s2">=. Pass only </span><span class="si">{</span><span class="n">new</span><span class="si">}</span><span class="s2">=."</span>
+        <span class="p">)</span>
+    <span class="c1"># Frames: warn_deprecated, this function, __post_init__, the generated</span>
+    <span class="c1"># __init__, then the caller's line.</span>
+    <span class="n">warn_deprecated</span><span class="p">(</span>
+        <span class="sa">f</span><span class="s2">"`</span><span class="si">{</span><span class="n">old</span><span class="si">}</span><span class="s2">=` in </span><span class="si">{</span><span class="bp">cls</span><span class="si">}</span><span class="s2">()"</span><span class="p">,</span>
+        <span class="n">replacement</span><span class="o">=</span><span class="sa">f</span><span class="s2">"`</span><span class="si">{</span><span class="n">new</span><span class="si">}</span><span class="s2">=`"</span><span class="p">,</span>
+        <span class="n">removal</span><span class="o">=</span><span class="n">REMOVALS</span><span class="p">[</span><span class="n">old</span><span class="p">],</span>
+        <span class="n">stacklevel</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span>
+    <span class="p">)</span>
+    <span class="nb">object</span><span class="o">.</span><span class="fm">__setattr__</span><span class="p">(</span><span class="n">config</span><span class="p">,</span> <span class="n">new</span><span class="p">,</span> <span class="n">value</span><span class="p">)</span>
+
+
 <span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-<span class="k">class</span><span class="w"> </span><span class="nc">_Chunked</span><span class="p">:</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">_Chunked</span><span class="p">(</span><span class="n">BaseConfiguration</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""An adapter whose queries divide into chunks, which the caller may ask</span>
 <span class="sd">    to split further.</span>
 <span class="sd">    """</span>
 
-    <span class="n">parallel_chunks</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">_UNSET</span>
+    <span class="n">target_chunks</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">_UNSET</span>
+    <span class="c1">#: Deprecated name of ``target_chunks`` (ADR 0015). An ``InitVar``, so it is</span>
+    <span class="c1">#: accepted by the constructor but is not a field or a setting.</span>
+    <span class="n">parallel_chunks</span><span class="p">:</span> <span class="n">InitVar</span><span class="p">[</span><span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]</span> <span class="o">=</span> <span class="n">_UNSET</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">__post_init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">parallel_chunks</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">_apply_rename</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"parallel_chunks"</span><span class="p">,</span> <span class="n">parallel_chunks</span><span class="p">)</span>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">__post_init__</span><span class="p">()</span>
 
 
 <div class="viewcode-block" id="Configuration">
@@ -548,11 +589,13 @@
 <span class="sd">    progress : bool or str, optional</span>
 <span class="sd">        Whether to draw the progress line. ``None`` leaves the automatic</span>
 <span class="sd">        behavior (on for a TTY or Jupyter kernel, off otherwise).</span>
-<span class="sd">    parallel_chunks : int, optional</span>
-<span class="sd">        The maximum number of chunks to split a multi-value query into; the</span>
-<span class="sd">        URL byte limit can still require more. :func:`dataretrieval.parallel_chunks`</span>
-<span class="sd">        overrides it for one call. Each chunk uses rate-limit quota, so raise</span>
-<span class="sd">        it only for large queries.</span>
+<span class="sd">    target_chunks : int, optional</span>
+<span class="sd">        The number of chunks to aim for when splitting a multi-value query. The</span>
+<span class="sd">        planner makes fewer when no further split fits, and more when the byte</span>
+<span class="sd">        limit requires more. :func:`dataretrieval.waterdata.target_chunks`</span>
+<span class="sd">        and :func:`dataretrieval.ngwmn.target_chunks` override it for one</span>
+<span class="sd">        adapter's calls in a block. Each chunk uses rate-limit quota, so raise it</span>
+<span class="sd">        only for large queries.</span>
 <span class="sd">    stall_timeout : float, optional</span>
 <span class="sd">        Seconds a call may go without receiving *any* data before retrying stops</span>
 <span class="sd">        and the failure is raised. Bounds the wall-clock time lost to a dead</span>
@@ -577,8 +620,14 @@
     <span class="n">concurrency</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">_UNSET</span>
     <span class="n">retries</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">_UNSET</span>
     <span class="n">progress</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">|</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">_UNSET</span>
-    <span class="n">parallel_chunks</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">_UNSET</span>
-    <span class="n">stall_timeout</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">_UNSET</span></div>
+    <span class="n">target_chunks</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">_UNSET</span>
+    <span class="n">stall_timeout</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">_UNSET</span>
+    <span class="c1">#: Deprecated name of ``target_chunks`` (ADR 0015); see :class:`_Chunked`.</span>
+    <span class="n">parallel_chunks</span><span class="p">:</span> <span class="n">InitVar</span><span class="p">[</span><span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]</span> <span class="o">=</span> <span class="n">_UNSET</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">__post_init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">parallel_chunks</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">_apply_rename</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"parallel_chunks"</span><span class="p">,</span> <span class="n">parallel_chunks</span><span class="p">)</span>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">__post_init__</span><span class="p">()</span></div>
 
 
 
@@ -862,7 +911,7 @@
     <span class="s2">"progress"</span><span class="p">:</span> <span class="n">_coerce_progress</span><span class="p">,</span>
     <span class="s2">"concurrency"</span><span class="p">:</span> <span class="n">_coerce_concurrency</span><span class="p">,</span>
     <span class="s2">"retries"</span><span class="p">:</span> <span class="n">_coerce_count</span><span class="p">,</span>
-    <span class="s2">"parallel_chunks"</span><span class="p">:</span> <span class="n">_coerce_count</span><span class="p">,</span>
+    <span class="s2">"target_chunks"</span><span class="p">:</span> <span class="n">_coerce_count</span><span class="p">,</span>
     <span class="s2">"stall_timeout"</span><span class="p">:</span> <span class="n">_coerce_seconds</span><span class="p">,</span>
 <span class="p">}</span>
 
@@ -1024,8 +1073,8 @@
 <span class="c1"># bound (say ``minimum``) cannot leave a ``configure()`` block validating</span>
 <span class="c1"># against different rules than the value it later resolves.</span>
 <span class="n">_parse_retries</span> <span class="o">=</span> <span class="n">partial</span><span class="p">(</span><span class="n">_parse_int</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="n">DEFAULT_RETRIES</span><span class="p">,</span> <span class="n">minimum</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
-<span class="n">_parse_parallel_chunks</span> <span class="o">=</span> <span class="n">partial</span><span class="p">(</span>
-    <span class="n">_parse_int</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="n">DEFAULT_PARALLEL_CHUNKS</span><span class="p">,</span> <span class="n">minimum</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">examples</span><span class="o">=</span><span class="s2">"2, 8, 32"</span>
+<span class="n">_parse_target_chunks</span> <span class="o">=</span> <span class="n">partial</span><span class="p">(</span>
+    <span class="n">_parse_int</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="n">DEFAULT_TARGET_CHUNKS</span><span class="p">,</span> <span class="n">minimum</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">examples</span><span class="o">=</span><span class="s2">"2, 8, 32"</span>
 <span class="p">)</span>
 
 <span class="c1">#: Per-setting validators used for eager configuration and TOML validation.</span>
@@ -1033,7 +1082,7 @@
     <span class="s2">"concurrency"</span><span class="p">:</span> <span class="n">_parse_concurrency</span><span class="p">,</span>
     <span class="s2">"retries"</span><span class="p">:</span> <span class="n">_parse_retries</span><span class="p">,</span>
     <span class="s2">"progress"</span><span class="p">:</span> <span class="n">partial</span><span class="p">(</span><span class="n">_parse_progress</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span>
-    <span class="s2">"parallel_chunks"</span><span class="p">:</span> <span class="n">_parse_parallel_chunks</span><span class="p">,</span>
+    <span class="s2">"target_chunks"</span><span class="p">:</span> <span class="n">_parse_target_chunks</span><span class="p">,</span>
     <span class="s2">"stall_timeout"</span><span class="p">:</span> <span class="n">_parse_seconds</span><span class="p">,</span>
     <span class="s2">"base_url"</span><span class="p">:</span> <span class="n">_parse_base_url</span><span class="p">,</span>
     <span class="s2">"api_version"</span><span class="p">:</span> <span class="n">_parse_api_version</span><span class="p">,</span>
@@ -1340,6 +1389,7 @@
             <span class="c1"># :func:`_named_profile` rejects a table inside a profile, so a</span>
             <span class="c1"># sub-table here is always a profile.</span>
             <span class="k">continue</span>
+        <span class="n">key</span> <span class="o">=</span> <span class="n">_current_name</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">table</span><span class="p">,</span> <span class="n">path</span><span class="p">,</span> <span class="n">where</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">BLOCK_ONLY_SETTINGS</span><span class="p">:</span>
             <span class="c1"># Rejected from the file wherever it appears. A file that</span>
             <span class="c1"># redirects a data-retrieval library to another host is a</span>
@@ -1360,6 +1410,30 @@
             <span class="k">continue</span>
         <span class="n">out</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="n">value</span>
     <span class="k">return</span> <span class="n">out</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_current_name</span><span class="p">(</span><span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">table</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">where</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Return the setting a file key names, warning if it is a deprecated name.</span>
+
+<span class="sd">    A deprecated name in :data:`RENAMED_SETTINGS` resolves to its new name. A</span>
+<span class="sd">    table that writes both raises, because the two would compete for one</span>
+<span class="sd">    setting (ADR 0015).</span>
+<span class="sd">    """</span>
+    <span class="n">new</span> <span class="o">=</span> <span class="n">RENAMED_SETTINGS</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">new</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">key</span>
+    <span class="k">if</span> <span class="n">new</span> <span class="ow">in</span> <span class="n">table</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">ConfigurationError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">key</span><span class="si">!r}</span><span class="s2"> and </span><span class="si">{</span><span class="n">new</span><span class="si">!r}</span><span class="s2"> at </span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2"> name one setting, "</span>
+            <span class="sa">f</span><span class="s2">"and </span><span class="si">{</span><span class="n">key</span><span class="si">!r}</span><span class="s2"> is the deprecated name. Keep only </span><span class="si">{</span><span class="n">new</span><span class="si">!r}</span><span class="s2">."</span>
+        <span class="p">)</span>
+    <span class="n">warn_deprecated</span><span class="p">(</span>
+        <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">key</span><span class="si">!r}</span><span class="s2"> at </span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+        <span class="n">replacement</span><span class="o">=</span><span class="nb">repr</span><span class="p">(</span><span class="n">new</span><span class="p">),</span>
+        <span class="n">removal</span><span class="o">=</span><span class="n">REMOVALS</span><span class="p">[</span><span class="n">key</span><span class="p">],</span>
+        <span class="n">stacklevel</span><span class="o">=</span><span class="n">_WARN_STACKLEVEL</span><span class="p">,</span>
+    <span class="p">)</span>
+    <span class="k">return</span> <span class="n">new</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_reject_known_setting</span><span class="p">(</span>

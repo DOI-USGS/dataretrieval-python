@@ -1,0 +1,262 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ADR 0015: Rename parallel_chunks to target_chunks &mdash; dataretrieval 0.1.dev1+gfe38b0065 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
+
+  
+      <script src="../../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../../_static/documentation_options.js?v=c7506100"></script>
+      <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+    <script src="../../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../../genindex.html" />
+    <link rel="search" title="Search" href="../../search.html" />
+    <link rel="next" title="ADR template" href="template.html" />
+    <link rel="prev" title="ADR 0013: Distinguish the terms we define from the terms the services define" href="0013-core-and-domain-terms.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../../index.html" class="icon icon-home">
+            dataretrieval
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../../meta/installing.html">Installation Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../userguide/index.html">User Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../examples/index.html">Examples</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../index.html">Architecture</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../index.html#purpose-and-scope">Purpose and scope</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../index.html#architecture-characteristics">Architecture characteristics</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../index.html#context-view">Context view</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../index.html#composition-and-dependency-view">Composition and dependency view</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../index.html#interface-view">Interface view</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../index.html#service-return-contracts">Service return contracts</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../index.html#interaction-view">Interaction view</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../index.html#resource-and-configuration-view">Resource and configuration view</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../index.html#known-architectural-debt">Known architectural debt</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="../index.html#change-process">Change process</a><ul class="current">
+<li class="toctree-l3 current"><a class="reference internal" href="index.html">Architecture Decision Records</a><ul class="current">
+<li class="toctree-l4"><a class="reference internal" href="0000-documenting-decisions.html">ADR 0000: Record each explanation once, in the place where it belongs</a></li>
+<li class="toctree-l4"><a class="reference internal" href="0001-modular-monolith.html">ADR 0001: Retain a modular monolith with service adapters</a></li>
+<li class="toctree-l4"><a class="reference internal" href="0002-sync-api-async-internals.html">ADR 0002: Keep synchronous public APIs over async internals</a></li>
+<li class="toctree-l4"><a class="reference internal" href="0003-dependency-direction.html">ADR 0003: Direct dependencies toward stable policy</a></li>
+<li class="toctree-l4"><a class="reference internal" href="0004-error-retry-resume.html">ADR 0004: Use typed failures and bounded recovery</a></li>
+<li class="toctree-l4"><a class="reference internal" href="0005-legacy-nwis.html">ADR 0005: Quarantine and retire legacy NWIS</a></li>
+<li class="toctree-l4"><a class="reference internal" href="0006-service-neutral-transport.html">ADR 0006: Use a service-neutral transport layer</a></li>
+<li class="toctree-l4"><a class="reference internal" href="0007-adapter-facades.html">ADR 0007: Organize service adapters behind stable facades</a></li>
+<li class="toctree-l4"><a class="reference internal" href="0008-fan-out-execution.html">ADR 0008: Separate fan-out execution from chunk planning</a></li>
+<li class="toctree-l4"><a class="reference internal" href="0009-layered-configuration.html">ADR 0009: Layered configuration resolution</a></li>
+<li class="toctree-l4"><a class="reference internal" href="0010-adapter-scoped-settings.html">ADR 0010: Adapter-scoped settings</a></li>
+<li class="toctree-l4"><a class="reference internal" href="0011-configuration-profiles.html">ADR 0011: Configuration profiles, scoped to one adapter</a></li>
+<li class="toctree-l4"><a class="reference internal" href="0012-deprecation-horizons.html">ADR 0012: Announce every removal through one advisory with a published horizon</a></li>
+<li class="toctree-l4"><a class="reference internal" href="0013-core-and-domain-terms.html">ADR 0013: Distinguish the terms we define from the terms the services define</a></li>
+<li class="toctree-l4 current"><a class="current reference internal" href="#">ADR 0015: Rename parallel_chunks to target_chunks</a></li>
+<li class="toctree-l4"><a class="reference internal" href="template.html">ADR template</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../../meta/contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../meta/license.html">License and Disclaimer</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/index.html">API reference</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../../index.html">dataretrieval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../index.html">Architecture</a></li>
+          <li class="breadcrumb-item"><a href="index.html">Architecture Decision Records</a></li>
+      <li class="breadcrumb-item active">ADR 0015: Rename parallel_chunks to target_chunks</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../../_sources/architecture/decisions/0015-target-chunks.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="adr-0015-rename-parallel-chunks-to-target-chunks">
+<h1>ADR 0015: Rename parallel_chunks to target_chunks<a class="headerlink" href="#adr-0015-rename-parallel-chunks-to-target-chunks" title="Link to this heading"></a></h1>
+<section id="status">
+<h2>Status<a class="headerlink" href="#status" title="Link to this heading"></a></h2>
+<p>Proposed</p>
+</section>
+<section id="context">
+<h2>Context<a class="headerlink" href="#context" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">parallel_chunks</span></code> asks the OGC planner to split a query into <code class="docutils literal notranslate"><span class="pre">n</span></code> chunks. ADR 0009 kept the name because the context manager was already public,
+and ADR 0011 left a rename open, naming <code class="docutils literal notranslate"><span class="pre">chunk_count</span></code> and <code class="docutils literal notranslate"><span class="pre">target_chunks</span></code> as
+names that would not conflate planning with <code class="docutils literal notranslate"><span class="pre">concurrency</span></code>.</p>
+<p>The name is wrong in two ways:</p>
+<ul class="simple">
+<li><p>Nothing runs in parallel. Chunks run concurrently on one event loop, capped by
+the <code class="docutils literal notranslate"><span class="pre">concurrency</span></code> setting. <em>Parallel</em> names a different concept, and the
+glossary (<code class="docutils literal notranslate"><span class="pre">CONTEXT.md</span></code>) records <em>concurrency</em> as the term prose uses.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">n</span></code> is not a count the planner guarantees. The split stops below <code class="docutils literal notranslate"><span class="pre">n</span></code> when
+no further split fits, stops at one chunk per value, and can exceed <code class="docutils literal notranslate"><span class="pre">n</span></code> when
+the byte limit alone forces more chunks.</p></li>
+</ul>
+<p>The top-level <code class="docutils literal notranslate"><span class="pre">dataretrieval.parallel_chunks</span></code> has a second problem: only the
+Water Data and NGWMN getters read the setting, so the top-level name implies a
+package-wide effect that a <code class="docutils literal notranslate"><span class="pre">wqp</span></code>, <code class="docutils literal notranslate"><span class="pre">nwdc</span></code>, <code class="docutils literal notranslate"><span class="pre">nldi</span></code>, or <code class="docutils literal notranslate"><span class="pre">streamstats</span></code> call
+ignores (ADR 0010).</p>
+</section>
+<section id="decision">
+<h2>Decision<a class="headerlink" href="#decision" title="Link to this heading"></a></h2>
+<p>The setting is named <code class="docutils literal notranslate"><span class="pre">target_chunks</span></code> everywhere it appears:</p>
+<ul class="simple">
+<li><p>the context managers <code class="docutils literal notranslate"><span class="pre">dataretrieval.waterdata.target_chunks(n)</span></code> and
+<code class="docutils literal notranslate"><span class="pre">dataretrieval.ngwmn.target_chunks(n)</span></code>;</p></li>
+<li><p>the field of <code class="docutils literal notranslate"><span class="pre">Configuration</span></code>, <code class="docutils literal notranslate"><span class="pre">WaterdataConfiguration</span></code>, and
+<code class="docutils literal notranslate"><span class="pre">NgwmnConfiguration</span></code>;</p></li>
+<li><p>the key in the configuration file, at the top level, in an adapter’s table,
+and in a named profile;</p></li>
+<li><p>the row in <code class="docutils literal notranslate"><span class="pre">show_configuration()</span></code>.</p></li>
+</ul>
+<p><code class="docutils literal notranslate"><span class="pre">target</span></code> states what <code class="docutils literal notranslate"><span class="pre">n</span></code> is: the chunk count the planner aims for, which it
+may stop short of and which the byte limit may exceed. <code class="docutils literal notranslate"><span class="pre">chunk_count</span></code> was
+rejected because it reads as exact. <code class="docutils literal notranslate"><span class="pre">max_chunks</span></code> was rejected because the byte
+limit can exceed it.</p>
+<p>Each context manager applies to its own adapter’s calls: it enters a
+<code class="docutils literal notranslate"><span class="pre">WaterdataConfiguration</span></code> or <code class="docutils literal notranslate"><span class="pre">NgwmnConfiguration</span></code> block, so
+<code class="docutils literal notranslate"><span class="pre">waterdata.target_chunks(n)</span></code> does not change an NGWMN call in the same block.
+A name in an adapter’s module that changed another adapter’s calls would have
+the problem this record removes from the top-level name, in reverse.</p>
+<p>The top-level name is not renamed. <code class="docutils literal notranslate"><span class="pre">dataretrieval.parallel_chunks</span></code> is
+deprecated in favor of <code class="docutils literal notranslate"><span class="pre">waterdata.target_chunks</span></code> and <code class="docutils literal notranslate"><span class="pre">ngwmn.target_chunks</span></code>,
+and no <code class="docutils literal notranslate"><span class="pre">dataretrieval.target_chunks</span></code> is added. The deprecated context
+managers keep their package-wide effect until removal, so a block written for
+both OGC adapters keeps reaching both.</p>
+<p>Every old name keeps working until the horizon in <code class="docutils literal notranslate"><span class="pre">REMOVALS[&quot;parallel_chunks&quot;]</span></code>
+and emits a <code class="docutils literal notranslate"><span class="pre">DeprecationWarning</span></code> through <code class="docutils literal notranslate"><span class="pre">dataretrieval._deprecation</span></code>
+(ADR 0012):</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">dataretrieval.parallel_chunks</span></code> and <code class="docutils literal notranslate"><span class="pre">waterdata.parallel_chunks(n)</span></code>;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">parallel_chunks=</span></code> to a configuration class, accepted as an <code class="docutils literal notranslate"><span class="pre">InitVar</span></code>
+so it is not a field and never appears in <code class="docutils literal notranslate"><span class="pre">settings()</span></code> or
+<code class="docutils literal notranslate"><span class="pre">show_configuration()</span></code>;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">parallel_chunks</span></code> as a configuration-file key.</p></li>
+</ul>
+<p>Passing both names to one configuration raises <code class="docutils literal notranslate"><span class="pre">TypeError</span></code>, as Python does
+for an argument given twice and as <code class="docutils literal notranslate"><span class="pre">_accept_legacy_kwargs</span></code> does for a getter’s
+renamed parameter. Writing both keys in one file table raises
+<code class="docutils literal notranslate"><span class="pre">ConfigurationError</span></code>, the class for a bad configuration file. Either way the
+two name one setting, and neither could take precedence without a rule the
+caller would have to learn.</p>
+</section>
+<section id="consequences">
+<h2>Consequences<a class="headerlink" href="#consequences" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p>Callers migrate once. The top-level deprecation and the rename are released
+together, so the top-level warning names the final replacement.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">RENAMED_SETTINGS</span></code> in <code class="docutils literal notranslate"><span class="pre">_configuration_core</span></code> maps the old name to the new
+one. The configuration classes and the file reader read it, so code below
+them receives only <code class="docutils literal notranslate"><span class="pre">target_chunks</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">_configuration_core</span></code> imports the <code class="docutils literal notranslate"><span class="pre">_deprecation</span></code> leaf. Both are
+dependency-free, so the configuration subsystem stays a standard-library-only
+leaf.</p></li>
+<li><p>A deprecated key in the configuration file warns with a
+<code class="docutils literal notranslate"><span class="pre">DeprecationWarning</span></code> attributed to this package, which Python hides by
+default outside <code class="docutils literal notranslate"><span class="pre">__main__</span></code>. The warning reaches callers who run with
+<code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">default</span></code> or a test runner; other callers see the setting keep working.
+This is kept for consistency with ADR 0012: after the horizon, an unknown file
+key gets a visible <code class="docutils literal notranslate"><span class="pre">UserWarning</span></code> that lists <code class="docutils literal notranslate"><span class="pre">target_chunks</span></code>, and ignoring
+the old key changes only how finely queries split, not what they return.</p></li>
+<li><p>The context managers are defined in the adapters that read the setting,
+<code class="docutils literal notranslate"><span class="pre">waterdata.configuration</span></code> and <code class="docutils literal notranslate"><span class="pre">ngwmn</span></code>, beside each adapter’s configuration
+class, and share <code class="docutils literal notranslate"><span class="pre">configuration._target_chunks_block</span></code>. <code class="docutils literal notranslate"><span class="pre">ogc.chunking</span></code>
+keeps only the code that reads the setting, so the OGC layer names no
+adapter.</p></li>
+<li><p>The private names change with the public ones: <code class="docutils literal notranslate"><span class="pre">configuration.target_chunks()</span></code>,
+<code class="docutils literal notranslate"><span class="pre">DEFAULT_TARGET_CHUNKS</span></code>, and <code class="docutils literal notranslate"><span class="pre">_parse_target_chunks</span></code>. None is in an
+<code class="docutils literal notranslate"><span class="pre">__all__</span></code>.</p></li>
+</ul>
+</section>
+<section id="compliance">
+<h2>Compliance<a class="headerlink" href="#compliance" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">tests/configuration_test.py</span></code> and <code class="docutils literal notranslate"><span class="pre">tests/waterdata_chunking_test.py</span></code> test the
+new name, and the deprecation tests check that each old name warns, names
+<code class="docutils literal notranslate"><span class="pre">target_chunks</span></code>, and resolves to the same value.
+<code class="docutils literal notranslate"><span class="pre">tests/contracts/public_api_test.py</span></code> pins <code class="docutils literal notranslate"><span class="pre">target_chunks</span></code> and the
+deprecated <code class="docutils literal notranslate"><span class="pre">parallel_chunks</span></code> in <code class="docutils literal notranslate"><span class="pre">waterdata.__all__</span></code>. The scope is tested in
+<code class="docutils literal notranslate"><span class="pre">tests/configuration_test.py</span></code>, which checks that each adapter’s block leaves
+the other adapter on its baseline and that the deprecated names reach both, and
+in <code class="docutils literal notranslate"><span class="pre">tests/ngwmn_test.py</span></code>, which counts the requests an NGWMN query sends inside
+each adapter’s block.</p>
+</section>
+<section id="notes">
+<h2>Notes<a class="headerlink" href="#notes" title="Link to this heading"></a></h2>
+<p>Supersedes the open rename question in ADR 0011. Numbered 0015 because two open
+pull requests (#448 and #476) each propose a record numbered 0014; renumber at
+merge if needed.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="0013-core-and-domain-terms.html" class="btn btn-neutral float-left" title="ADR 0013: Distinguish the terms we define from the terms the services define" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="template.html" class="btn btn-neutral float-right" title="ADR template" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright .</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

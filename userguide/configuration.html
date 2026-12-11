@@ -6,14 +6,14 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Configuration &mdash; dataretrieval 0.1.dev1+g0f572575f documentation</title>
+  <title>Configuration &mdash; dataretrieval 0.1.dev1+gfe38b0065 documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=71da97a9"></script>
+      <script src="../_static/documentation_options.js?v=c7506100"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -55,7 +55,7 @@
 <li class="toctree-l4"><a class="reference internal" href="#a-configuration-file">A configuration file</a></li>
 <li class="toctree-l4"><a class="reference internal" href="#a-configure-block">A <code class="docutils literal notranslate"><span class="pre">configure</span></code> block</a></li>
 <li class="toctree-l4"><a class="reference internal" href="#checking-what-is-in-effect">Checking what is in effect</a></li>
-<li class="toctree-l4"><a class="reference internal" href="#why-parallel-chunks-has-no-environment-variable">Why <code class="docutils literal notranslate"><span class="pre">parallel_chunks</span></code> has no environment variable</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#why-target-chunks-has-no-environment-variable">Why <code class="docutils literal notranslate"><span class="pre">target_chunks</span></code> has no environment variable</a></li>
 <li class="toctree-l4"><a class="reference internal" href="#redirecting-an-adapter-to-another-host">Redirecting an adapter to another host</a></li>
 <li class="toctree-l4"><a class="reference internal" href="#pinning-the-water-data-api-version">Pinning the Water Data API version</a></li>
 <li class="toctree-l4"><a class="reference internal" href="#keeping-a-key-out-of-your-environment-entirely">Keeping a key out of your environment entirely</a></li>
@@ -120,7 +120,7 @@ to a gateway that two adapters share, so it stays package-wide.</p>
 <li><p><a class="reference internal" href="#a-configuration-file" id="id6">A configuration file</a></p></li>
 <li><p><a class="reference internal" href="#a-configure-block" id="id7">A <code class="docutils literal notranslate"><span class="pre">configure</span></code> block</a></p></li>
 <li><p><a class="reference internal" href="#checking-what-is-in-effect" id="id8">Checking what is in effect</a></p></li>
-<li><p><a class="reference internal" href="#why-parallel-chunks-has-no-environment-variable" id="id9">Why <code class="docutils literal notranslate"><span class="pre">parallel_chunks</span></code> has no environment variable</a></p></li>
+<li><p><a class="reference internal" href="#why-target-chunks-has-no-environment-variable" id="id9">Why <code class="docutils literal notranslate"><span class="pre">target_chunks</span></code> has no environment variable</a></p></li>
 <li><p><a class="reference internal" href="#redirecting-an-adapter-to-another-host" id="id10">Redirecting an adapter to another host</a></p></li>
 <li><p><a class="reference internal" href="#pinning-the-water-data-api-version" id="id11">Pinning the Water Data API version</a></p></li>
 <li><p><a class="reference internal" href="#keeping-a-key-out-of-your-environment-entirely" id="id12">Keeping a key out of your environment entirely</a></p></li>
@@ -141,7 +141,7 @@ sometimes want:</p>
 
 <span class="k">[waterdata.overnight]</span><span class="w">           </span><span class="c1"># a named profile: only when selected</span>
 <span class="n">concurrency</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"unbounded"</span>
-<span class="n">parallel_chunks</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8</span>
+<span class="n">target_chunks</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8</span>
 
 <span class="k">[ngwmn.gentle]</span>
 <span class="n">concurrency</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">2</span>
@@ -224,11 +224,11 @@ number of requests unchanged.</p></td>
 <td><p>Whether to draw the status line. Auto means on for a terminal or
 Jupyter kernel, off for redirected output and CI.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">parallel_chunks</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">target_chunks</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">1</span></code></p></td>
 <td><p><em>(none; see below)</em></p></td>
-<td><p>Default fan-out for multi-value queries. <code class="docutils literal notranslate"><span class="pre">1</span></code> means split only as far
-as the URL byte limit forces.</p></td>
+<td><p>The number of chunks to aim for when splitting a multi-value query.
+<code class="docutils literal notranslate"><span class="pre">1</span></code> means split only as far as the byte limit forces.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">stall_timeout</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">60</span></code></p></td>
@@ -365,9 +365,9 @@ anything set by a block nested inside it overrides both. So a
 enclosing block had scoped to one adapter, and the innermost block takes
 precedence.</p>
 <p>Each adapter accepts only the settings it reads, and they are the fields of its
-configuration class. <code class="docutils literal notranslate"><span class="pre">concurrency</span></code> and <code class="docutils literal notranslate"><span class="pre">parallel_chunks</span></code> are meaningless to
+configuration class. <code class="docutils literal notranslate"><span class="pre">concurrency</span></code> and <code class="docutils literal notranslate"><span class="pre">target_chunks</span></code> are meaningless to
 an adapter that issues a single request, so <code class="docutils literal notranslate"><span class="pre">StreamstatsConfiguration</span></code> has no
-such field and <code class="docutils literal notranslate"><span class="pre">[streamstats]</span> <span class="pre">parallel_chunks</span> <span class="pre">=</span> <span class="pre">8</span></code> is an error rather than a
+such field and <code class="docutils literal notranslate"><span class="pre">[streamstats]</span> <span class="pre">target_chunks</span> <span class="pre">=</span> <span class="pre">8</span></code> is an error rather than a
 line that does nothing:</p>
 <table class="docutils align-default">
 <thead>
@@ -379,7 +379,7 @@ line that does nothing:</p>
 <tbody>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">waterdata</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">waterdata.WaterdataConfiguration</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">concurrency</span></code>, <code class="docutils literal notranslate"><span class="pre">parallel_chunks</span></code>,
+<td><p><code class="docutils literal notranslate"><span class="pre">concurrency</span></code>, <code class="docutils literal notranslate"><span class="pre">target_chunks</span></code>,
 <code class="docutils literal notranslate"><span class="pre">retries</span></code>, <code class="docutils literal notranslate"><span class="pre">stall_timeout</span></code>,
 <code class="docutils literal notranslate"><span class="pre">base_url</span></code>, <code class="docutils literal notranslate"><span class="pre">api_version</span></code></p></td>
 </tr>
@@ -417,7 +417,7 @@ is that adapter’s <strong>default profile</strong>, always in effect as above,
 
 <span class="k">[waterdata.bulk-pull]</span>
 <span class="n">concurrency</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"unbounded"</span><span class="w"> </span><span class="c1"># only when selected</span>
-<span class="n">parallel_chunks</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8</span>
+<span class="n">target_chunks</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8</span>
 </pre></div>
 </div>
 <p>So one file can contain an overnight bulk profile beside a low-rate daytime one,
@@ -508,19 +508,19 @@ the <code class="docutils literal notranslate"><span class="pre">bulk</span></co
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="k">with</span> <span class="n">dataretrieval</span><span class="o">.</span><span class="n">configure</span><span class="p">(</span><span class="n">WaterdataConfiguration</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="s2">"bulk"</span><span class="p">)):</span>
 <span class="gp">... </span>    <span class="n">dataretrieval</span><span class="o">.</span><span class="n">show_configuration</span><span class="p">()</span>
 <span class="go">config file  /home/u/.dataretrieval/config.toml (found)</span>
-<span class="go">api_key          &lt;set&gt;  /home/u/.dataretrieval/config.toml</span>
-<span class="go">concurrency      16     /home/u/.dataretrieval/config.toml</span>
-<span class="go">retries          8      $API_USGS_RETRIES</span>
-<span class="go">progress         auto   built-in default</span>
-<span class="go">parallel_chunks  1      built-in default</span>
-<span class="go">stall_timeout    60s    built-in default</span>
+<span class="go">api_key        &lt;set&gt;  /home/u/.dataretrieval/config.toml</span>
+<span class="go">concurrency    16     /home/u/.dataretrieval/config.toml</span>
+<span class="go">retries        8      $API_USGS_RETRIES</span>
+<span class="go">progress       auto   built-in default</span>
+<span class="go">target_chunks  1      built-in default</span>
+<span class="go">stall_timeout  60s    built-in default</span>
 
 <span class="go">A built-in default is package-wide. An adapter may use its own default for</span>
 <span class="go">its own calls; a value from any source above overrides both.</span>
 
 <span class="go">adapter overrides</span>
-<span class="go">  waterdata  parallel_chunks  8  configure() block [waterdata.bulk]</span>
-<span class="go">  ngwmn      concurrency      4  /home/u/.dataretrieval/config.toml [ngwmn]</span>
+<span class="go">  waterdata  target_chunks  8  configure() block [waterdata.bulk]</span>
+<span class="go">  ngwmn      concurrency    4  /home/u/.dataretrieval/config.toml [ngwmn]</span>
 
 <span class="go">profiles in the file: [waterdata.bulk]</span>
 <span class="go">  A profile applies only where a row above names it; select one in</span>
@@ -549,18 +549,22 @@ in place (on the <code class="docutils literal notranslate"><span class="pre">co
 setting’s own row), because the report is most useful when the
 configuration is broken.</p>
 </section>
-<section id="why-parallel-chunks-has-no-environment-variable">
-<h2><a class="toc-backref" href="#id9" role="doc-backlink">Why <code class="docutils literal notranslate"><span class="pre">parallel_chunks</span></code> has no environment variable</a><a class="headerlink" href="#why-parallel-chunks-has-no-environment-variable" title="Link to this heading"></a></h2>
-<p>Every other setting can be set from the environment. <code class="docutils literal notranslate"><span class="pre">parallel_chunks</span></code>
+<section id="why-target-chunks-has-no-environment-variable">
+<h2><a class="toc-backref" href="#id9" role="doc-backlink">Why <code class="docutils literal notranslate"><span class="pre">target_chunks</span></code> has no environment variable</a><a class="headerlink" href="#why-target-chunks-has-no-environment-variable" title="Link to this heading"></a></h2>
+<p>Every other setting can be set from the environment. <code class="docutils literal notranslate"><span class="pre">target_chunks</span></code>
 cannot, on purpose.</p>
 <p>Raising it splits a query into more chunks, and <em>each chunk uses rate-limit
 quota</em>. Whether that is worthwhile depends on the size of the
 query, which the library cannot know in advance. The setting therefore has no
 environment variable, because an exported variable would apply to every
 subprocess.</p>
-<p>Set it per call, which is almost always what you want:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">with</span> <span class="n">waterdata</span><span class="o">.</span><span class="n">parallel_chunks</span><span class="p">(</span><span class="mi">8</span><span class="p">):</span>
+<p>Set it per call, which is almost always what you want. Each OGC adapter has
+its own context manager, which applies to that adapter’s calls:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">with</span> <span class="n">waterdata</span><span class="o">.</span><span class="n">target_chunks</span><span class="p">(</span><span class="mi">8</span><span class="p">):</span>
     <span class="n">df</span><span class="p">,</span> <span class="n">md</span> <span class="o">=</span> <span class="n">waterdata</span><span class="o">.</span><span class="n">get_daily</span><span class="p">(</span><span class="n">monitoring_location_id</span><span class="o">=</span><span class="n">many_sites</span><span class="p">)</span>
+
+<span class="k">with</span> <span class="n">ngwmn</span><span class="o">.</span><span class="n">target_chunks</span><span class="p">(</span><span class="mi">8</span><span class="p">):</span>
+    <span class="n">df</span><span class="p">,</span> <span class="n">md</span> <span class="o">=</span> <span class="n">ngwmn</span><span class="o">.</span><span class="n">get_water_level</span><span class="p">(</span><span class="n">monitoring_location_id</span><span class="o">=</span><span class="n">many_wells</span><span class="p">)</span>
 </pre></div>
 </div>
 <p>or as a baseline in the config file, where <code class="docutils literal notranslate"><span class="pre">show_configuration()</span></code> reports
@@ -571,10 +575,11 @@ top-level value applies to every query in every process that reads the file.
 <p>The value limits optional refinement only. URL-byte safety can require more
 chunks than the configured value, and an input with nothing to split
 stays a single request.</p>
-<p><code class="docutils literal notranslate"><span class="pre">parallel_chunks(n)</span></code> is shorthand for
-<code class="docutils literal notranslate"><span class="pre">configure(Configuration(parallel_chunks=n))</span></code>: one scoping mechanism, so the
-innermost block takes precedence whichever form set it, and
-<code class="docutils literal notranslate"><span class="pre">show_configuration()</span></code> always reports the value the chunker will use.</p>
+<p><code class="docutils literal notranslate"><span class="pre">waterdata.target_chunks(n)</span></code> is shorthand for
+<code class="docutils literal notranslate"><span class="pre">configure(WaterdataConfiguration(target_chunks=n))</span></code>, and
+<code class="docutils literal notranslate"><span class="pre">ngwmn.target_chunks(n)</span></code> for <code class="docutils literal notranslate"><span class="pre">configure(NgwmnConfiguration(target_chunks=n))</span></code>:
+one mechanism, so the innermost block takes precedence whichever form set it,
+and <code class="docutils literal notranslate"><span class="pre">show_configuration()</span></code> always reports the value the chunker will use.</p>
 </section>
 <section id="redirecting-an-adapter-to-another-host">
 <span id="configuration-redirect"></span><h2><a class="toc-backref" href="#id10" role="doc-backlink">Redirecting an adapter to another host</a><a class="headerlink" href="#redirecting-an-adapter-to-another-host" title="Link to this heading"></a></h2>

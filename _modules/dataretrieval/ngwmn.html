@@ -5,14 +5,14 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dataretrieval.ngwmn &mdash; dataretrieval 0.1.dev1+g0f572575f documentation</title>
+  <title>dataretrieval.ngwmn &mdash; dataretrieval 0.1.dev1+gfe38b0065 documentation</title>
       <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../_static/documentation_options.js?v=71da97a9"></script>
+      <script src="../../_static/documentation_options.js?v=c7506100"></script>
       <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -95,6 +95,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Iterable</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">AbstractContextManager</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">TYPE_CHECKING</span><span class="p">,</span> <span class="n">Any</span><span class="p">,</span> <span class="n">ClassVar</span>
 
@@ -123,6 +124,7 @@
     <span class="s2">"get_lithology"</span><span class="p">,</span>
     <span class="s2">"get_well_construction"</span><span class="p">,</span>
     <span class="s2">"get_providers"</span><span class="p">,</span>
+    <span class="s2">"target_chunks"</span><span class="p">,</span>
 <span class="p">]</span>
 
 
@@ -571,8 +573,8 @@
 <span class="sd">        accepts it, so a redirected call sends no key.</span>
 <span class="sd">    concurrency : int or str, optional</span>
 <span class="sd">        Maximum number of chunks fetched concurrently, or ``"unbounded"``.</span>
-<span class="sd">    parallel_chunks : int, optional</span>
-<span class="sd">        The maximum number of chunks to split a multi-value query into. Each</span>
+<span class="sd">    target_chunks : int, optional</span>
+<span class="sd">        The number of chunks to aim for when splitting a multi-value query. Each</span>
 <span class="sd">        chunk counts against the rate limit, so raise it only for large queries.</span>
 <span class="sd">    """</span>
 
@@ -581,6 +583,49 @@
 
 
 <span class="n">_register</span><span class="p">(</span><span class="n">NgwmnConfiguration</span><span class="p">)</span>
+
+
+<div class="viewcode-block" id="target_chunks">
+<a class="viewcode-back" href="../../reference/ngwmn.html#dataretrieval.ngwmn.target_chunks">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">target_chunks</span><span class="p">(</span><span class="n">n</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AbstractContextManager</span><span class="p">[</span><span class="kc">None</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Split the NGWMN getters' multi-value queries into about ``n`` chunks.</span>
+
+<span class="sd">    Applies to the NGWMN calls inside the ``with`` block; Water Data calls are</span>
+<span class="sd">    unaffected. When a finer split helps, what it costs in quota, and how it</span>
+<span class="sd">    changes ``max_rows``, resuming, and deduplication are described under</span>
+<span class="sd">    :func:`dataretrieval.waterdata.target_chunks`, which sets the same setting</span>
+<span class="sd">    for Water Data calls.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    n : int</span>
+<span class="sd">        The number of chunks to aim for across the whole call: a positive</span>
+<span class="sd">        integer such as ``2``, ``8``, or ``32``. ``n=1`` requests no extra</span>
+<span class="sd">        splitting.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    contextlib.AbstractContextManager</span>
+<span class="sd">        A context manager to use in a ``with`` statement.</span>
+
+<span class="sd">    Raises</span>
+<span class="sd">    ------</span>
+<span class="sd">    ValueError</span>
+<span class="sd">        If ``n`` is not a positive integer. Raised on ``with`` entry, before</span>
+<span class="sd">        any request is issued.</span>
+
+<span class="sd">    Examples</span>
+<span class="sd">    --------</span>
+<span class="sd">    &gt;&gt;&gt; from dataretrieval import ngwmn</span>
+<span class="sd">    &gt;&gt;&gt; with ngwmn.target_chunks(8):</span>
+<span class="sd">    ...     df, md = ngwmn.get_water_level(</span>
+<span class="sd">    ...         monitoring_location_id=many_wells</span>
+<span class="sd">    ...     )  # doctest: +SKIP</span>
+<span class="sd">    """</span>
+    <span class="k">return</span> <span class="n">_configuration</span><span class="o">.</span><span class="n">_target_chunks_block</span><span class="p">(</span>
+        <span class="n">n</span><span class="p">,</span> <span class="n">scope</span><span class="o">=</span><span class="n">NgwmnConfiguration</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s2">"ngwmn.target_chunks(n)"</span>
+    <span class="p">)</span></div>
+
 </pre></div>
 
            </div>

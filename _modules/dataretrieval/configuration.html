@@ -5,14 +5,14 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dataretrieval.configuration &mdash; dataretrieval 0.1.dev1+g0f572575f documentation</title>
+  <title>dataretrieval.configuration &mdash; dataretrieval 0.1.dev1+gfe38b0065 documentation</title>
       <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../_static/documentation_options.js?v=71da97a9"></script>
+      <script src="../../_static/documentation_options.js?v=c7506100"></script>
       <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -137,7 +137,7 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">sys</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Iterator</span><span class="p">,</span> <span class="n">Mapping</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">contextmanager</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">AbstractContextManager</span><span class="p">,</span> <span class="n">contextmanager</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">functools</span><span class="w"> </span><span class="kn">import</span> <span class="n">partial</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">TextIO</span><span class="p">,</span> <span class="n">overload</span>
@@ -152,7 +152,7 @@
     <span class="n">CONFIG_PATH_ENV</span> <span class="k">as</span> <span class="n">CONFIG_PATH_ENV</span><span class="p">,</span>
     <span class="n">CONCURRENCY_UNBOUNDED</span> <span class="k">as</span> <span class="n">CONCURRENCY_UNBOUNDED</span><span class="p">,</span>
     <span class="n">DEFAULT_CONCURRENCY</span> <span class="k">as</span> <span class="n">DEFAULT_CONCURRENCY</span><span class="p">,</span>
-    <span class="n">DEFAULT_PARALLEL_CHUNKS</span> <span class="k">as</span> <span class="n">DEFAULT_PARALLEL_CHUNKS</span><span class="p">,</span>
+    <span class="n">DEFAULT_TARGET_CHUNKS</span> <span class="k">as</span> <span class="n">DEFAULT_TARGET_CHUNKS</span><span class="p">,</span>
     <span class="n">DEFAULT_RETRIES</span> <span class="k">as</span> <span class="n">DEFAULT_RETRIES</span><span class="p">,</span>
     <span class="n">DEFAULT_STALL_TIMEOUT</span> <span class="k">as</span> <span class="n">DEFAULT_STALL_TIMEOUT</span><span class="p">,</span>
     <span class="n">ENV_VARS</span> <span class="k">as</span> <span class="n">ENV_VARS</span><span class="p">,</span>
@@ -174,7 +174,7 @@
     <span class="n">_parse_api_version</span> <span class="k">as</span> <span class="n">_parse_api_version</span><span class="p">,</span>
     <span class="n">_parse_base_url</span> <span class="k">as</span> <span class="n">_parse_base_url</span><span class="p">,</span>
     <span class="n">_parse_concurrency</span> <span class="k">as</span> <span class="n">_parse_concurrency</span><span class="p">,</span>
-    <span class="n">_parse_parallel_chunks</span> <span class="k">as</span> <span class="n">_parse_parallel_chunks</span><span class="p">,</span>
+    <span class="n">_parse_target_chunks</span> <span class="k">as</span> <span class="n">_parse_target_chunks</span><span class="p">,</span>
     <span class="n">_parse_progress</span> <span class="k">as</span> <span class="n">_parse_progress</span><span class="p">,</span>
     <span class="n">_parse_retries</span> <span class="k">as</span> <span class="n">_parse_retries</span><span class="p">,</span>
     <span class="n">_parse_seconds</span> <span class="k">as</span> <span class="n">_parse_seconds</span><span class="p">,</span>
@@ -289,6 +289,33 @@
 
 
 
+<span class="nd">@contextmanager</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_target_chunks_block</span><span class="p">(</span>
+    <span class="n">n</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">scope</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="n">BaseConfiguration</span><span class="p">],</span> <span class="n">label</span><span class="p">:</span> <span class="nb">str</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Iterator</span><span class="p">[</span><span class="kc">None</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Set ``target_chunks`` to ``n`` for one ``with`` block.</span>
+
+<span class="sd">    ``scope`` is the configuration class that carries the value: an adapter's</span>
+<span class="sd">    class applies it to that adapter's calls alone, and :class:`Configuration`</span>
+<span class="sd">    to every adapter that reads it (ADR 0010). ``n`` is checked on ``with``</span>
+<span class="sd">    entry, before any request, by the setting's own parser (ADR 0009), and</span>
+<span class="sd">    ``label`` names the caller's function in the error message.</span>
+<span class="sd">    """</span>
+    <span class="n">_validated_raw</span><span class="p">(</span><span class="s2">"target_chunks"</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">label</span><span class="p">)</span>
+    <span class="k">with</span> <span class="n">configure</span><span class="p">(</span><span class="n">scope</span><span class="p">(</span><span class="n">target_chunks</span><span class="o">=</span><span class="n">n</span><span class="p">)):</span>
+        <span class="k">yield</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_package_target_chunks</span><span class="p">(</span><span class="n">n</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AbstractContextManager</span><span class="p">[</span><span class="kc">None</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Set ``target_chunks`` package-wide for one block.</span>
+
+<span class="sd">    The effect of the deprecated ``parallel_chunks`` names, which they keep until</span>
+<span class="sd">    their removal (ADR 0015): the value applies to Water Data and NGWMN calls</span>
+<span class="sd">    alike.</span>
+<span class="sd">    """</span>
+    <span class="k">return</span> <span class="n">_target_chunks_block</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">scope</span><span class="o">=</span><span class="n">Configuration</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s2">"parallel_chunks(n)"</span><span class="p">)</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_frame</span><span class="p">(</span><span class="n">configurations</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">BaseConfiguration</span><span class="p">,</span> <span class="o">...</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">_Frame</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Flatten one ``configure`` call's configurations into a scope frame.</span>
 
@@ -374,19 +401,19 @@
 <span class="sd">        &gt;&gt;&gt; with dataretrieval.configure(WaterdataConfiguration.load("bulk")):</span>
 <span class="sd">        ...     dataretrieval.show_configuration()</span>
 <span class="sd">        config file  /home/u/.dataretrieval/config.toml (found)</span>
-<span class="sd">        api_key          &lt;set&gt;  /home/u/.dataretrieval/config.toml</span>
-<span class="sd">        concurrency      16     /home/u/.dataretrieval/config.toml</span>
-<span class="sd">        retries          8      $API_USGS_RETRIES</span>
-<span class="sd">        progress         auto   built-in default</span>
-<span class="sd">        parallel_chunks  1      built-in default</span>
-<span class="sd">        stall_timeout    60s    built-in default</span>
+<span class="sd">        api_key        &lt;set&gt;  /home/u/.dataretrieval/config.toml</span>
+<span class="sd">        concurrency    16     /home/u/.dataretrieval/config.toml</span>
+<span class="sd">        retries        8      $API_USGS_RETRIES</span>
+<span class="sd">        progress       auto   built-in default</span>
+<span class="sd">        target_chunks  1      built-in default</span>
+<span class="sd">        stall_timeout  60s    built-in default</span>
 
 <span class="sd">        A built-in default is package-wide. An adapter may use its own default for</span>
 <span class="sd">        its own calls; a value from any source above overrides both.</span>
 
 <span class="sd">        adapter overrides</span>
-<span class="sd">          waterdata  parallel_chunks  8  configure() block [waterdata.bulk]</span>
-<span class="sd">          ngwmn      concurrency      4  /home/u/.dataretrieval/config.toml [ngwmn]</span>
+<span class="sd">          waterdata  target_chunks  8  configure() block [waterdata.bulk]</span>
+<span class="sd">          ngwmn      concurrency    4  /home/u/.dataretrieval/config.toml [ngwmn]</span>
 
 <span class="sd">        profiles in the file: [waterdata.bulk]</span>
 <span class="sd">          A profile applies only where a row above names it; select one in</span>
@@ -665,19 +692,20 @@
     <span class="k">return</span> <span class="n">_parse_progress</span><span class="p">(</span><span class="n">raw</span><span class="p">,</span> <span class="n">label</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="n">source</span> <span class="o">!=</span> <span class="n">_ENV</span><span class="p">)</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">parallel_chunks</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">adapter</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Configured default fan-out for multi-value queries.</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">target_chunks</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">adapter</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The number of chunks a multi-value query is split into, as configured.</span>
 
 <span class="sd">    ``1`` (the default) chunks only as far as the URL byte limit forces. This is</span>
-<span class="sd">    the *baseline*; :func:`dataretrieval.parallel_chunks` overrides it for one</span>
-<span class="sd">    call. Shares the name of that context manager because it is the same</span>
-<span class="sd">    setting. This function returns the resolved value; the context manager sets</span>
+<span class="sd">    the *baseline*; :func:`dataretrieval.waterdata.target_chunks` and</span>
+<span class="sd">    :func:`dataretrieval.ngwmn.target_chunks` override it for one adapter's calls</span>
+<span class="sd">    in a block. They share this function's name because they set the same</span>
+<span class="sd">    setting. This function returns the resolved value; the context managers set</span>
 <span class="sd">    it for one block.</span>
 <span class="sd">    """</span>
-    <span class="n">raw</span><span class="p">,</span> <span class="n">label</span><span class="p">,</span> <span class="n">_source</span> <span class="o">=</span> <span class="n">_resolve</span><span class="p">(</span><span class="s2">"parallel_chunks"</span><span class="p">,</span> <span class="n">adapter</span><span class="p">)</span>
+    <span class="n">raw</span><span class="p">,</span> <span class="n">label</span><span class="p">,</span> <span class="n">_source</span> <span class="o">=</span> <span class="n">_resolve</span><span class="p">(</span><span class="s2">"target_chunks"</span><span class="p">,</span> <span class="n">adapter</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">raw</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">DEFAULT_PARALLEL_CHUNKS</span>
-    <span class="k">return</span> <span class="n">_parse_parallel_chunks</span><span class="p">(</span><span class="n">raw</span><span class="p">,</span> <span class="n">label</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">DEFAULT_TARGET_CHUNKS</span>
+    <span class="k">return</span> <span class="n">_parse_target_chunks</span><span class="p">(</span><span class="n">raw</span><span class="p">,</span> <span class="n">label</span><span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">stall_timeout</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">adapter</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
@@ -957,7 +985,7 @@
     <span class="s2">"concurrency"</span><span class="p">:</span> <span class="n">_display_concurrency</span><span class="p">,</span>
     <span class="s2">"retries"</span><span class="p">:</span> <span class="k">lambda</span> <span class="n">adapter</span><span class="p">:</span> <span class="nb">str</span><span class="p">(</span><span class="n">retries</span><span class="p">(</span><span class="n">adapter</span><span class="o">=</span><span class="n">adapter</span><span class="p">)),</span>
     <span class="s2">"progress"</span><span class="p">:</span> <span class="n">_display_progress</span><span class="p">,</span>
-    <span class="s2">"parallel_chunks"</span><span class="p">:</span> <span class="k">lambda</span> <span class="n">adapter</span><span class="p">:</span> <span class="nb">str</span><span class="p">(</span><span class="n">parallel_chunks</span><span class="p">(</span><span class="n">adapter</span><span class="o">=</span><span class="n">adapter</span><span class="p">)),</span>
+    <span class="s2">"target_chunks"</span><span class="p">:</span> <span class="k">lambda</span> <span class="n">adapter</span><span class="p">:</span> <span class="nb">str</span><span class="p">(</span><span class="n">target_chunks</span><span class="p">(</span><span class="n">adapter</span><span class="o">=</span><span class="n">adapter</span><span class="p">)),</span>
     <span class="s2">"stall_timeout"</span><span class="p">:</span> <span class="k">lambda</span> <span class="n">adapter</span><span class="p">:</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">stall_timeout</span><span class="p">(</span><span class="n">adapter</span><span class="o">=</span><span class="n">adapter</span><span class="p">)</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2">s"</span><span class="p">,</span>
     <span class="s2">"base_url"</span><span class="p">:</span> <span class="k">lambda</span> <span class="n">adapter</span><span class="p">:</span> <span class="n">base_url</span><span class="p">(</span><span class="n">adapter</span><span class="o">=</span><span class="n">adapter</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">"&lt;service default&gt;"</span><span class="p">,</span>
     <span class="s2">"api_version"</span><span class="p">:</span> <span class="k">lambda</span> <span class="n">adapter</span><span class="p">:</span> <span class="n">api_version</span><span class="p">(</span><span class="n">adapter</span><span class="o">=</span><span class="n">adapter</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">"&lt;service default&gt;"</span><span class="p">,</span>

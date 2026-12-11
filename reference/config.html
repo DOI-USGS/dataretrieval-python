@@ -6,14 +6,14 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dataretrieval.configuration &mdash; dataretrieval 0.1.dev1+g0f572575f documentation</title>
+  <title>dataretrieval.configuration &mdash; dataretrieval 0.1.dev1+gfe38b0065 documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=71da97a9"></script>
+      <script src="../_static/documentation_options.js?v=c7506100"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -63,7 +63,10 @@
 <li class="toctree-l4"><a class="reference internal" href="#dataretrieval.configuration.BaseConfiguration.values"><code class="docutils literal notranslate"><span class="pre">BaseConfiguration.values()</span></code></a></li>
 </ul>
 </li>
-<li class="toctree-l3"><a class="reference internal" href="#dataretrieval.configuration.Configuration"><code class="docutils literal notranslate"><span class="pre">Configuration</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#dataretrieval.configuration.Configuration"><code class="docutils literal notranslate"><span class="pre">Configuration</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#dataretrieval.configuration.Configuration.parallel_chunks"><code class="docutils literal notranslate"><span class="pre">Configuration.parallel_chunks</span></code></a></li>
+</ul>
+</li>
 <li class="toctree-l3"><a class="reference internal" href="#dataretrieval.configuration.config_path"><code class="docutils literal notranslate"><span class="pre">config_path()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#dataretrieval.configuration.configure"><code class="docutils literal notranslate"><span class="pre">configure()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#dataretrieval.configuration.settings_for"><code class="docutils literal notranslate"><span class="pre">settings_for()</span></code></a></li>
@@ -272,7 +275,7 @@ the two; this method applies it once, for every reader.</p>
 
 <dl class="py class">
 <dt class="sig sig-object py" id="dataretrieval.configuration.Configuration">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">dataretrieval.configuration.</span></span><span class="sig-name descname"><span class="pre">Configuration</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">api_key</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">&lt;not</span> <span class="pre">set&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">concurrency</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">&lt;not</span> <span class="pre">set&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">retries</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">&lt;not</span> <span class="pre">set&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">progress</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">&lt;not</span> <span class="pre">set&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">parallel_chunks</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">&lt;not</span> <span class="pre">set&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stall_timeout</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">&lt;not</span> <span class="pre">set&gt;</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/dataretrieval/_configuration_core.html#Configuration"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#dataretrieval.configuration.Configuration" title="Link to this definition"></a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">dataretrieval.configuration.</span></span><span class="sig-name descname"><span class="pre">Configuration</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">api_key</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">&lt;not</span> <span class="pre">set&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">concurrency</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">&lt;not</span> <span class="pre">set&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">retries</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">&lt;not</span> <span class="pre">set&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">progress</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">&lt;not</span> <span class="pre">set&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">target_chunks</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">&lt;not</span> <span class="pre">set&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stall_timeout</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">&lt;not</span> <span class="pre">set&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">parallel_chunks</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dataclasses.InitVar</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">&lt;not</span> <span class="pre">set&gt;</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/dataretrieval/_configuration_core.html#Configuration"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#dataretrieval.configuration.Configuration" title="Link to this definition"></a></dt>
 <dd><p>Bases: <a class="reference internal" href="#dataretrieval.configuration.BaseConfiguration" title="dataretrieval._configuration_core.BaseConfiguration"><code class="xref py py-class docutils literal notranslate"><span class="pre">BaseConfiguration</span></code></a></p>
 <p>Settings that apply to every adapter.</p>
 <p>The package-wide profile: <code class="docutils literal notranslate"><span class="pre">adapter</span></code> stays <code class="docutils literal notranslate"><span class="pre">None</span></code>, so nothing narrows
@@ -290,10 +293,12 @@ script. Pass <code class="docutils literal notranslate"><span class="pre">None</
 <li><p><strong>retries</strong> (<em>int</em><em>, </em><em>optional</em>) – Retries attempted after a transient failure; <code class="docutils literal notranslate"><span class="pre">0</span></code> disables retrying.</p></li>
 <li><p><strong>progress</strong> (<em>bool</em><em> or </em><em>str</em><em>, </em><em>optional</em>) – Whether to draw the progress line. <code class="docutils literal notranslate"><span class="pre">None</span></code> leaves the automatic
 behavior (on for a TTY or Jupyter kernel, off otherwise).</p></li>
-<li><p><strong>parallel_chunks</strong> (<em>int</em><em>, </em><em>optional</em>) – The maximum number of chunks to split a multi-value query into; the
-URL byte limit can still require more. <code class="xref py py-func docutils literal notranslate"><span class="pre">dataretrieval.parallel_chunks()</span></code>
-overrides it for one call. Each chunk uses rate-limit quota, so raise
-it only for large queries.</p></li>
+<li><p><strong>target_chunks</strong> (<em>int</em><em>, </em><em>optional</em>) – The number of chunks to aim for when splitting a multi-value query. The
+planner makes fewer when no further split fits, and more when the byte
+limit requires more. <a class="reference internal" href="waterdata.html#dataretrieval.waterdata.target_chunks" title="dataretrieval.waterdata.target_chunks"><code class="xref py py-func docutils literal notranslate"><span class="pre">dataretrieval.waterdata.target_chunks()</span></code></a>
+and <a class="reference internal" href="ngwmn.html#dataretrieval.ngwmn.target_chunks" title="dataretrieval.ngwmn.target_chunks"><code class="xref py py-func docutils literal notranslate"><span class="pre">dataretrieval.ngwmn.target_chunks()</span></code></a> override it for one
+adapter’s calls in a block. Each chunk uses rate-limit quota, so raise it
+only for large queries.</p></li>
 <li><p><strong>stall_timeout</strong> (<em>float</em><em>, </em><em>optional</em>) – Seconds a call may go without receiving <em>any</em> data before retrying stops
 and the failure is raised. Bounds the wall-clock time lost to a dead
 connection, which <code class="docutils literal notranslate"><span class="pre">retries</span></code> does not bound because it counts attempts.
@@ -306,6 +311,12 @@ Progress resets the timer; <code class="docutils literal notranslate"><span clas
     <span class="n">df</span><span class="p">,</span> <span class="n">md</span> <span class="o">=</span> <span class="n">waterdata</span><span class="o">.</span><span class="n">get_daily</span><span class="p">(</span><span class="n">monitoring_location_id</span><span class="o">=</span><span class="s2">"USGS-05114000"</span><span class="p">)</span>
 </pre></div>
 </div>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="dataretrieval.configuration.Configuration.parallel_chunks">
+<span class="sig-name descname"><span class="pre">parallel_chunks</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">dataclasses.InitVar</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span><span class="p"><span class="pre">]</span></span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">&lt;not</span> <span class="pre">set&gt;</span></span><a class="headerlink" href="#dataretrieval.configuration.Configuration.parallel_chunks" title="Link to this definition"></a></dt>
+<dd><p>Deprecated name of <code class="docutils literal notranslate"><span class="pre">target_chunks</span></code> (ADR 0015); see <code class="xref py py-class docutils literal notranslate"><span class="pre">_Chunked</span></code>.</p>
+</dd></dl>
+
 </dd></dl>
 
 <dl class="py function">
@@ -422,19 +433,19 @@ the two drift apart.</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>&gt;&gt;&gt; with dataretrieval.configure(WaterdataConfiguration.load("bulk")):
 ...     dataretrieval.show_configuration()
 config file  /home/u/.dataretrieval/config.toml (found)
-api_key          &lt;set&gt;  /home/u/.dataretrieval/config.toml
-concurrency      16     /home/u/.dataretrieval/config.toml
-retries          8      $API_USGS_RETRIES
-progress         auto   built-in default
-parallel_chunks  1      built-in default
-stall_timeout    60s    built-in default
+api_key        &lt;set&gt;  /home/u/.dataretrieval/config.toml
+concurrency    16     /home/u/.dataretrieval/config.toml
+retries        8      $API_USGS_RETRIES
+progress       auto   built-in default
+target_chunks  1      built-in default
+stall_timeout  60s    built-in default
 
 A built-in default is package-wide. An adapter may use its own default for
 its own calls; a value from any source above overrides both.
 
 adapter overrides
-  waterdata  parallel_chunks  8  configure() block [waterdata.bulk]
-  ngwmn      concurrency      4  /home/u/.dataretrieval/config.toml [ngwmn]
+  waterdata  target_chunks  8  configure() block [waterdata.bulk]
+  ngwmn      concurrency    4  /home/u/.dataretrieval/config.toml [ngwmn]
 
 profiles in the file: [waterdata.bulk]
   A profile applies only where a row above names it; select one in
