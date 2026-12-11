@@ -46,6 +46,8 @@ _EXPECTED_WATERDATA_ALL = [
     "get_stats_date_range",
     "get_stats_por",
     "get_time_series_metadata",
+    "get_time_series_methods",
+    "get_time_series_revisions",
 ]
 
 #: Arguments a caller must supply positionally or by keyword. Adding an entry
@@ -71,6 +73,8 @@ _REQUIRED_ARGUMENTS = {
     "get_stats_date_range": (),
     "get_stats_por": (),
     "get_time_series_metadata": (),
+    "get_time_series_methods": (),
+    "get_time_series_revisions": (),
 }
 
 #: Defaults that are deliberately not ``None``. Every other optional parameter defaults
@@ -100,8 +104,12 @@ _CROSS_CUTTING_PARAMETERS = (
 )
 
 #: Getters whose collection has no geometry, so they have neither the ``bbox``
-#: filter nor the ``skip_geometry`` parameter.
-_NO_GEOMETRY_PARAMETERS: dict[str, set[str]] = {}
+#: filter nor the ``skip_geometry`` parameter. The service returns HTTP 400 for
+#: ``bbox`` on both collections.
+_NO_GEOMETRY_PARAMETERS = {
+    name: {"bbox", "skip_geometry"}
+    for name in ("get_time_series_methods", "get_time_series_revisions")
+}
 
 
 def _collection_getters() -> list[str]:
@@ -183,6 +191,8 @@ _POSITIONAL_COUNT = {
     "get_stats_date_range": 16,
     "get_stats_por": 16,
     "get_time_series_metadata": 29,
+    "get_time_series_methods": 12,
+    "get_time_series_revisions": 12,
 }
 
 

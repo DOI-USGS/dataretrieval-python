@@ -19,7 +19,10 @@ from dataretrieval import waterdata
 from dataretrieval.ogc.schema import _check_ogc_requests
 from dataretrieval.waterdata import utils
 from dataretrieval.waterdata.endpoints import ogc_api_url
-from dataretrieval.waterdata.utils import _OUTPUT_ID_BY_COLLECTION
+from dataretrieval.waterdata.utils import (
+    _NONSPATIAL_COLLECTIONS,
+    _OUTPUT_ID_BY_COLLECTION,
+)
 
 #: Each OGC collection's getter. Written out, so a getter that is renamed or
 #: removed fails; discovery would skip it.
@@ -35,6 +38,8 @@ _GETTERS = {
     "monitoring-locations": waterdata.get_monitoring_locations,
     "peaks": waterdata.get_peaks,
     "time-series-metadata": waterdata.get_time_series_metadata,
+    "time-series-methods": waterdata.get_time_series_methods,
+    "time-series-revisions": waterdata.get_time_series_revisions,
 }
 
 #: The collections whose getter lists its columns in the docstring.
@@ -46,6 +51,8 @@ _DOCUMENTED = (
     "latest-daily",
     "monitoring-locations",
     "time-series-metadata",
+    "time-series-methods",
+    "time-series-revisions",
 )
 
 #: Parameters the engine reads itself, so no filter is sent for them.
@@ -129,11 +136,15 @@ def test_every_schema_column_is_a_named_parameter(collection):
 def test_documented_columns_match_the_collection_schema(collection):
     """A getter's documented column list matches what the collection publishes.
 
-    A removed field is a breaking change and belongs in NEWS.
+    A removed field is a breaking change and belongs in NEWS. A nonspatial
+    collection's schema lists ``geometry``, but its records have none, so the
+    getter does not document it.
     """
     getter = _GETTERS[collection]
     documented = _documented_properties(getter) - _ids(collection)
     published = _schema_properties(collection) - _ids(collection)
+    if collection in _NONSPATIAL_COLLECTIONS:
+        published -= {"geometry"}
 
     assert documented == published, (
         f"{getter.__name__} documents the wrong columns for {collection}: "
