@@ -353,6 +353,31 @@ def test_get_ratings_feature_without_asset_warns_and_skips(httpx_mock):
     assert sorted(out) == ["USGS-01104475.exsa.rdb"]
 
 
+@pytest.mark.parametrize("escape", ["relative", "absolute"])
+def test_get_ratings_skips_a_feature_id_that_leaves_file_path(
+    httpx_mock, tmp_path, escape
+):
+    """A feature ID from the catalog cannot name a file outside ``file_path``."""
+    outside = tmp_path / "escaped.rdb"
+    body = _two_feature_search_response()
+    body["features"][0]["id"] = (
+        "../escaped.rdb" if escape == "relative" else str(outside)
+    )
+    httpx_mock.add_response(method="GET", url=STAC_SEARCH_RE, json=body)
+    httpx_mock.add_response(method="GET", url=_BAD_ASSET, text=_SAMPLE_RDB)
+    httpx_mock.add_response(method="GET", url=_GOOD_ASSET, text=_SAMPLE_RDB)
+
+    with pytest.warns(SkippedRatingWarning, match="not a plain file name"):
+        out = get_ratings(
+            monitoring_location_id=["USGS-99999999", "USGS-01104475"],
+            file_path=str(tmp_path / "ratings"),
+        )
+
+    assert sorted(out) == ["USGS-01104475.exsa.rdb"]
+    assert not outside.exists()
+    assert _BAD_ASSET not in [str(r.url) for r in httpx_mock.get_requests()]
+
+
 def test_get_ratings_skip_warning_escalates_to_error(httpx_mock):
     """``filterwarnings("error", ...)`` restores strict all-or-nothing behavior,
     so the escalated skip raises an exception."""
