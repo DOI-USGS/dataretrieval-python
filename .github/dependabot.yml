@@ -1,6 +1,4 @@
-# Keeps the commit SHAs that pin each workflow's actions current. Dependabot
-# updates the SHA and its version comment together, in one grouped pull
-# request a month.
+# Keeps the pinned action SHAs and their version comments current.
 version: 2
 updates:
   - package-ecosystem: github-actions

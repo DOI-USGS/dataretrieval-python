@@ -363,10 +363,10 @@ def _inert_response(
 def _rating_file_path(directory: str, fid: str) -> str:
     """The path feature *fid* is saved to under *directory*.
 
-    The ID comes from the catalog response, and a separator or ``..`` in it
+    The ID comes from the catalog response, and a path separator or drive in it
     would name a file outside *directory*.
     """
-    if fid in {"", os.curdir, os.pardir} or os.path.basename(fid) != fid:
+    if os.path.basename(fid) != fid:
         raise ValueError(
             f"Rating feature {fid!r} cannot be saved under file_path, because its "
             "ID is not a plain file name and would be written outside that "

@@ -375,7 +375,7 @@ def test_get_ratings_skips_a_feature_id_that_leaves_file_path(
 
     assert sorted(out) == ["USGS-01104475.exsa.rdb"]
     assert not outside.exists()
-    assert _BAD_ASSET not in [str(r.url) for r in httpx_mock.get_requests()]
+    assert not httpx_mock.get_requests(url=_BAD_ASSET)
 
 
 def test_get_ratings_skip_warning_escalates_to_error(httpx_mock):
