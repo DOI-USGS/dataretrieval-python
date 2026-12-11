@@ -353,16 +353,19 @@ def test_get_ratings_feature_without_asset_warns_and_skips(httpx_mock):
     assert sorted(out) == ["USGS-01104475.exsa.rdb"]
 
 
-@pytest.mark.parametrize("escape", ["relative", "absolute"])
-def test_get_ratings_skips_a_feature_id_that_leaves_file_path(
+@pytest.mark.parametrize("escape", ["relative", "absolute", "parent", "current"])
+def test_get_ratings_skips_a_feature_id_that_is_not_a_file_name(
     httpx_mock, tmp_path, escape
 ):
-    """A feature ID from the catalog cannot name a file outside ``file_path``."""
+    """A feature ID that is not a plain file name is skipped before download."""
     outside = tmp_path / "escaped.rdb"
     body = _two_feature_search_response()
-    body["features"][0]["id"] = (
-        "../escaped.rdb" if escape == "relative" else str(outside)
-    )
+    body["features"][0]["id"] = {
+        "relative": "../escaped.rdb",
+        "absolute": str(outside),
+        "parent": "..",
+        "current": ".",
+    }[escape]
     httpx_mock.add_response(method="GET", url=STAC_SEARCH_RE, json=body)
     httpx_mock.add_response(method="GET", url=_BAD_ASSET, text=_SAMPLE_RDB)
     httpx_mock.add_response(method="GET", url=_GOOD_ASSET, text=_SAMPLE_RDB)
