@@ -85,9 +85,9 @@ def _url_too_long_error(detail: str) -> URLTooLong:
 def _json_detail(response: httpx2.Response) -> Any:
     """The ``detail`` field of a JSON error body, or ``None``.
 
-    The ``{"detail": ...}`` envelope of the services that report errors this
-    way (NWDC, StreamStats). ``detail`` is a message, or a list of validation
-    errors; each adapter's ``detail_from`` decides what to show.
+    NWDC and StreamStats report an error in a ``{"detail": ...}`` body.
+    ``detail`` is a message, or a list of input validation errors; each
+    adapter's ``detail_from`` decides what to show.
     """
     try:
         body = response.json()
@@ -160,8 +160,7 @@ def _request_with_retry(
 ) -> httpx2.Response:
     """Send a request with status mapping and bounded retry on typed transients.
 
-    A transient failure re-sends the request, so a POST must be one the server
-    does not change state for.
+    A transient failure re-sends the request, so a POST must be idempotent.
     """
 
     def attempt() -> httpx2.Response:

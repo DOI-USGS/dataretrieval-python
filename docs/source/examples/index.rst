@@ -36,7 +36,7 @@ functions and runs against the live USGS Water Data API.
 
 StreamStats flow statistics workflow
 ------------------------------------
-A port of the StreamStats team's flow statistics workflow example. It
+Adapted from the StreamStats team's flow statistics workflow example. It
 delineates a basin and computes its basin characteristics with
 ``dataretrieval.streamstats``, then estimates its peak-flow statistics with the
 National Streamflow Statistics services.
