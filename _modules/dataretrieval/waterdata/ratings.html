@@ -5,14 +5,14 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dataretrieval.waterdata.ratings &mdash; dataretrieval 0.1.dev1+ge0f03e42e documentation</title>
+  <title>dataretrieval.waterdata.ratings &mdash; dataretrieval 0.1.dev1+g2cf67ef2d documentation</title>
       <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../../_static/documentation_options.js?v=ea9e50b0"></script>
+      <script src="../../../_static/documentation_options.js?v=2865650b"></script>
       <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -156,10 +156,10 @@
 <span class="sd">    file_type : ``"exsa"``, ``"base"``, ``"corr"``, or a list, default ``"exsa"``</span>
 <span class="sd">        Which rating file(s) to request.</span>
 <span class="sd">    file_path : string, optional</span>
-<span class="sd">        Directory the downloaded RDB files are written to. If ``None``</span>
-<span class="sd">        (the default), the parsed ``DataFrame`` is returned without</span>
-<span class="sd">        persisting the bytes to disk; ``df.attrs["url"]`` still records</span>
-<span class="sd">        where each rating came from.</span>
+<span class="sd">        Directory the downloaded RDB files are written to, each named for its</span>
+<span class="sd">        feature ID. If ``None`` (the default), the parsed ``DataFrame`` is</span>
+<span class="sd">        returned without persisting the bytes to disk; ``df.attrs["url"]``</span>
+<span class="sd">        still records where each rating came from.</span>
 <span class="sd">    time : string, date, datetime, or pandas.Timestamp, or a list of them, optional</span>
 <span class="sd">        STAC ``datetime`` filter: a single date / datetime, an interval</span>
 <span class="sd">        (``"start/end"``, optionally half-bounded with ``..``), or a list of</span>
@@ -214,7 +214,8 @@
 <span class="sd">    -----</span>
 <span class="sd">    SkippedRatingWarning</span>
 <span class="sd">        One feature of the batch failed *permanently*: a stale catalog entry</span>
-<span class="sd">        (404 on its data asset), a feature with no data asset, or a malformed RDB file.</span>
+<span class="sd">        (404 on its data asset), a feature with no data asset, a malformed RDB file,</span>
+<span class="sd">        or, with ``file_path``, a feature ID that is not a plain file name.</span>
 <span class="sd">        That feature is skipped and its id is absent from the returned dict; the rest of</span>
 <span class="sd">        the batch is unaffected. A monitoring location with no published rating never</span>
 <span class="sd">        produces a warning, because it matches no feature in the search and there is</span>
@@ -439,6 +440,22 @@
     <span class="k">return</span> <span class="n">httpx2</span><span class="o">.</span><span class="n">Response</span><span class="p">(</span><span class="n">status</span><span class="p">,</span> <span class="n">headers</span><span class="o">=</span><span class="n">headers</span><span class="p">,</span> <span class="n">request</span><span class="o">=</span><span class="n">httpx2</span><span class="o">.</span><span class="n">Request</span><span class="p">(</span><span class="s2">"GET"</span><span class="p">,</span> <span class="n">url</span><span class="p">))</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_rating_file_path</span><span class="p">(</span><span class="n">directory</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">fid</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The path feature *fid* is saved to under *directory*.</span>
+
+<span class="sd">    The ID comes from the catalog response. One with a path separator or drive</span>
+<span class="sd">    names a file outside *directory*, and ``""``, ``.`` and ``..`` name a directory.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">fid</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">""</span><span class="p">,</span> <span class="n">os</span><span class="o">.</span><span class="n">curdir</span><span class="p">,</span> <span class="n">os</span><span class="o">.</span><span class="n">pardir</span><span class="p">)</span> <span class="ow">or</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">basename</span><span class="p">(</span><span class="n">fid</span><span class="p">)</span> <span class="o">!=</span> <span class="n">fid</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"Rating feature </span><span class="si">{</span><span class="n">fid</span><span class="si">!r}</span><span class="s2"> cannot be saved under file_path, because its "</span>
+            <span class="s2">"ID is not a plain file name that would exist in the ratings catalog."</span>
+            <span class="s2">"directory. Retrying will not help; call get_ratings without "</span>
+            <span class="s2">"file_path to return the parsed rating without saving it."</span>
+        <span class="p">)</span>
+    <span class="k">return</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">directory</span><span class="p">,</span> <span class="n">fid</span><span class="p">)</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_write_rating</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">body</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Write one rating to disk as UTF-8, preserving line endings."""</span>
     <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="s2">"w"</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">newline</span><span class="o">=</span><span class="s2">""</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
@@ -462,6 +479,7 @@
             <span class="s2">"to fetch. Retrying will not help; exclude this monitoring "</span>
             <span class="s2">"location, or report it if a rating curve file is expected."</span>
         <span class="p">)</span>
+    <span class="n">path</span> <span class="o">=</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">file_path</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">_rating_file_path</span><span class="p">(</span><span class="n">file_path</span><span class="p">,</span> <span class="n">fid</span><span class="p">)</span>
     <span class="n">headers</span> <span class="o">=</span> <span class="n">_default_headers</span><span class="p">(</span><span class="n">href</span><span class="p">)</span>
     <span class="n">session</span> <span class="o">=</span> <span class="n">active_client</span><span class="p">()</span>
     <span class="k">if</span> <span class="n">session</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
@@ -469,10 +487,8 @@
     <span class="n">response</span> <span class="o">=</span> <span class="k">await</span> <span class="n">session</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">href</span><span class="p">,</span> <span class="n">headers</span><span class="o">=</span><span class="n">headers</span><span class="p">)</span>
     <span class="n">_raise_for_non_200</span><span class="p">(</span><span class="n">response</span><span class="p">)</span>
 
-    <span class="k">if</span> <span class="n">file_path</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="k">await</span> <span class="n">anyio</span><span class="o">.</span><span class="n">to_thread</span><span class="o">.</span><span class="n">run_sync</span><span class="p">(</span>
-            <span class="n">_write_rating</span><span class="p">,</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">file_path</span><span class="p">,</span> <span class="n">fid</span><span class="p">),</span> <span class="n">response</span><span class="o">.</span><span class="n">text</span>
-        <span class="p">)</span>
+    <span class="k">if</span> <span class="n">path</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">await</span> <span class="n">anyio</span><span class="o">.</span><span class="n">to_thread</span><span class="o">.</span><span class="n">run_sync</span><span class="p">(</span><span class="n">_write_rating</span><span class="p">,</span> <span class="n">path</span><span class="p">,</span> <span class="n">response</span><span class="o">.</span><span class="n">text</span><span class="p">)</span>
 
     <span class="n">df</span> <span class="o">=</span> <span class="n">read_rdb</span><span class="p">(</span><span class="n">response</span><span class="o">.</span><span class="n">text</span><span class="p">)</span>
     <span class="n">df</span><span class="o">.</span><span class="n">attrs</span><span class="p">[</span><span class="s2">"comment"</span><span class="p">]</span> <span class="o">=</span> <span class="n">extract_rdb_comment</span><span class="p">(</span><span class="n">response</span><span class="o">.</span><span class="n">text</span><span class="p">)</span>

@@ -6,14 +6,14 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dataretrieval.waterdata &mdash; dataretrieval 0.1.dev1+ge0f03e42e documentation</title>
+  <title>dataretrieval.waterdata &mdash; dataretrieval 0.1.dev1+g2cf67ef2d documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=ea9e50b0"></script>
+      <script src="../_static/documentation_options.js?v=2865650b"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -2339,10 +2339,10 @@ background announcement.</p>
 <code class="docutils literal notranslate"><span class="pre">&quot;USGS-01104475&quot;</span></code>). If omitted, the spatial / temporal filters
 determine the result set.</p></li>
 <li><p><strong>file_type</strong> (<code class="docutils literal notranslate"><span class="pre">&quot;exsa&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;base&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;corr&quot;</span></code>, or a list, default <code class="docutils literal notranslate"><span class="pre">&quot;exsa&quot;</span></code>) – Which rating file(s) to request.</p></li>
-<li><p><strong>file_path</strong> (<em>string</em><em>, </em><em>optional</em>) – Directory the downloaded RDB files are written to. If <code class="docutils literal notranslate"><span class="pre">None</span></code>
-(the default), the parsed <code class="docutils literal notranslate"><span class="pre">DataFrame</span></code> is returned without
-persisting the bytes to disk; <code class="docutils literal notranslate"><span class="pre">df.attrs[&quot;url&quot;]</span></code> still records
-where each rating came from.</p></li>
+<li><p><strong>file_path</strong> (<em>string</em><em>, </em><em>optional</em>) – Directory the downloaded RDB files are written to, each named for its
+feature ID. If <code class="docutils literal notranslate"><span class="pre">None</span></code> (the default), the parsed <code class="docutils literal notranslate"><span class="pre">DataFrame</span></code> is
+returned without persisting the bytes to disk; <code class="docutils literal notranslate"><span class="pre">df.attrs[&quot;url&quot;]</span></code>
+still records where each rating came from.</p></li>
 <li><p><strong>time</strong> (<em>string</em><em>, </em><em>date</em><em>, </em><em>datetime</em><em>, or </em><em>pandas.Timestamp</em><em>, or </em><em>a list</em><em> of </em><em>them</em><em>, </em><em>optional</em>) – STAC <code class="docutils literal notranslate"><span class="pre">datetime</span></code> filter: a single date / datetime, an interval
 (<code class="docutils literal notranslate"><span class="pre">&quot;start/end&quot;</span></code>, optionally half-bounded with <code class="docutils literal notranslate"><span class="pre">..</span></code>), or a list of
 two values with <code class="docutils literal notranslate"><span class="pre">None</span></code> for an open end (<code class="docutils literal notranslate"><span class="pre">[&quot;2026-04-29&quot;,</span> <span class="pre">None]</span></code>).
@@ -2390,7 +2390,8 @@ as returned by the search endpoint.</p>
 </dd>
 <dt class="field-odd">Warns<span class="colon">:</span></dt>
 <dd class="field-odd"><p><strong>SkippedRatingWarning</strong> – One feature of the batch failed <em>permanently</em>: a stale catalog entry
-(404 on its data asset), a feature with no data asset, or a malformed RDB file.
+(404 on its data asset), a feature with no data asset, a malformed RDB file,
+or, with <code class="docutils literal notranslate"><span class="pre">file_path</span></code>, a feature ID that is not a plain file name.
 That feature is skipped and its id is absent from the returned dict; the rest of
 the batch is unaffected. A monitoring location with no published rating never
 produces a warning, because it matches no feature in the search and there is

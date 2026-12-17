@@ -6,7 +6,7 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>USGS dataretrieval Python Package Water-Use Examples &mdash; dataretrieval 0.1.dev1+ge0f03e42e documentation</title>
+  <title>USGS dataretrieval Python Package Water-Use Examples &mdash; dataretrieval 0.1.dev1+g2cf67ef2d documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../_static/nbsphinx-code-cells.css?v=2aa19091" />
@@ -14,7 +14,7 @@
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=ea9e50b0"></script>
+      <script src="../_static/documentation_options.js?v=2865650b"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -131,7 +131,7 @@
 </div>
 <div class="output_area docutils container">
 <div class="highlight"><pre>
-Requirement already satisfied: dataretrieval in /opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages (0.1.dev1+ge0f03e42e)
+Requirement already satisfied: dataretrieval in /opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages (0.1.dev1+g2cf67ef2d)
 Requirement already satisfied: httpx2 in /opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages (from dataretrieval) (2.18.1)
 Requirement already satisfied: pandas&lt;4.0.0,&gt;=3.0.0 in /opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages (from dataretrieval) (3.1.2)
 Requirement already satisfied: anyio&gt;=4.0 in /opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages (from dataretrieval) (4.16.0)
@@ -223,7 +223,7 @@ Requirement already satisfied: h11&gt;=0.16 in /opt/hostedtoolcache/Python/3.13.
 </div>
 <div class="output_area stderr docutils container">
 <div class="highlight"><pre>
-Retrieving: nwdc · 4 pages · 12,342 rows · 98/100 requests remaining
+Retrieving: nwdc · 4 pages · 12,342 rows · 99/100 requests remaining
 </pre></div></div>
 </div>
 <div class="nboutput nblast docutils container">
@@ -437,7 +437,7 @@ The query URL used to retrieve the data from the NWDC was: https://api.water.usg
 </div>
 <div class="output_area stderr docutils container">
 <div class="highlight"><pre>
-Retrieving: nwdc · 1 page · 744 rows · 99/100 requests remaining
+Retrieving: nwdc · 1 page · 744 rows · 98/100 requests remaining
 </pre></div></div>
 </div>
 <div class="nboutput nblast docutils container">
@@ -465,8 +465,8 @@ Retrieving: nwdc · 1 page · 744 rows · 99/100 requests remaining
       <th>huc12_id</th>
       <th>year_month</th>
       <th>pswdtot_mgd</th>
-      <th>pswdgw_mgd</th>
       <th>pswdsw_mgd</th>
+      <th>pswdgw_mgd</th>
     </tr>
   </thead>
   <tbody>
@@ -475,40 +475,40 @@ Retrieving: nwdc · 1 page · 744 rows · 99/100 requests remaining
       <td>010900020502</td>
       <td>2020-01</td>
       <td>0.831363</td>
-      <td>0.000000</td>
       <td>0.831363</td>
+      <td>0.000000</td>
     </tr>
     <tr>
       <th>1</th>
       <td>010900020502</td>
       <td>2020-02</td>
       <td>0.897799</td>
-      <td>0.000000</td>
       <td>0.897799</td>
+      <td>0.000000</td>
     </tr>
     <tr>
       <th>2</th>
       <td>010900020502</td>
       <td>2020-03</td>
       <td>0.832903</td>
-      <td>0.000000</td>
       <td>0.832903</td>
+      <td>0.000000</td>
     </tr>
     <tr>
       <th>3</th>
       <td>010900020502</td>
       <td>2020-04</td>
       <td>0.855845</td>
-      <td>0.000000</td>
       <td>0.855845</td>
+      <td>0.000000</td>
     </tr>
     <tr>
       <th>4</th>
       <td>010900020502</td>
       <td>2020-05</td>
       <td>0.983631</td>
-      <td>0.000000</td>
       <td>0.983631</td>
+      <td>0.000000</td>
     </tr>
     <tr>
       <th>...</th>
@@ -523,40 +523,40 @@ Retrieving: nwdc · 1 page · 744 rows · 99/100 requests remaining
       <td>020302030000</td>
       <td>2020-08</td>
       <td>0.111719</td>
-      <td>0.016508</td>
       <td>0.095210</td>
+      <td>0.016508</td>
     </tr>
     <tr>
       <th>740</th>
       <td>020302030000</td>
       <td>2020-09</td>
       <td>0.100406</td>
-      <td>0.014826</td>
       <td>0.085580</td>
+      <td>0.014826</td>
     </tr>
     <tr>
       <th>741</th>
       <td>020302030000</td>
       <td>2020-10</td>
       <td>0.088145</td>
-      <td>0.012869</td>
       <td>0.075276</td>
+      <td>0.012869</td>
     </tr>
     <tr>
       <th>742</th>
       <td>020302030000</td>
       <td>2020-11</td>
       <td>0.083046</td>
-      <td>0.011761</td>
       <td>0.071285</td>
+      <td>0.011761</td>
     </tr>
     <tr>
       <th>743</th>
       <td>020302030000</td>
       <td>2020-12</td>
       <td>0.078484</td>
-      <td>0.011041</td>
       <td>0.067443</td>
+      <td>0.011041</td>
     </tr>
   </tbody>
 </table>
