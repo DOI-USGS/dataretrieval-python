@@ -369,7 +369,7 @@ def _rating_file_path(directory: str, fid: str) -> str:
     if fid in ("", os.curdir, os.pardir) or os.path.basename(fid) != fid:
         raise ValueError(
             f"Rating feature {fid!r} cannot be saved under file_path, because its "
-            "ID is not a plain file name and would not name a file in that "
+            "ID is not a plain file name that would exist in the ratings catalog."
             "directory. Retrying will not help; call get_ratings without "
             "file_path to return the parsed rating without saving it."
         )
