@@ -15,6 +15,8 @@ notebook calls them directly.
 
 from __future__ import annotations
 
+import math
+import warnings
 from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any, ClassVar, NoReturn, cast
@@ -50,6 +52,9 @@ _WGS84 = (4326, "4326", "EPSG:4326")
 
 #: The value SS-Hydro reports for a basin characteristic it did not compute.
 _NOT_COMPUTED = -999.0
+
+#: The ``format`` values get_watershed accepts.
+_FORMATS = ("geojson", "object", "shape")
 
 #: Parameters of get_watershed that SS-Delineate has no counterpart for, each
 #: with what to use instead.
@@ -196,8 +201,10 @@ def get_watershed(
         (the default) or ``True`` for every characteristic of the region,
         ``False`` for none, or the codes of the ones to compute
         (``["DRNAREA", "FOREST"]``, or a comma-separated string). Computing a
-        few is faster than computing all of them. Naming any with
-        ``format='geojson'`` raises ``ValueError``.
+        few is faster than computing all of them. A characteristic SS-Hydro
+        could not compute has a ``value`` of NaN. Naming codes with
+        ``format='geojson'`` raises ``ValueError``; ``True`` warns that it
+        has no effect.
     includeflowtypes: bool, optional
         Deprecated. ``True`` raises ``ValueError``, because SS-Delineate does
         not compute flow statistics; the National Streamflow Statistics
@@ -213,7 +220,8 @@ def get_watershed(
         raw SS-Delineate ``httpx2.Response``, which has no basin
         characteristics; 'object' parses it into a
         :obj:`dataretrieval.streamstats.Watershed` that includes them.
-        'shape' is not implemented and raises ``NotImplementedError``.
+        'shape' is not implemented and raises ``NotImplementedError``; any
+        other value raises ``ValueError``.
 
     Returns
     -------
@@ -227,14 +235,21 @@ def get_watershed(
     NotImplementedError
         If ``format='shape'``, which is not yet implemented.
     ValueError
-        If ``crs`` is not 4326, if ``includeflowtypes`` is true, if
+        If ``format`` is not one of 'geojson', 'object', or 'shape', if
+        ``crs`` is not 4326, if ``includeflowtypes`` is true, or if
         ``basin_characteristics`` names characteristics with
-        ``format='geojson'``, or if SS-Hydro did not compute a basin
-        characteristic that ``basin_characteristics`` names.
+        ``format='geojson'``.
     DataRetrievalError
         For ``format='object'``, if the SS-Delineate response has no
         delineation point and basin polygon, or the SS-Hydro response has no
         list of basin characteristics.
+
+    Warns
+    -----
+    UserWarning
+        If SS-Hydro did not compute a basin characteristic, naming each one
+        and its reason, or if ``basin_characteristics=True`` is passed with
+        ``format='geojson'``, where it has no effect.
 
     Examples
     --------
@@ -269,7 +284,6 @@ def get_watershed(
     response = _delineate(region, lon, lat)
     if format == "geojson":
         return response
-    # format == "object" (and any other value): parse into a Watershed.
     watershed: Watershed = Watershed.__new__(Watershed)
     watershed._fill(response, basin_characteristics)
     return watershed
@@ -278,7 +292,13 @@ def get_watershed(
 def _check_format(
     format: str, basin_characteristics: bool | str | Iterable[str] | None
 ) -> None:
-    """Reject a format that cannot return what the call requests."""
+    """Reject a format that cannot return what the call requests.
+
+    ``basin_characteristics=True`` with ``format='geojson'`` only warns: it was
+    the default of the ``includeparameters`` it replaces, so a call that
+    passed it explicitly keeps working.
+    """
+    require_one_of(format, _FORMATS, name="format")
     if format == "shape":
         # Returning a shapefile/Fiona object isn't implemented; raise
         # instead of falling through to a Watershed.
@@ -287,11 +307,20 @@ def _check_format(
             "(default) for the raw response, or format='object' for a "
             "parsed Watershed."
         )
-    if (
-        format == "geojson"
-        and basin_characteristics is not None
-        and _bc_labels(basin_characteristics)
-    ):
+    if format != "geojson" or basin_characteristics is None:
+        return
+    if basin_characteristics is True:
+        warnings.warn(
+            "basin_characteristics=True has no effect with format='geojson', "
+            "because the raw SS-Delineate response has no basin "
+            "characteristics. Pass format='object' to compute them, or omit "
+            "basin_characteristics.",
+            UserWarning,
+            # This function, get_watershed, the wrapper that accepts the old
+            # parameter names, then the caller.
+            stacklevel=4,
+        )
+    elif _bc_labels(basin_characteristics):
         reject_together(
             {"format": format, "basin_characteristics": basin_characteristics},
             context="format='geojson' returns the raw SS-Delineate response, "
@@ -382,8 +411,7 @@ def _basin_characteristics(
         "POST", "ss-hydro/v1/basin-characteristics/calculate", json=body
     )
     parameters = _read_characteristics(response)
-    if labels != "*":
-        _require_computed(parameters, region=delineation["stateAbbreviation"])
+    _mark_not_computed(parameters, region=delineation["stateAbbreviation"])
     return parameters
 
 
@@ -424,20 +452,28 @@ def _bc_labels(basin_characteristics: bool | str | Iterable[str] | None) -> str:
     return ";".join(code.strip() for code in codes if code.strip())
 
 
-def _require_computed(parameters: list[dict[str, Any]], *, region: str) -> None:
-    """Raise if SS-Hydro did not compute a basin characteristic the caller named."""
-    missing = [
-        f"{parameter.get('code')} ({parameter.get('msg', '')})"
-        for parameter in parameters
-        if parameter.get("value") == _NOT_COMPUTED
-    ]
+def _mark_not_computed(parameters: list[dict[str, Any]], *, region: str) -> None:
+    """Replace SS-Hydro's -999 with NaN, and warn naming each such characteristic.
+
+    SS-Hydro reports a characteristic it could not compute, such as an unknown
+    code, as a value of -999 with its reason in ``msg``. The others are still
+    returned, so a missing value does not discard them.
+    """
+    missing = []
+    for parameter in parameters:
+        if parameter.get("value") == _NOT_COMPUTED:
+            parameter["value"] = math.nan
+            missing.append(f"{parameter.get('code')} ({parameter.get('msg', '')})")
     if missing:
-        raise ValueError(
-            "SS-Hydro did not compute these basin characteristics named in "
-            f"basin_characteristics: {', '.join(missing)}. Use codes from "
-            f"{STREAMSTATS_URL}/ss-hydro/v1/basin-characteristics/{region}, "
-            "or pass basin_characteristics=True to receive every characteristic "
-            "with the value SS-Hydro reports."
+        warnings.warn(
+            "SS-Hydro did not compute these basin characteristics, so their "
+            f"value is NaN: {', '.join(missing)}. Check the codes against "
+            f"{STREAMSTATS_URL}/ss-hydro/v1/basin-characteristics/{region}.",
+            UserWarning,
+            # This function, _basin_characteristics, Watershed._fill,
+            # get_watershed or Watershed.__init__, the wrapper that accepts the
+            # old parameter names, then the caller.
+            stacklevel=6,
         )
 
 
@@ -458,8 +494,9 @@ class Watershed:
         GeoJSON FeatureCollection with the delineated basin polygon.
     parameters : list
         Basin characteristics, each a dict with ``code``, ``name``,
-        ``description``, ``unit``, ``value``, and ``msg``. Empty when none
-        were requested.
+        ``description``, ``unit``, ``value``, and ``msg``. ``value`` is NaN
+        for a characteristic SS-Hydro could not compute, and ``msg`` gives the
+        reason. Empty when none were requested.
     _workspaceID : str
         The ``workspace_id`` of the response, which SS-Delineate leaves empty.
     """

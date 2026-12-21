@@ -2,6 +2,7 @@
 
 import copy
 import json
+import math
 import re
 from pathlib import Path
 
@@ -162,36 +163,47 @@ def test_the_region_code_is_escaped_in_the_path(httpx_mock):
     assert "x" not in request.url.params
 
 
-def test_a_named_characteristic_ss_hydro_did_not_compute_raises(httpx_mock):
-    """SS-Hydro reports an unknown code as a value of -999 in a 200 response."""
-    not_found = {
-        "name": "",
-        "description": "",
-        "code": "NOTACODE",
-        "unit": "",
-        "value": -999.0,
-        "msg": "Basin Characteristic not found in database",
-    }
-    _mock_services(httpx_mock, characteristics=[*_CHARACTERISTICS, not_found])
+_NOT_FOUND = {
+    "name": "",
+    "description": "",
+    "code": "NOTACODE",
+    "unit": "",
+    "value": -999.0,
+    "msg": "Basin Characteristic not found in database",
+}
 
-    with pytest.raises(ValueError, match=r"NOTACODE \(Basin Characteristic not found"):
-        get_watershed(
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda: get_watershed(
             "NY",
             -74.524,
             43.939,
             basin_characteristics=["DRNAREA", "NOTACODE"],
             format="object",
-        )
+        ),
+        lambda: get_watershed("NY", -74.524, 43.939, format="object"),
+        lambda: Watershed("NY", -74.524, 43.939),
+    ],
+    ids=["named", "every", "constructor"],
+)
+def test_a_characteristic_ss_hydro_did_not_compute_is_nan_with_a_warning(
+    httpx_mock, call
+):
+    """SS-Hydro reports an uncomputed code as -999; the others are kept."""
+    _mock_services(httpx_mock, characteristics=[*_CHARACTERISTICS, _NOT_FOUND])
 
+    with pytest.warns(
+        UserWarning, match=r"NOTACODE \(Basin Characteristic not found"
+    ) as record:
+        watershed = call()
 
-def test_every_characteristic_keeps_the_values_ss_hydro_reports(httpx_mock):
-    """With ``True`` the caller named no code, so nothing is reported as missing."""
-    failed = {**_CHARACTERISTICS[0], "value": -999.0, "msg": "failed"}
-    _mock_services(httpx_mock, characteristics=[failed])
-
-    watershed = get_watershed("NY", -74.524, 43.939, format="object")
-
-    assert watershed.parameters == [failed]
+    assert record[0].filename == __file__
+    *computed, not_found = watershed.parameters
+    assert computed == _CHARACTERISTICS
+    assert math.isnan(not_found["value"])
+    assert not_found["msg"] == _NOT_FOUND["msg"]
 
 
 @pytest.mark.parametrize("crs", [4326, "4326", "EPSG:4326"])
@@ -200,7 +212,7 @@ def test_wgs84_is_accepted(httpx_mock, crs):
     assert get_watershed("NY", -74.524, 43.939, crs=crs).status_code == 200
 
 
-@pytest.mark.parametrize("basin_characteristics", [True, ["DRNAREA"]])
+@pytest.mark.parametrize("basin_characteristics", [["DRNAREA"], "DRNAREA"])
 def test_characteristics_with_the_raw_response_raise_before_any_request(
     httpx_mock, basin_characteristics
 ):
@@ -210,6 +222,42 @@ def test_characteristics_with_the_raw_response_raise_before_any_request(
             "NY", -74.524, 43.939, basin_characteristics=basin_characteristics
         )
     assert httpx_mock.get_requests() == []
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda: get_watershed("NY", -74.524, 43.939, basin_characteristics=True),
+        lambda: get_watershed("NY", -74.524, 43.939, 4326, True),
+    ],
+    ids=["keyword", "positional"],
+)
+def test_every_characteristic_with_the_raw_response_only_warns(httpx_mock, call):
+    """``includeparameters=True`` was the default, so passing it still works."""
+    _mock_delineate(httpx_mock)
+
+    with pytest.warns(UserWarning, match="has no effect") as record:
+        response = call()
+
+    assert record[0].filename == __file__
+    assert response.json() == _DELINEATION
+
+
+def test_no_characteristics_with_the_raw_response_is_accepted(httpx_mock, recwarn):
+    _mock_delineate(httpx_mock)
+
+    response = get_watershed("NY", -74.524, 43.939, basin_characteristics=False)
+
+    assert response.json() == _DELINEATION
+    assert len(recwarn) == 0
+
+
+def test_the_former_default_includeparameters_still_works(httpx_mock):
+    _mock_delineate(httpx_mock)
+    with pytest.warns(DeprecationWarning, match="'includeparameters'"):
+        with pytest.warns(UserWarning, match="has no effect"):
+            response = get_watershed("NY", -74.524, 43.939, includeparameters=True)
+    assert response.status_code == 200
 
 
 def test_another_crs_raises_before_any_request(httpx_mock):
@@ -279,6 +327,12 @@ def test_the_watershed_constructor_takes_the_old_names(httpx_mock):
     with pytest.warns(DeprecationWarning, match="'xlocation'") as record:
         Watershed("NY", xlocation=-74.524, lat=43.939)
     assert record[0].filename == __file__
+
+
+def test_an_unknown_format_raises_before_any_request(httpx_mock):
+    with pytest.raises(ValueError, match="'geojson', 'object', 'shape'"):
+        get_watershed("NY", -74.524, 43.939, format="obj")
+    assert httpx_mock.get_requests() == []
 
 
 def test_shape_format_raises_not_implemented(httpx_mock):
