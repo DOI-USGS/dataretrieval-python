@@ -1494,7 +1494,6 @@ def test_base_url_is_refused_from_the_environment(monkeypatch):
     ],
     ids=["base_url", "api_version"],
 )
-@pytest.mark.usefixtures("bulk_off")
 def test_base_url_changes_every_endpoint_family_and_api_version_only_ogc(
     httpx_mock, setting, root, ogc_version
 ):

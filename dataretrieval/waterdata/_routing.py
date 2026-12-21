@@ -1,7 +1,7 @@
 """Which path returns the result of a ``get_daily`` or ``get_continuous`` query.
 
 The Water Data ``bulk`` setting (``WaterdataConfiguration(bulk=...)``)
-chooses. ``"off"`` pages the API. ``"auto"``, the default, estimates the rows
+chooses. ``"off"``, the default, pages the API. ``"auto"`` estimates the rows
 the API would page through, without a request, and sends a large query the
 files can serve to the files route of :mod:`dataretrieval.waterdata.bulk`,
 which :func:`~dataretrieval.waterdata.bulk.get_daily` and
@@ -15,34 +15,34 @@ import sys
 import warnings
 from dataclasses import dataclass
 from types import FrameType
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
-import httpx2
 import pandas as pd
 
 from dataretrieval import configuration
-from dataretrieval.interruptions import FanOutInterrupted
-from dataretrieval.waterdata.bulk._getters import refused_remedy
-from dataretrieval.waterdata.bulk._query import Query, files_query
+from dataretrieval.exceptions import HTTPError
 from dataretrieval.waterdata.bulk._retrieval import (
     INSTALL_PYARROW,
+    FilesRefused,
+    Query,
     files_only_error,
+    files_query,
     has_pyarrow,
     read,
 )
-from dataretrieval.waterdata.utils import _OUTPUT_ID_BY_COLLECTION, get_ogc_data
+from dataretrieval.waterdata.utils import get_ogc_data
 
 if TYPE_CHECKING:
     from dataretrieval._response_metadata import BaseMetadata
-    from dataretrieval.transport.fanout import FanOut
 
 __all__ = ["get_data"]
 
 
-#: The ``bulk`` mode when nothing configured one: choose per query. Declared
-#: here, where the choice is made, as ``api_version``'s default is declared
-#: where the path is built.
-_DEFAULT_BULK = "auto"
+#: The ``bulk`` mode when nothing configured one. Not ``"auto"``, because the
+#: files can return a record the API has deleted (ADR 0014). Declared here,
+#: where the choice is made, as ``api_version``'s default is declared where the
+#: path is built.
+_DEFAULT_BULK = "off"
 
 
 @dataclass(frozen=True)
@@ -90,29 +90,39 @@ def get_data(
     setting sends the query there, the API alone otherwise. ``args`` are the
     getter's request arguments, as built by ``_get_args``.
 
-    Choosing a path includes keeping the result's columns independent of the
-    choice. Under ``"auto"``, the record id, which the files do not contain, is
-    left out of an API result too, unless ``properties`` names it; otherwise
-    adding a location to a query could add or remove a column. This is why the
-    router, and not the getter, drops it. Without pyarrow, a query for the
-    files pages the API, with a warning.
+    Under ``"auto"``, an API result has no record id unless ``properties``
+    names it. The files do not contain one, and otherwise adding a location to
+    a query could remove a column. Without pyarrow, a query for the files pages
+    the API, with a warning.
     """
     if configuration.bulk(adapter="waterdata", default=_DEFAULT_BULK) == "off":
         return get_ogc_data(args, collection, max_rows=max_rows)
     query = _files_route(args, collection, max_rows)
     if query is not None:
         if has_pyarrow():
-            return read(query, refused_remedy=refused_remedy(collection))
+            return _read_files(query)
         error = files_only_error(query)
         if error is not None:
             raise error
         _warn_without_pyarrow()
+    return get_ogc_data(args, collection, max_rows=max_rows, include_id=False)
+
+
+def _read_files(query: Query) -> tuple[pd.DataFrame, BaseMetadata]:
+    """:func:`read`, whose refusal names the setting that sent the query there.
+
+    The bulk package's remedy is to call the ``waterdata`` getter, which under
+    ``"auto"`` would read the files again.
+    """
     try:
-        answer = get_ogc_data(args, collection, max_rows=max_rows)
-    except FanOutInterrupted as exc:
-        _drop_id_on_resume(exc, args, collection)
-        raise
-    return _without_id(answer, args, collection)
+        return read(query)
+    except FilesRefused as e:
+        raise HTTPError(
+            f"{e} Make that call inside `with dataretrieval.configure("
+            "waterdata.WaterdataConfiguration(bulk='off')):`, because the bulk "
+            "setting 'auto' sent this one to the files.",
+            status_code=e.status_code or 0,
+        ) from e
 
 
 def _files_route(
@@ -163,59 +173,6 @@ def _estimated_rows(query: Query) -> float:
         else max(span.total_seconds() / 86400, 1.0)
     )
     return locations * series * estimate.values_per_day * days
-
-
-def _without_id(
-    answer: tuple[pd.DataFrame, BaseMetadata], args: dict[str, Any], collection: str
-) -> tuple[pd.DataFrame, BaseMetadata]:
-    """An API answer without the record id, unless ``properties`` names it."""
-    df, md = answer
-    column = _OUTPUT_ID_BY_COLLECTION[collection]
-    # ``properties`` may name it by the API's name, ``id``.
-    if {column, "id"} & set(args.get("properties") or []):
-        return df, md
-    return df.drop(columns=column, errors="ignore"), md
-
-
-class _WithoutIdCall:
-    """An interrupted API call whose resumed result has no record id either.
-
-    ``exc.call.resume()`` returns the engine's own result, so without this an
-    interrupted call would return the id column that an uninterrupted one does
-    not. ``partial_frame`` is raw, before the id is renamed, so it passes through.
-    """
-
-    def __init__(self, inner: FanOut[Any], args: dict[str, Any], collection: str):
-        self._inner = inner
-        self._args = args
-        self._collection = collection
-
-    @property
-    def partial_frame(self) -> pd.DataFrame:
-        return self._inner.partial_frame
-
-    @property
-    def partial_response(self) -> httpx2.Response | None:
-        return self._inner.partial_response
-
-    def resume(self) -> tuple[pd.DataFrame, BaseMetadata]:
-        try:
-            answer = self._inner.resume()
-        except FanOutInterrupted as exc:
-            _drop_id_on_resume(exc, self._args, self._collection)
-            raise
-        return _without_id(answer, self._args, self._collection)
-
-
-def _drop_id_on_resume(
-    exc: FanOutInterrupted, args: dict[str, Any], collection: str
-) -> None:
-    """Make ``exc.call.resume()`` return the columns the call would have."""
-    if exc.call is not None:
-        # ``exc.call`` is typed as the fan-out; this wrapper has its interface.
-        # An interruption raised inside the wrapper is bound to the inner call,
-        # so this never wraps a wrapper.
-        cast("Any", exc).call = _WithoutIdCall(exc.call, args, collection)
 
 
 def _warn_without_pyarrow() -> None:

@@ -720,7 +720,7 @@ def bulk(*, adapter: str | None = None, default: str | None = None) -> str | Non
     One of :data:`BULK_MODES`, falling back to *default*. Settable from code or
     from the adapter's table in the file; like :func:`api_version`, it has no
     environment variable and no package-wide default. The adapter passes its
-    own, as in ``bulk(adapter="waterdata", default="auto")``, so the default is
+    own, as in ``bulk(adapter="waterdata", default="off")``, so the default is
     declared in the module that routes the query.
 
     Parameters

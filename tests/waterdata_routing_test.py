@@ -6,6 +6,7 @@ The files route itself is tested through the bulk getters in
 matters is which path each query takes and the columns it returns.
 """
 
+import re
 import types
 
 import pandas as pd
@@ -15,7 +16,9 @@ import dataretrieval
 from dataretrieval import waterdata
 from dataretrieval.exceptions import HTTPError
 from dataretrieval.interruptions import ServiceInterrupted
+from dataretrieval.ogc.shaping import _arrange_cols
 from dataretrieval.waterdata import WaterdataConfiguration, _routing
+from dataretrieval.waterdata.bulk import _retrieval
 from dataretrieval.waterdata.utils import _get_args
 
 AUTO = WaterdataConfiguration(bulk="auto")
@@ -167,16 +170,19 @@ def _route_recorder(monkeypatch):
     """Record which path each call takes; the API responds with an id column."""
     sent = []
 
-    def get_ogc_data(args, collection, max_rows=None):
+    def get_ogc_data(args, collection, max_rows=None, include_id=True):
         sent.append("api")
-        frame = {"time_series_id": ["a"], "value": [1.0], "daily_id": ["u"]}
-        return pd.DataFrame(frame), "md"
+        frame = pd.DataFrame({"time_series_id": ["a"], "value": [1.0], "id": ["u"]})
+        properties = args.get("properties")
+        return _arrange_cols(
+            frame, properties, f"{collection}_id", include_id=include_id
+        ), "md"
 
     monkeypatch.setattr(_routing, "get_ogc_data", get_ogc_data)
     monkeypatch.setattr(
         _routing,
         "read",
-        lambda query, **_: sent.append("files") or (None, None),
+        lambda query: sent.append("files") or (None, None),
     )
     return sent
 
@@ -216,8 +222,8 @@ def test_auto_keeps_the_id_that_properties_names(monkeypatch, name):
     assert "daily_id" in df.columns
 
 
-@pytest.mark.usefixtures("bulk_off")
-def test_off_pages_the_api_for_a_large_query(monkeypatch):
+def test_the_default_pages_the_api_for_a_large_query(monkeypatch):
+    """The files can return a record the API has deleted, so a caller opts in."""
     sent = _route_recorder(monkeypatch)
     df, _ = waterdata.get_daily(monitoring_location_id=_HUNDRED)
     assert sent == ["api"]
@@ -250,22 +256,20 @@ def test_without_pyarrow_the_files_path_pages_the_api_and_warns(monkeypatch):
     assert caught[0].filename == __file__
 
 
-def test_the_default_is_auto(monkeypatch):
-    sent = _route_recorder(monkeypatch)
-    waterdata.get_daily(monitoring_location_id=_HUNDRED, parameter_code="00060")
-    assert sent == ["files"]
-
-
 def test_a_refused_file_under_auto_names_the_call_with_bulk_off(monkeypatch):
     """Calling ``waterdata.get_daily`` again under ``"auto"`` would route back
     to the files, so the remedy names the setting."""
 
-    def refused(query, *, refused_remedy):
-        raise HTTPError(f"HTTP 403. {refused_remedy}", status_code=403)
+    def refused(query):
+        raise _retrieval.FilesRefused(
+            "HTTP 403. To page the API instead, call waterdata.get_daily().",
+            status_code=403,
+        )
 
     monkeypatch.setattr(_routing, "read", refused)
     with dataretrieval.configure(AUTO), pytest.raises(HTTPError) as excinfo:
         waterdata.get_daily(monitoring_location_id=_HUNDRED)
+    assert excinfo.value.status_code == 403
     message = str(excinfo.value)
     assert "waterdata.get_daily()" in message
     assert "WaterdataConfiguration(bulk='off')" in message
@@ -293,48 +297,22 @@ def test_the_pyarrow_warning_names_the_caller_through_a_wrapper(monkeypatch):
     assert caught[0].filename == __file__
 
 
-class _InterruptedCall:
-    """A call the API path raised with: ``resume`` interrupts ``fails`` times."""
-
-    def __init__(self, fails=0):
-        self.fails = fails
-        self.partial_frame = pd.DataFrame({"id": ["u"]})
-        self.partial_response = None
-
-    def resume(self):
-        if self.fails:
-            self.fails -= 1
-            raise ServiceInterrupted(completed_chunks=1, total_chunks=2, call=self)
-        return pd.DataFrame({"value": [1.0], "daily_id": ["u"]}), "md"
-
-
-@pytest.mark.parametrize("fails", [0, 1], ids=["resumed", "interrupted_again"])
-def test_auto_resumes_an_interrupted_api_call_without_the_id(monkeypatch, fails):
+def test_auto_resumes_an_interrupted_api_call_without_the_id(httpx_mock):
     """The columns do not depend on whether the call was interrupted."""
-    inner = _InterruptedCall(fails)
-
-    def interrupted(args, collection, max_rows=None):
-        raise ServiceInterrupted(completed_chunks=1, total_chunks=2, call=inner)
-
-    monkeypatch.setattr(_routing, "get_ogc_data", interrupted)
+    url = re.compile(r"^https://api\.waterdata\.usgs\.gov/ogcapi/.*/daily/items")
+    httpx_mock.add_response(url=url, status_code=503)
+    feature = {
+        "type": "Feature",
+        "id": "u",
+        "geometry": None,
+        "properties": {"time_series_id": "a", "time": "2026-01-01", "value": "1"},
+    }
+    httpx_mock.add_response(
+        url=url,
+        json={"type": "FeatureCollection", "features": [feature], "links": []},
+    )
     with dataretrieval.configure(AUTO), pytest.raises(ServiceInterrupted) as excinfo:
         waterdata.get_daily(monitoring_location_id="USGS-01", time="2026-01-01")
-    call = excinfo.value.call
-    if fails:
-        with pytest.raises(ServiceInterrupted) as again:
-            call.resume()
-        call = again.value.call
-    df, _ = call.resume()
-    assert "daily_id" not in df.columns
-    assert call.partial_frame is inner.partial_frame
-    assert call.partial_response is inner.partial_response
-
-
-def test_an_interruption_without_a_call_is_raised_as_it_is(monkeypatch):
-    def interrupted(args, collection, max_rows=None):
-        raise ServiceInterrupted(completed_chunks=0, total_chunks=1)
-
-    monkeypatch.setattr(_routing, "get_ogc_data", interrupted)
-    with dataretrieval.configure(AUTO), pytest.raises(ServiceInterrupted) as excinfo:
-        waterdata.get_daily(monitoring_location_id="USGS-01", time="2026-01-01")
-    assert excinfo.value.call is None
+    df, _ = excinfo.value.call.resume()
+    assert df["time_series_id"].tolist() == ["a"]
+    assert not {"id", "daily_id"} & set(df.columns)

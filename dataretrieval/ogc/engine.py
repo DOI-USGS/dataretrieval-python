@@ -227,6 +227,7 @@ def get_ogc_data(
     cql_body: str | None = None,
     adapter: str | None = None,
     max_chunks: int | None = None,
+    include_id: bool = True,
 ) -> tuple[pd.DataFrame, BaseMetadata]:
     """
     Retrieves OGC (Open Geospatial Consortium) data as a DataFrame with metadata.
@@ -278,6 +279,9 @@ def get_ogc_data(
         chain. For an adapter function that sizes its own query; setting
         ``parallel_chunks`` in a ``configure()`` block for it would outrank the
         caller's setting.
+    include_id : bool, optional
+        Whether a result has the ``output_id`` column when ``properties`` is
+        not given. A ``properties`` list decides for itself.
 
     Returns
     -------
@@ -343,6 +347,7 @@ def get_ogc_data(
         extra_id_cols=extra_id_cols,
         dialect=dialect,
         base_url=base_url,
+        include_id=include_id,
     )
 
     if cql_body is not None:

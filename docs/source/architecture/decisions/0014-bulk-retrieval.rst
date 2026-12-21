@@ -35,7 +35,10 @@ Two facts constrain the result's shape. ``daily_id`` and ``continuous_id`` are
 random version-4 UUIDs (checked against hashes of ``time_series_id`` and
 ``time``). They are stable, and each resolves as the record's item in the OGC
 API, but they contain no data and the files omit them, so a row read from a file
-cannot contain one. And a ``last_modified`` query returns changes but not removals.
+cannot contain one. And a ``last_modified`` query returns changes but not deletions:
+a deleted record has no row to select. Nothing else in the API reports one
+(checked 2026-12-21): a response has no ``numberMatched``, ``resultType=hits``
+is rejected, and no collection lists deleted records.
 
 Decision
 --------
@@ -57,30 +60,30 @@ adapter gains a ``bulk`` setting (ADR 0011), ``"off"`` or ``"auto"``, set with
 configuration file. Under ``"auto"``, a router sends a large query the files
 can answer to the bulk getters' files route, and every other query to the
 API. ``get_daily`` and ``get_continuous`` keep their signatures. The default
-is ``"auto"``, which is released in a major version because it removes the record
-id from most ``get_daily`` and ``get_continuous`` results. ``"off"`` keeps
-the API path and the record id.
+is ``"off"``, which keeps the API path and the record id, so no existing call
+changes. Under ``"auto"``, a query large enough to be read from the files can
+return a record the API has deleted, and adding a location can be what makes it
+large enough. A caller accepts that by choosing ``"auto"``, not by default.
 
 The choice is a setting because it changes how a query runs, not what it
 requests, like ``parallel_chunks`` and ``api_version``. A keyword would add
-a parameter to two signatures that most callers should never set: with
-``"auto"`` as the default, the router decides. A caller who wants the files
+a parameter to two signatures and a decision to every call. A caller who wants the files
 for every query calls the bulk getters, so the setting has no mode for that.
 Like ``api_version``, it has no environment variable (ADR 0011 rejects one
 for adapter-only settings).
 
-**The files route is private to** ``waterdata.bulk``. The bulk getters build
-their arguments as the API getters do and hand them to two entry points,
-re-exported by ``bulk/_retrieval.py``: ``parse`` (``bulk/_query.py``), which
-makes a ``Query``, and ``read``, which returns its result by running
+**The files route is private to** ``waterdata.bulk``. ``bulk/_retrieval.py`` is its one entry point. The bulk getters build
+their arguments as the API getters do and hand them to ``parse``
+(``bulk/_query.py``), which
+makes a ``Query``, and then to ``read``, which returns its result by running
 ``bulk/_files.py`` (the catalog search and the downloads) and
 ``bulk/_changes.py`` (the change query and the merge). The router,
 ``waterdata/_routing.py``, calls ``read`` too, but makes its ``Query`` with
 ``files_query``, which returns ``None`` for a query the files cannot answer,
-so the router does not repeat the list of arguments the files take. Both pass
-``read`` the remedy for a refused catalog search or file, ``refused_remedy``
-in ``bulk/_getters.py``, so the code that downloads the files does not name
-the setting. An import contract keeps
+so the router does not repeat the list of arguments the files take. A refused
+catalog search or file raises ``FilesRefused``, whose message says to call the
+API getter. Under ``"auto"`` that call would read the files again, so the
+router adds the setting to the message, and the bulk package never names it. An import contract keeps
 ``waterdata.bulk`` from importing the router or the API getters, so the
 package can be released without them. Nothing in ``bulk``'s private modules is
 public, so its plan, merge, and file handling can change without a
@@ -190,7 +193,8 @@ other error on a file is raised.
       101 to 108, up to seven locations each after T, go to the OGC API.
    :width: 100%
 
-   One ``get_continuous`` call for 50 monitoring locations. The catalog
+   One ``get_continuous`` call for 50 monitoring locations, read from the files
+   (``bulk.get_continuous``, or ``"auto"`` for a query this large). The catalog
    request goes through the fan-out to the STAC catalog and finishes before
    any chunk starts; the Parquet URLs it returns are what the chunk plan is
    built from. Chunks 1 to 100 read the files up to ``T``, and chunks 101 to
@@ -256,11 +260,11 @@ Query                                          API       Files
 1 location, 7 days continuous                  1.0 s     2.1 s
 =============================================  ========  =======
 
-``"auto"`` is the default. Like ``api_version``'s, it is declared by the
-adapter, in ``waterdata/_routing.py``, not in the shared configuration code,
-which defines only the setting's modes and grammar. The router also removes the
-record id under ``"auto"`` (above), because that rule exists only to keep the
-columns independent of the path it chose.
+The default, ``"off"``, is declared by the adapter, as ``api_version``'s is, in ``waterdata/_routing.py``, not in the shared configuration code,
+which defines only the setting's modes and grammar. Under ``"auto"`` the router
+asks the OGC engine for a result without the record id (``include_id=False``).
+The engine applies it where it shapes every result, so a resumed call has the
+same columns.
 
 **pyarrow is an optional extra,** ``dataretrieval[pyarrow]``, imported only on
 the files route. Without it, a bulk getter raises ``ImportError`` naming the
@@ -281,22 +285,25 @@ Consequences
   for one location gains nothing, which is why ``"auto"`` routes it to the
   API.
 - A bulk getter's result has no ``daily_id`` / ``continuous_id`` column.
-  Under the default, neither has any ``get_daily`` or ``get_continuous``
+  Under ``"auto"``, neither has any ``get_daily`` or ``get_continuous``
   result, including the small ones the router sends to the API, unless
-  ``properties`` names it. A caller that needs the id names it in
-  ``properties`` or sets ``"off"``.
-- The bulk getters and their files route can be released alone, in a minor
-  release, because they change no existing call. The setting and its
-  ``"auto"`` default need a major release.
+  ``properties`` names it.
+- The bulk getters and the setting change no existing call, so each can be
+  released in a minor release. Making ``"auto"`` the default would need a
+  major one, because it removes the record id.
 - A point read from the files comes from the catalog, which rounds
   coordinates to 9 decimal places: under a millimeter from the API's, but
   not equal to it.
-- A record removed from the API since the files were written is still
-  returned, until the files are next written. Every case seen so far is the
-  trailing edge of a rolling window: Provisional daily values drop out after
-  three years, and some series keep only 120 days. Files written before the
-  window moved still hold the day or two that dropped off. Against freshly
-  written files, the results were identical.
+- A record deleted from the API since its file was written is still returned,
+  until that file is next written. A ``daily`` or ``current`` file is written
+  every night. A ``historical`` file is not, and whether a deletion causes it to
+  be written is not known, so a record deleted from it could be returned for
+  weeks or longer. The cases examined for this record were the trailing edge of
+  a rolling window: Provisional daily values drop out after three years, and
+  some series keep only 120 days. A WDFN reviewer later saw a bulk result with
+  50 rows more than the API's, not yet examined. On 2026-12-21, results for 20
+  large gages and 230 randomly chosen locations (the latter over windows of 30
+  to 200 days), about 2.8 million rows, contained no such row.
 - The path depends on behavior USGS has not documented as a contract: the
   file URL layout, the ``current`` / ``historical`` split and its 150-day
   boundary, ``last_modified`` in the files matching the API,
@@ -330,10 +337,13 @@ Consequences
 
 Alternatives considered:
 
-- **The bulk getters alone, without the setting.** Existing calls would not
-  get the faster path, and a caller would need to know the bulk getters
-  exist. The setting lets a later default speed up existing calls without a
-  change to any import.
+- **The bulk getters alone, without the setting.** A caller would have to
+  judge each query's size to use the faster path only where it is faster. The
+  setting makes that choice per query, and can be set once for a script.
+- ``"auto"`` **as the default,** as first drafted. Every large query would be
+  faster with no change to a script, but it could return deleted records with no
+  signal to the caller, and it removed the record id from existing results. It can
+  be reconsidered once USGS reports deletions.
 - **The setting alone, with an** ``"always"`` **mode** that read the files for
   every query and raised ``ValueError`` for one they could not answer, as
   first implemented. Its getters' signatures listed every API argument, most
@@ -360,6 +370,9 @@ Alternatives considered:
 
 Follow-up work, not part of this decision:
 
+- Ask WDFN for a way to detect deletions, such as a list of deleted records or
+  a row count per time series, and whether a deletion causes the
+  ``historical`` file to be written again.
 - Ask WDFN to confirm the retention rules (which records expire, when, and
   whether the files and the API cut over at the same moment). With those
   rules, a short full query around each window edge would remove the extra
@@ -383,7 +396,7 @@ Compliance
   arguments the files route accepts.
 - ``tests/waterdata_routing_test.py`` (offline) pins the routing rule's
   eligibility and size decisions, the record id under ``"auto"`` and
-  ``"off"``, and the pyarrow fallback and its warning.
+  ``"off"``, including after a resume, and the pyarrow fallback and its warning.
 - The ``waterdata-bulk`` contract in ``.importlinter`` keeps
   ``waterdata.bulk`` from importing the router or the API getters.
 - ``test_live_bulk_matches_the_api`` (``live`` marker, scheduled run) compares
@@ -394,7 +407,7 @@ Compliance
   three files with range requests and checks the layout a range-request
   reader would rely on: rows sorted by ``time`` in row groups of 50,000, and
   UTC ``last_modified``. Nothing in the current read path depends on it.
-- ``tests/configuration_test.py`` pins the setting: ``"auto"`` by default,
+- ``tests/configuration_test.py`` pins the setting: no package-wide default,
   read from code and the ``[waterdata]`` table, validated, and rejected from
   the environment. It also pins
   ``stac_api_key``: sent only under ``/stac-files/`` and ``/stac/``, never to

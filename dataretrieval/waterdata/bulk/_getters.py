@@ -13,19 +13,7 @@ from dataretrieval.waterdata.utils import _get_args
 if TYPE_CHECKING:
     from dataretrieval._response_metadata import BaseMetadata
 
-__all__ = ["get_continuous", "get_daily", "refused_remedy"]
-
-
-def refused_remedy(collection: str) -> str:
-    """The call that pages the API, for a refused catalog search or file.
-
-    The same call is right whether the caller used a bulk getter or the
-    ``waterdata`` getter under ``"auto"``, so the router uses it too.
-    """
-    return (
-        f"To page the API instead, call waterdata.get_{collection}() inside "
-        "`with dataretrieval.configure(waterdata.WaterdataConfiguration(bulk='off')):`."
-    )
+__all__ = ["get_continuous", "get_daily"]
 
 
 def get_daily(
@@ -52,9 +40,10 @@ def get_daily(
     For a few locations over a short ``time``,
     :func:`dataretrieval.waterdata.get_daily` is faster.
 
-    A record deleted from the API since the files were written is still
-    returned until the files are next written, usually the next night. A point
-    comes from the STAC catalog and agrees with the API's to 9 decimal places.
+    A record deleted from the API since its file was written is still
+    returned until that file is next written, usually the next night.
+    A point comes from the STAC catalog and agrees with the API's to 9 decimal
+    places.
 
     Parameters
     ----------
@@ -132,8 +121,7 @@ def get_daily(
         ...     time="1990-01-01/..",
         ... )
     """
-    query = parse("daily", _get_args(locals()))
-    return read(query, refused_remedy=refused_remedy("daily"))
+    return read(parse("daily", _get_args(locals())))
 
 
 def get_continuous(
@@ -169,9 +157,11 @@ def get_continuous(
     For one location over a few days,
     :func:`dataretrieval.waterdata.get_continuous` is faster.
 
-    A record deleted from the API since the files were written is still
-    returned until the files are next written, usually the next night. A point
-    comes from the STAC catalog and agrees with the API's to 9 decimal places.
+    A record deleted from the API since its file was written is still
+    returned until that file is next written. The file of recent values is
+    written every night, but the file of older ones may not be for weeks.
+    A point comes from the STAC catalog and agrees with the API's to 9 decimal
+    places.
 
     Parameters
     ----------
@@ -248,5 +238,4 @@ def get_continuous(
         ...     time="2025-07-01/..",
         ... )
     """
-    query = parse("continuous", _get_args(locals()))
-    return read(query, refused_remedy=refused_remedy("continuous"))
+    return read(parse("continuous", _get_args(locals())))

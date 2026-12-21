@@ -1,7 +1,9 @@
 """Bulk retrieval: the nightly Parquet files for history, the API for changes.
 
 A caller turns a getter's request arguments into a :class:`Query` with
-:func:`parse`, then answers it with :func:`read`. In short:
+:func:`parse`, or :func:`files_query` when the files may not be able to answer
+it, then answers it with :func:`read`. This module is the package's one entry
+point for the router (ADR 0014). In short:
 
 1. Search the STAC catalog for each location's files, as concurrent chunks.
 2. Download every file, one fan-out chunk per file, reading only the rows that
@@ -22,8 +24,8 @@ The steps are in three modules: :mod:`._query` parses the call, :mod:`._files`
 does steps 1 to 3, and :mod:`._changes` steps 4 and 5. This module runs them.
 
 Limits: the result has no ``daily_id`` / ``continuous_id`` column, which the
-files do not contain, and a record removed from the API since the files were
-written is still returned.
+files do not contain, and a record deleted from the API since its file was
+written is still returned: a deletion has no row for the change query to select.
 """
 
 from __future__ import annotations
@@ -45,21 +47,24 @@ from dataretrieval.waterdata.bulk._changes import (
 )
 from dataretrieval.waterdata.bulk._files import (
     Downloads,
+    FilesRefused,
     catalog_points,
     fetcher,
     plan_downloads,
     search_catalog,
 )
-from dataretrieval.waterdata.bulk._query import Query, accepts, parse
+from dataretrieval.waterdata.bulk._query import Query, accepts, files_query, parse
 
 if TYPE_CHECKING:
     from dataretrieval._response_metadata import BaseMetadata
 
 __all__ = [
     "INSTALL_PYARROW",
+    "FilesRefused",
     "Query",
     "accepts",
     "files_only_error",
+    "files_query",
     "has_pyarrow",
     "parse",
     "read",
@@ -93,12 +98,8 @@ def files_only_error(query: Query) -> ValueError | None:
     )
 
 
-def read(query: Query, *, refused_remedy: str) -> tuple[pd.DataFrame, BaseMetadata]:
+def read(query: Query) -> tuple[pd.DataFrame, BaseMetadata]:
     """Return ``(df, md)`` for ``query`` from the files plus the API.
-
-    ``refused_remedy`` is appended to the error for a refused catalog search or
-    file: the call that pages the API instead, which only the entry point the
-    caller used can name.
 
     Raises
     ------
@@ -110,7 +111,7 @@ def read(query: Query, *, refused_remedy: str) -> tuple[pd.DataFrame, BaseMetada
             "Reading the published files needs pyarrow, which is not installed. "
             f"Install it with {INSTALL_PYARROW}."
         )
-    items, searched = search_catalog(query, refused_remedy)
+    items, searched = search_catalog(query)
     files = plan_downloads(items, skip_historical=not query.needs_historical)
     points = catalog_points(items)
     downloads = Downloads()
@@ -155,7 +156,7 @@ def read(query: Query, *, refused_remedy: str) -> tuple[pd.DataFrame, BaseMetada
         return complete(pd.DataFrame(), None)
     call = FanOut(
         files,
-        fetcher(downloads, query, refused_remedy),
+        fetcher(downloads, query),
         RetryPolicy.from_configuration(adapter="waterdata"),
         finalize=complete,
         canonical_url=files[0].url,

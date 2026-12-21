@@ -28,7 +28,14 @@ from dataretrieval.waterdata.catalog import (
     search,
 )
 
-__all__ = ["Downloads", "catalog_points", "fetcher", "plan_downloads", "search_catalog"]
+__all__ = [
+    "Downloads",
+    "FilesRefused",
+    "catalog_points",
+    "fetcher",
+    "plan_downloads",
+    "search_catalog",
+]
 
 
 #: A location's ``current`` file starts at the value after its ``historical``
@@ -98,9 +105,7 @@ class Downloads:
         return found
 
 
-def search_catalog(
-    query: Query, refused_remedy: str
-) -> tuple[list[dict[str, Any]], httpx2.Response]:
+def search_catalog(query: Query) -> tuple[list[dict[str, Any]], httpx2.Response]:
     """The catalog items for the query's locations, one per location."""
     try:
         return search(
@@ -114,12 +119,20 @@ def search_catalog(
     except TransientError:
         raise
     except HTTPError as e:
-        raise _refused(e, refused_remedy) from e
+        raise _refused(e, query.collection) from e
 
 
-def _refused(error: HTTPError, remedy: str) -> HTTPError:
-    """A rejected catalog or file request, with the caller's remedy."""
-    return HTTPError(f"{error} {remedy}", status_code=error.status_code or 0)
+class FilesRefused(HTTPError):
+    """The service refused a catalog search or a file, which the API may not."""
+
+
+def _refused(error: HTTPError, collection: str) -> FilesRefused:
+    """A rejected catalog or file request, with the call that pages the API."""
+    remedy = (
+        f"To page the API instead, call waterdata.get_{collection}() with the "
+        "same arguments."
+    )
+    return FilesRefused(f"{error} {remedy}", status_code=error.status_code or 0)
 
 
 def plan_downloads(
@@ -134,7 +147,7 @@ def plan_downloads(
 
 
 def fetcher(
-    downloads: Downloads, query: Query, refused_remedy: str
+    downloads: Downloads, query: Query
 ) -> Callable[[_File], Awaitable[tuple[pd.DataFrame, httpx2.Response]]]:
     """The fan-out's per-file fetch: the file's matching rows.
 
@@ -154,7 +167,7 @@ def fetcher(
             response.status_code, item.url, response.headers, response.elapsed
         )
         location = item.monitoring_location_id
-        if not _file_exists(response, refused_remedy):
+        if not _file_exists(response, query.collection):
             downloads.failed.add(location)
             return pd.DataFrame(), empty
         content = response.content
@@ -169,7 +182,7 @@ def fetcher(
     return fetch
 
 
-def _file_exists(response: httpx2.Response, refused_remedy: str) -> bool:
+def _file_exists(response: httpx2.Response, collection: str) -> bool:
     """Whether a download found its file; ``False`` for a 404.
 
     A catalog entry whose file is gone sends the location to the API. Any
@@ -183,7 +196,7 @@ def _file_exists(response: httpx2.Response, refused_remedy: str) -> bool:
     except HTTPError as e:
         if e.status_code == 404:
             return False
-        raise _refused(e, refused_remedy) from e
+        raise _refused(e, collection) from e
     return True
 
 

@@ -185,9 +185,7 @@ def get_nearest_continuous(
         had at least one observation in its window. Rows are augmented
         with a ``target_time`` column indicating which target they
         correspond to. Targets with no observations in their window are
-        omitted; no warning is raised. Under the Water Data ``bulk`` setting's
-        default, ``"auto"``, there is no ``continuous_id`` column unless
-        ``properties`` names it, as for ``get_continuous``.
+        omitted; no warning is raised.
     md : :class:`~dataretrieval.utils.BaseMetadata`
         Metadata from the underlying ``get_continuous`` call.
 

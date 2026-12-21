@@ -102,9 +102,6 @@ doc = [
   # the [nldi] extra.
   "geopandas>=1.1.3",
   "mapclassify",
-  # Under the default bulk="auto", a large get_daily or get_continuous call in
-  # a demo reads the files; without pyarrow the page shows the fallback warning.
-  "dataretrieval[pyarrow]",
 ]
 nldi = [
   # 1.1.3 is the first release with geopandas' fixes for pandas 3.
