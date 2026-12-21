@@ -62,17 +62,17 @@ def get_daily(
     code and a statistic code. These data have also been referred to as “daily
     values” or “DV”.
 
-    Each call pages the API. For a large query, the Water Data ``bulk`` setting
-    ``"auto"`` can be faster: when it estimates that the nightly Parquet files
-    USGS publishes would finish sooner, it reads the history from them, and only
-    the records changed since from the API::
+    Each call pages the API. For a large query, the Water Data
+    ``auto_routing`` setting can be faster: when it estimates that the nightly
+    Parquet files USGS publishes would finish sooner, it reads the history from
+    them, and only the records changed since from the API::
 
         with dataretrieval.configure(
-            waterdata.WaterdataConfiguration(bulk="auto")
+            waterdata.WaterdataConfiguration(auto_routing=True)
         ):
             df, md = waterdata.get_daily(monitoring_location_id=sites)
 
-    Under ``"auto"``, the result has no ``daily_id`` column unless
+    With ``auto_routing``, the result has no ``daily_id`` column unless
     ``properties`` names it, and a result read from the files can include a
     record since deleted from the API.
     :func:`dataretrieval.waterdata.bulk.get_daily` reads the files for every
@@ -317,17 +317,20 @@ def get_continuous(
     and parameter code (pcode). These data might also be referred to as
     "instantaneous values" or "IV".
 
-    Each call pages the API. For a large query, the Water Data ``bulk`` setting
-    ``"auto"`` can be faster: when it estimates that the nightly Parquet files
-    USGS publishes would finish sooner, it reads the history from them, and only
-    the records changed since from the API::
+    Each call pages the API. For a large query, the Water Data
+    ``auto_routing`` setting can be faster: when it estimates that the nightly
+    Parquet files USGS publishes would finish sooner, it reads the history from
+    them, and only the records changed since from the API::
 
         with dataretrieval.configure(
-            waterdata.WaterdataConfiguration(bulk="auto")
+            waterdata.WaterdataConfiguration(auto_routing=True)
         ):
-            df, md = waterdata.get_continuous(monitoring_location_id=sites)
+            df, md = waterdata.get_continuous(
+                monitoring_location_id=sites, time="2024-01-01/2025-12-31"
+            )
 
-    Under ``"auto"``, the result has no ``continuous_id`` column unless
+    Without ``time``, it pages the API for the most recent year. With
+    ``auto_routing``, the result has no ``continuous_id`` column unless
     ``properties`` names it, and a result read from the files can include a
     record since deleted from the API.
     :func:`dataretrieval.waterdata.bulk.get_continuous` reads the files for every

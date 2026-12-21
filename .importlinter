@@ -125,10 +125,10 @@ forbidden_modules =
     dataretrieval.utils
 
 [importlinter:contract:waterdata-bulk]
-name = Water Data bulk retrieval does not depend on the bulk setting (ADR 0014)
+name = Water Data bulk retrieval does not depend on the auto_routing setting (ADR 0014)
 type = forbidden
 ; ``waterdata.bulk`` reads the files for every query. The router that applies
-; the ``bulk`` setting, and the getters it serves, are built on it, so the
+; the ``auto_routing`` setting, and the getters it serves, are built on it, so the
 ; package stands without them.
 source_modules =
     dataretrieval.waterdata.bulk

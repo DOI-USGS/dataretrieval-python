@@ -72,6 +72,9 @@ class _Layout:
     #: daily change query is faster and a continuous one far slower
     #: (measured 2026-11-24).
     bounds_changes: bool
+    #: The API returns only the most recent year when ``time`` is omitted,
+    #: where the files contain the whole record.
+    api_defaults_to_year: bool
 
 
 _ROW_FILTERS = IMMUTABLE_FILTERS | MUTABLE_FILTERS
@@ -85,6 +88,7 @@ _LAYOUTS = {
         has_historical=False,
         max_days=None,
         bounds_changes=False,
+        api_defaults_to_year=False,
     ),
     "continuous": _Layout(
         row_filters=_ROW_FILTERS,
@@ -92,6 +96,7 @@ _LAYOUTS = {
         has_historical=True,
         max_days=1100,
         bounds_changes=True,
+        api_defaults_to_year=True,
     ),
 }
 
@@ -119,10 +124,14 @@ class Query:
         return _LAYOUTS[self.collection]
 
     def filters(self, names: frozenset[str]) -> dict[str, list[str]]:
-        """The values of each argument in ``names`` the query was given."""
-        return {
+        """The values of each argument in ``names`` the query was given.
+
+        An empty list is left out: as on the API path, it filters nothing.
+        """
+        given = {
             name: _as_list(self.args[name]) for name in sorted(names & self.args.keys())
         }
+        return {name: values for name, values in given.items() if values}
 
     @property
     def span(self) -> pd.Timedelta | None:
@@ -145,14 +154,15 @@ class Query:
     def time_fits_api(self) -> bool:
         """Whether the API accepts the query's ``time`` argument.
 
-        When it does not, only the files can answer the query. The limit has
-        a day's margin, since the API measures an open end from its own clock.
+        When it does not, only the files can answer the query. An open end has
+        a day's margin, since the API measures it from its own clock.
         """
         limit = self.layout.max_days
         if limit is None or self.args.get("time") is None:
             return True
         span = self.span
-        return span is not None and bool(span <= timedelta(days=limit - 1))
+        margin = 0 if self.end is not None else 1
+        return span is not None and bool(span <= timedelta(days=limit - margin))
 
     @property
     def needs_windows(self) -> bool:
@@ -196,12 +206,14 @@ def files_query(collection: str, args: dict[str, Any]) -> Query | None:
     not know which arguments the files take or how :func:`parse` rejects one.
     The files cannot answer an argument the bulk getters do not take, untyped
     columns (``convert_type=False``), a query without
-    ``monitoring_location_id``, or a ``time`` they cannot read, such as an ISO
-    8601 duration.
+    ``monitoring_location_id``, a ``time`` they cannot read, such as an ISO
+    8601 duration, or one string of comma-joined values, which the API splits.
     """
     if args.get("convert_type") is False:
         return None
     if set(args) - accepts(collection) - {"convert_type"}:
+        return None
+    if any(_is_comma_joined(value) for name, value in args.items() if name != "time"):
         return None
     try:
         return parse(collection, args)
@@ -209,10 +221,20 @@ def files_query(collection: str, args: dict[str, Any]) -> Query | None:
         return None
 
 
+def _is_comma_joined(value: Any) -> bool:
+    """Whether ``value`` is one string with a comma, alone or in a list."""
+    if isinstance(value, list) and len(value) == 1:
+        value = value[0]
+    return isinstance(value, str) and "," in value
+
+
 def _time_bounds(
     time: Any, collection: str
 ) -> tuple[pd.Timestamp | None, pd.Timestamp | None]:
-    """The inclusive ``time`` interval as UTC timestamps, ``None`` if open."""
+    """The inclusive ``time`` interval as UTC timestamps, ``None`` if open.
+
+    For a collection of dates, each side is its UTC date, as the API path sends.
+    """
     text = format_time(time, service=f"bulk {collection}")
     if text is None:
         return None, None
@@ -220,7 +242,10 @@ def _time_bounds(
     end = end if sep else start
 
     def parse(side: str) -> pd.Timestamp | None:
-        return None if is_blank(side) else pd.Timestamp(side).tz_convert("UTC")
+        if is_blank(side):
+            return None
+        bound = pd.Timestamp(side).tz_convert("UTC")
+        return bound.floor("D") if _LAYOUTS[collection].dated else bound
 
     return parse(start), parse(end)
 

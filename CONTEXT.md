@@ -45,7 +45,7 @@ and `wqp.get_results` are getters; the helpers they call are not.
 service publishes, plus the records changed since the files were written:
 `waterdata.bulk.get_daily` and `get_continuous`. Its signature lists only the
 arguments the files can filter on. The getters of the same collections call the
-same code under the `bulk` setting (ADR 0014).
+same code under the `auto_routing` setting (ADR 0014).
 
 **Query**: One logical request a caller makes by calling a getter. A query may
 reach the service as several requests; it is still one query.

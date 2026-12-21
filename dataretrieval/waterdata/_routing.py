@@ -1,7 +1,8 @@
 """Which path returns the result of a ``get_daily`` or ``get_continuous`` query.
 
-The Water Data ``bulk`` setting (``WaterdataConfiguration(bulk=...)``)
-chooses. ``"off"``, the default, pages the API. ``"auto"`` estimates the rows
+The Water Data ``auto_routing`` setting
+(``WaterdataConfiguration(auto_routing=...)``) chooses. ``False``, the default,
+pages the API. ``True`` estimates the rows
 the API would page through, without a request, and sends a large query the
 files can serve to the files route of :mod:`dataretrieval.waterdata.bulk`,
 which :func:`~dataretrieval.waterdata.bulk.get_daily` and
@@ -32,13 +33,6 @@ if TYPE_CHECKING:
     from dataretrieval._response_metadata import BaseMetadata
 
 __all__ = ["get_data"]
-
-
-#: The ``bulk`` mode when nothing configured one. Not ``"auto"``, because the
-#: files can return a record the API has deleted (ADR 0014). Declared here,
-#: where the choice is made, as ``api_version``'s default is declared where the
-#: path is built.
-_DEFAULT_BULK = "off"
 
 
 @dataclass(frozen=True)
@@ -82,16 +76,18 @@ def get_data(
     """Return ``(df, md)`` for a ``daily`` or ``continuous`` query.
 
     :func:`~dataretrieval.waterdata.utils.get_ogc_data` with the Water Data
-    ``bulk`` setting applied: the files plus the API's changes when the
+    ``auto_routing`` setting applied: the files plus the API's changes when the
     setting sends the query there, the API alone otherwise. ``args`` are the
     getter's request arguments, as built by ``_get_args``.
 
-    Under ``"auto"``, an API result has no record id unless ``properties``
+    With ``auto_routing``, an API result has no record id unless ``properties``
     names it. The files do not contain one, and otherwise adding a location to
     a query could remove a column. Without pyarrow, a query for the files pages
     the API, with a warning.
     """
-    if configuration.bulk(adapter="waterdata", default=_DEFAULT_BULK) == "off":
+    # Off by default, because the files can return a record the API has deleted
+    # (ADR 0014).
+    if not configuration.auto_routing(adapter="waterdata"):
         return get_ogc_data(args, collection, max_rows=max_rows)
     query = _files_route(args, collection, max_rows)
     if query is not None:
@@ -107,20 +103,28 @@ def get_data(
 def _files_route(
     args: dict[str, Any], collection: str, max_rows: int | None
 ) -> Query | None:
-    """The query to read from the files under ``"auto"``, ``None`` for the API."""
+    """The query to read from the files with ``auto_routing``, ``None`` for the API."""
     if max_rows is not None:
         return None
     query = files_query(collection, args)
-    return query if query is not None and _prefers_files(query) else None
+    if query is None:
+        return None
+    if query.layout.api_defaults_to_year and query.start is None and query.end is None:
+        # The setting must not change which records the query requests.
+        return None
+    return query if _prefers_files(query) else None
 
 
 def _prefers_files(query: Query) -> bool:
-    """Whether the ``"auto"`` bulk mode should read the files for ``query``.
+    """Whether ``auto_routing`` should read the files for ``query``.
 
-    The files win when the estimated rows exceed the collection's
-    ``base_rows`` plus a per-location download cost. The estimate needs no
-    request: locations x series x values per day x days.
+    They do when the API rejects the query's ``time``, or when the estimated
+    rows exceed the collection's ``base_rows`` plus a per-location download
+    cost. The estimate needs no request: locations x series x values per day x
+    days.
     """
+    if not query.time_fits_api:
+        return True
     per_file = (
         _ROWS_PER_HISTORICAL_FILE if query.needs_historical else _ROWS_PER_SMALL_FILE
     )
@@ -134,11 +138,8 @@ _SERIES_ARGUMENTS = frozenset({"time_series_id", "parameter_code", "statistic_id
 
 def _estimated_rows(query: Query) -> float:
     estimate, locations = _ESTIMATES[query.collection], len(query.locations)
-    # An empty list filters nothing: the API returns every series.
     given = {
-        name: len(values)
-        for name, values in query.filters(_SERIES_ARGUMENTS).items()
-        if values
+        name: len(values) for name, values in query.filters(_SERIES_ARGUMENTS).items()
     }
     series: float = estimate.series_per_location
     if "time_series_id" in given:
@@ -157,7 +158,7 @@ def _estimated_rows(query: Query) -> float:
 def _warn_without_pyarrow() -> None:
     """Warn that a query for the files pages the API instead."""
     warnings.warn(
-        "The bulk setting sent this query to the published files, but reading "
+        "The auto_routing setting sent this query to the published files, but reading "
         "them needs pyarrow, which is not installed, so it paged the API. "
         f"Install it with {INSTALL_PYARROW}.",
         stacklevel=4,  # the getter's caller: this, get_data, the getter

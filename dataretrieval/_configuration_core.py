@@ -27,12 +27,12 @@ from dataretrieval.exceptions import ConfigurationError
 
 #: Settings only an adapter's configuration can include, because they name one
 #: service. No package-wide value could mean anything for them: there is no one
-#: base URL, a version is a segment of one service's paths, and whether to read
-#: files in bulk depends on which files one service publishes.
+#: base URL, a version is a segment of one service's paths, and routing a query
+#: to published files depends on which files one service publishes.
 #:
 #: The package-wide roster is :data:`SETTINGS`, declared below the class it is
 #: derived from.
-ADAPTER_ONLY_SETTINGS: tuple[str, ...] = ("base_url", "api_version", "bulk")
+ADAPTER_ONLY_SETTINGS: tuple[str, ...] = ("base_url", "api_version", "auto_routing")
 
 #: Adapter-only settings that only a ``configure()`` block can set: writing one in
 #: the configuration file raises ``ConfigurationError`` (ADR 0011).
@@ -412,10 +412,10 @@ class _Versioned:
 
 
 @dataclass(frozen=True)
-class _Bulk:
+class _Routed:
     """An adapter that can read a query's history from published files."""
 
-    bulk: str | None = _UNSET
+    auto_routing: bool | None = _UNSET
 
 
 @dataclass(frozen=True)
@@ -736,6 +736,12 @@ def _coerce_progress(value: object, label: str, optional: str) -> str:
     raise _type_error(label, "a bool or recognized string" + optional, value)
 
 
+def _coerce_bool(value: object, label: str, optional: str) -> str:
+    if not isinstance(value, bool):
+        raise _type_error(label, "a bool" + optional, value)
+    return str(value)
+
+
 def _coerce_concurrency(value: object, label: str, optional: str) -> str:
     if isinstance(value, bool) or not isinstance(value, (Integral, str)):
         raise _type_error(label, "an integer or 'unbounded'" + optional, value)
@@ -770,7 +776,7 @@ _TYPES: dict[str, Callable[[object, str, str], str]] = {
     "stac_api_key": _coerce_string,
     "api_version": _coerce_string,
     "base_url": _coerce_string,
-    "bulk": _coerce_string,
+    "auto_routing": _coerce_bool,
     "progress": _coerce_progress,
     "concurrency": _coerce_concurrency,
     "retries": _coerce_count,
@@ -931,20 +937,9 @@ def _parse_progress(raw: str, label: str, *, strict: bool) -> bool:
     raise ConfigurationError(f"{label} must be one of {expected} (got {raw!r}).")
 
 
-#: When a getter that can read files in bulk does so: never, or when the
-#: adapter judges the query large enough. Like ``api_version``, the setting has
-#: no package-wide default: the adapter that reads it declares its own.
-BULK_MODES: tuple[str, ...] = ("off", "auto")
-
-
-def _parse_bulk(raw: str, label: str) -> str:
-    """Parse a bulk mode, one of :data:`BULK_MODES`."""
-    value = raw.strip().lower()
-    if value not in BULK_MODES:
-        raise ConfigurationError(
-            f"{label} must be one of {', '.join(map(repr, BULK_MODES))} (got {raw!r})."
-        )
-    return value
+def _parse_bool(raw: str, _label: str) -> bool:
+    """Parse a value :func:`_coerce_bool` rendered; no untyped source has one."""
+    return raw == str(True)
 
 
 # Each integer setting's grammar, named once. The accessor and the eager
@@ -965,7 +960,7 @@ _VALIDATORS: dict[str, Callable[[str, str], object]] = {
     "stall_timeout": _parse_seconds,
     "base_url": _parse_base_url,
     "api_version": _parse_api_version,
-    "bulk": _parse_bulk,
+    "auto_routing": _parse_bool,
 }
 
 

@@ -145,11 +145,11 @@ Settings
      - Which version of one service's API to request, as the segment of its
        path (``"v1"``). Per adapter; Water Data reads it for its OGC
        collections. See :ref:`configuration-api-version`.
-   * - ``bulk``
-     - ``"off"``
+   * - ``auto_routing``
+     - ``False``
      - *(none; code or file)*
-     - Whether Water Data's ``get_daily`` and ``get_continuous`` read history
-       from the nightly Parquet files: ``"off"`` or ``"auto"``. See
+     - Whether Water Data's ``get_daily`` and ``get_continuous`` may read a
+       large query's history from the nightly Parquet files. See
        :ref:`configuration-bulk`.
 
 
@@ -636,20 +636,21 @@ The files contain no ``daily_id`` / ``continuous_id``, and
 since its file was written is still returned until that file is next written.
 For ``daily`` and recent ``continuous`` values that is usually the next night,
 though USGS says it can take up to a week. The file of ``continuous`` values
-older than about 150 days may not be written again for weeks. Reading the files needs ``pyarrow``
-(``pip install "dataretrieval[pyarrow]"``).
+older than about 150 days may not be written again for weeks. Reading
+the files needs ``pyarrow`` (``pip install "dataretrieval[pyarrow]"``).
 :func:`~dataretrieval.waterdata.bulk.get_urls` lists the files, for a Parquet
 reader of your own.
 
 ``waterdata.get_daily`` and ``waterdata.get_continuous`` page the API by
-default. With the ``bulk`` setting ``"auto"``, they answer a large query from
+default. With the ``auto_routing`` setting, they answer a large query from
 the files the same way, with the same limit on deleted records. A smaller
-query, and any query the bulk getters cannot take, still pages the API. The
+query, and any query the bulk getters cannot take, still pages the API, and so
+does a ``get_continuous`` query without ``time``, for the most recent year. The
 choice is made per query, without a request:
 
 .. code-block:: python
 
-   with dataretrieval.configure(WaterdataConfiguration(bulk="auto")):
+   with dataretrieval.configure(WaterdataConfiguration(auto_routing=True)):
        df, md = waterdata.get_daily(
            monitoring_location_id=sites, parameter_code="00060"
        )
@@ -657,12 +658,12 @@ choice is made per query, without a request:
 .. code-block:: toml
 
    [waterdata]
-   bulk = "auto"
+   auto_routing = true
 
-With ``"auto"``, the result has no ``daily_id`` / ``continuous_id`` column,
+With ``auto_routing``, the result has no ``daily_id`` / ``continuous_id`` column,
 whether the files or the API answered the query, unless ``properties`` names
 it. Without ``pyarrow``, a query the setting sends to the
-files pages the API and warns. Like ``api_version``, ``bulk`` has no
+files pages the API and warns. Like ``api_version``, ``auto_routing`` has no
 environment variable. The setting does not apply to the
 :mod:`dataretrieval.waterdata.bulk` getters, which read the files for every
 query.

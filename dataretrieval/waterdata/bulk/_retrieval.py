@@ -92,7 +92,7 @@ def files_only_error(query: Query) -> ValueError | None:
         f"its time is wider than the {max_days:,} days the API accepts, or has "
         "an open start, so only the files can answer it. Install it with "
         f"{INSTALL_PYARROW}, or pass a time of at most {max_days:,} days with a "
-        "start date."
+        "start and an end date."
     )
 
 

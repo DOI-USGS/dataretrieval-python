@@ -13,12 +13,12 @@ from typing import ClassVar
 
 from dataretrieval.configuration import (
     BaseConfiguration,
-    _Bulk,
     _Chunked,
     _Concurrent,
     _Redirectable,
     _register,
     _Retrying,
+    _Routed,
     _Versioned,
 )
 
@@ -27,11 +27,11 @@ __all__ = ["WaterdataConfiguration"]
 
 @dataclass(frozen=True)
 class WaterdataConfiguration(
-    _Bulk,
     _Chunked,
     _Concurrent,
     _Redirectable,
     _Retrying,
+    _Routed,
     _Versioned,
     BaseConfiguration,
 ):
@@ -70,14 +70,14 @@ class WaterdataConfiguration(
     parallel_chunks : int, optional
         The maximum number of chunks to split a multi-value query into. Each
         chunk counts against the rate limit, so raise it only for large queries.
-    bulk : {"off", "auto"}, optional
+    auto_routing : bool, optional
         Whether :func:`~dataretrieval.waterdata.get_daily` and
         :func:`~dataretrieval.waterdata.get_continuous` read a query's history
         from the nightly Parquet files USGS publishes, and from the API only
-        the records changed since. ``"off"`` (the default) always pages the
-        API. ``"auto"`` reads the files for a query large enough to finish
+        the records changed since. ``False`` (the default) always pages the
+        API. ``True`` reads the files for a query large enough to finish
         sooner that way, and pages the API for the rest, including any query
-        the files cannot answer. With ``"auto"``, the result has no
+        the files cannot answer. With ``True``, the result has no
         ``daily_id`` / ``continuous_id`` column unless ``properties`` names it,
         and a result read from the files can include a record since deleted
         from the API. Reading the

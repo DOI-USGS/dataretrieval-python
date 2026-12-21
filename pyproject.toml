@@ -70,7 +70,7 @@ health = [
   "pyscn==1.32.4",
 ]
 # Named for the package, not for one use of it. ``waterdata.bulk`` and the
-# Water Data ``bulk`` setting need it to read the Parquet files, and with
+# Water Data ``auto_routing`` setting need it to read the Parquet files, and with
 # pandas 3 it also reduces a result's memory.
 pyarrow = [
   "pyarrow",

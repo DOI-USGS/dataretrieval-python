@@ -1,4 +1,4 @@
-"""The router of the Water Data ``bulk`` setting, behind ``waterdata.get_daily``
+"""The router of the Water Data ``auto_routing`` setting, behind ``waterdata.get_daily``
 and ``waterdata.get_continuous``.
 
 The files route itself is tested through the bulk getters in
@@ -18,7 +18,7 @@ from dataretrieval.ogc.shaping import _arrange_cols
 from dataretrieval.waterdata import WaterdataConfiguration, _routing
 from dataretrieval.waterdata.utils import _get_args
 
-AUTO = WaterdataConfiguration(bulk="auto")
+AUTO = WaterdataConfiguration(auto_routing=True)
 
 
 _HUNDRED = [f"USGS-{i:02d}" for i in range(100)]
@@ -130,6 +130,50 @@ def frozen_now(monkeypatch):
             None,
             False,
         ),
+        # One series named among a hundred locations is small, but the API
+        # rejects a ``time`` this wide, or one with an open start.
+        (
+            "continuous",
+            {
+                "monitoring_location_id": _HUNDRED,
+                "time_series_id": "abc",
+                "time": ["2020-01-01", "2026-01-01"],
+            },
+            None,
+            True,
+        ),
+        (
+            "continuous",
+            {
+                "monitoring_location_id": _HUNDRED,
+                "time_series_id": "abc",
+                "time": "../2026-01-01",
+            },
+            None,
+            True,
+        ),
+        # Without ``time`` the API returns the most recent year and the files the
+        # whole record, so the setting would change the rows.
+        ("continuous", {"monitoring_location_id": _HUNDRED}, None, False),
+        (
+            "continuous",
+            {"monitoring_location_id": _HUNDRED, "time": [None, None]},
+            None,
+            False,
+        ),
+        # The API splits one comma-joined string; the files would match nothing.
+        (
+            "daily",
+            {"monitoring_location_id": _HUNDRED, "parameter_code": "00060,00065"},
+            None,
+            False,
+        ),
+        (
+            "daily",
+            {"monitoring_location_id": _HUNDRED, "parameter_code": ["00060,00065"]},
+            None,
+            False,
+        ),
         # Large, but only the API path applies these.
         (
             "daily",
@@ -190,7 +234,7 @@ def _route_recorder(monkeypatch):
     return sent
 
 
-def test_bulk_auto_reaches_the_api_for_a_small_query(monkeypatch):
+def test_auto_reaches_the_api_for_a_small_query(monkeypatch):
     sent = _route_recorder(monkeypatch)
     with dataretrieval.configure(AUTO):
         df, _ = waterdata.get_daily(monitoring_location_id="USGS-01", time="2026-01-01")
@@ -244,6 +288,17 @@ def test_without_pyarrow_a_time_only_the_files_answer_raises_before_any_request(
     with dataretrieval.configure(AUTO), pytest.raises(ValueError, match="pyarrow"):
         waterdata.get_continuous(monitoring_location_id="USGS-01", time=time)
     assert sent == []
+
+
+@pytest.mark.usefixtures("no_pyarrow")
+def test_without_pyarrow_a_closed_time_at_the_apis_limit_pages_the_api(monkeypatch):
+    """The API accepts exactly 1,100 days, the ``time`` the error suggests."""
+    sent = _route_recorder(monkeypatch)
+    with dataretrieval.configure(AUTO), pytest.warns(UserWarning, match="pyarrow"):
+        waterdata.get_continuous(
+            monitoring_location_id="USGS-01", time="2022-01-01/2025-01-05"
+        )
+    assert sent == ["api"]
 
 
 @pytest.mark.usefixtures("no_pyarrow")

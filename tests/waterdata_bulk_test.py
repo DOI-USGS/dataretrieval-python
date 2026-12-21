@@ -607,6 +607,33 @@ def test_a_windowed_change_query_sends_one_window_per_request(httpx_mock):
     assert all("parameter_code IN ('00060', '00065')" in f for f in sent)
 
 
+@pytest.mark.parametrize("name", ["parameter_code", "approval_status"])
+def test_an_empty_filter_list_filters_nothing(httpx_mock, ogc, name):
+    """As on the API path, which drops an empty list from the request."""
+    _daily_file(httpx_mock, "USGS-01", [{"time": date(2020, 1, 1), "value": "1"}])
+
+    df, _ = bulk.get_daily(
+        monitoring_location_id="USGS-01", skip_geometry=True, **{name: []}
+    )
+
+    assert len(df) == 1
+
+
+def test_a_daily_time_of_day_selects_its_whole_date(httpx_mock, ogc):
+    """The API path sends only the UTC date, so a revision on the first day of
+    the interval must replace the file's row, not be dropped as too early."""
+    _daily_file(httpx_mock, "USGS-01", [{"time": date(2020, 1, 1), "value": "1"}])
+    ogc.answers.append(_api_frame([{"time": "2020-01-01", "value": 2.0}]))
+
+    df, _ = bulk.get_daily(
+        monitoring_location_id="USGS-01",
+        time="2020-01-01T12:00:00Z/2020-01-05T12:00:00Z",
+        skip_geometry=True,
+    )
+
+    assert df["value"].tolist() == [2.0]
+
+
 def test_a_continuous_time_the_api_accepts_is_sent_as_before(ogc, httpx_mock):
     """Without it, a continuous change query is far slower."""
     httpx_mock.add_response(url=SEARCH_RE, json={"features": []})
@@ -1004,9 +1031,9 @@ def test_a_refused_file_raises_instead_of_falling_back(httpx_mock, ogc):
 
     assert excinfo.value.status_code == 403
     # The message names the call that pages the API instead, and the setting,
-    # since under ``"auto"`` that call could read the files again.
+    # since with ``auto_routing`` that call could read the files again.
     assert "waterdata.get_daily()" in str(excinfo.value)
-    assert "WaterdataConfiguration(bulk='off')" in str(excinfo.value)
+    assert "WaterdataConfiguration(auto_routing=False)" in str(excinfo.value)
     assert ogc.queries == []
 
 

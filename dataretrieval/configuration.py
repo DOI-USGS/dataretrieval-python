@@ -72,7 +72,6 @@ from typing import TextIO, overload
 from dataretrieval._configuration_core import (
     ADAPTERS as ADAPTERS,
     BLOCK_ONLY_SETTINGS as BLOCK_ONLY_SETTINGS,
-    BULK_MODES as BULK_MODES,
     CONFIG_PATH_ENV as CONFIG_PATH_ENV,
     CONCURRENCY_UNBOUNDED as CONCURRENCY_UNBOUNDED,
     DEFAULT_CONCURRENCY as DEFAULT_CONCURRENCY,
@@ -87,7 +86,6 @@ from dataretrieval._configuration_core import (
     _ALL_SETTINGS as _ALL_SETTINGS,
     _BLANK_MEANS_SET as _BLANK_MEANS_SET,
     _BUILT_IN as _BUILT_IN,
-    _Bulk as _Bulk,
     _Chunked as _Chunked,
     _coerce_typed as _coerce_typed,
     _Concurrent as _Concurrent,
@@ -98,7 +96,7 @@ from dataretrieval._configuration_core import (
     _NO_FILE as _NO_FILE,
     _parse_api_version as _parse_api_version,
     _parse_base_url as _parse_base_url,
-    _parse_bulk as _parse_bulk,
+    _parse_bool as _parse_bool,
     _parse_concurrency as _parse_concurrency,
     _parse_parallel_chunks as _parse_parallel_chunks,
     _parse_progress as _parse_progress,
@@ -111,6 +109,7 @@ from dataretrieval._configuration_core import (
     _REGISTRY as _REGISTRY,
     _reset_file_cache as _reset_file_cache,
     _Retrying as _Retrying,
+    _Routed as _Routed,
     _scope as _scope,
     _ScopeKey as _ScopeKey,
     _SettingValue as _SettingValue,
@@ -706,35 +705,19 @@ def api_version(
     return _parse_api_version(raw, label)
 
 
-@overload
-def bulk(*, adapter: str | None = ...) -> str | None: ...
+def auto_routing(*, adapter: str | None = None) -> bool:
+    """Whether an adapter may answer a query from published files.
 
-
-@overload
-def bulk(*, adapter: str | None = ..., default: str) -> str: ...
-
-
-def bulk(*, adapter: str | None = None, default: str | None = None) -> str | None:
-    """When an adapter reads a query's history from published files.
-
-    One of :data:`BULK_MODES`, falling back to *default*. Settable from code or
-    from the adapter's table in the file; like :func:`api_version`, it has no
-    environment variable and no package-wide default. The adapter passes its
-    own, as in ``bulk(adapter="waterdata", default="off")``, so the default is
-    declared in the module that routes the query.
+    ``False`` unless set, in code or in the adapter's table in the file. Like
+    :func:`api_version`, it has no environment variable.
 
     Parameters
     ----------
     adapter : str, optional
         Whose setting to resolve.
-    default : str, optional
-        Returned when nothing configured the setting. If omitted, ``None`` is
-        returned; :func:`show_configuration` relies on this.
     """
-    raw, label, _source = _resolve("bulk", adapter)
-    if raw is None:
-        return default
-    return _parse_bulk(raw, label)
+    raw, label, _source = _resolve("auto_routing", adapter)
+    return raw is not None and _parse_bool(raw, label)
 
 
 # --- resolution ----------------------------------------------------------
@@ -929,7 +912,7 @@ _DISPLAYS: dict[str, Callable[[str | None], str]] = {
     "stall_timeout": lambda adapter: f"{stall_timeout(adapter=adapter):g}s",
     "base_url": lambda adapter: base_url(adapter=adapter) or "<service default>",
     "api_version": lambda adapter: api_version(adapter=adapter) or "<service default>",
-    "bulk": lambda adapter: bulk(adapter=adapter) or "<service default>",
+    "auto_routing": lambda adapter: str(auto_routing(adapter=adapter)),
 }
 
 if set(_DISPLAYS) != set(_ALL_SETTINGS):  # pragma: no cover - guards a coding error

@@ -55,15 +55,15 @@ lists the files for a Parquet reader of the caller's own. The bulk getters
 change no existing call.
 
 **Let the existing getters choose the path with a setting.** The Water Data
-adapter gains a ``bulk`` setting (ADR 0011), ``"off"`` or ``"auto"``, set with
-``WaterdataConfiguration(bulk=...)`` or in the ``[waterdata]`` table of the
-configuration file. Under ``"auto"``, a router sends a large query the files
+adapter gains a boolean ``auto_routing`` setting (ADR 0011), set with
+``WaterdataConfiguration(auto_routing=...)`` or in the ``[waterdata]`` table of the
+configuration file. When it is ``True``, a router sends a large query the files
 can answer to the bulk getters' files route, and every other query to the
 API. ``get_daily`` and ``get_continuous`` keep their signatures. The default
-is ``"off"``, which keeps the API path and the record id, so no existing call
-changes. Under ``"auto"``, a query large enough to be read from the files can
+is ``False``, which keeps the API path and the record id, so no existing call
+changes. With ``auto_routing``, a query large enough to be read from the files can
 return a record the API has deleted, and adding a location can be what makes it
-large enough. A caller accepts that by choosing ``"auto"``, not by default.
+large enough. A caller accepts that by setting it, not by default.
 
 The choice is a setting because it changes how a query runs, not what it
 requests, like ``parallel_chunks`` and ``api_version``. A keyword would add
@@ -81,8 +81,8 @@ makes a ``Query``, and then to ``read``, which returns its result by running
 ``waterdata/_routing.py``, calls ``read`` too, but makes its ``Query`` with
 ``files_query``, which returns ``None`` for a query the files cannot answer,
 so the router does not repeat the list of arguments the files take. The error
-for a refused catalog search or file names the API getter with ``bulk="off"``,
-from either entry point, since under ``"auto"`` that getter could read the files
+for a refused catalog search or file names the API getter with ``auto_routing=False``,
+from either entry point, since with ``auto_routing`` that getter could read the files
 again. An import contract keeps
 ``waterdata.bulk`` from importing the router or the API getters, so the
 package can be released without them. Nothing in ``bulk``'s private modules is
@@ -93,22 +93,22 @@ limit on ``time``) is one table in ``bulk/_query.py``, and the terms of the row
 estimate are one table in the router. Both collections return each
 location's point, which the file rows take from its catalog item.
 
-**The files route returns no record id, and under** ``"auto"`` **neither
+**The files route returns no record id, and with** ``auto_routing`` **neither
 does the API.** ``daily_id`` / ``continuous_id`` is not in the files, so a
-bulk getter's result has none. Under ``"auto"`` it is left out whether the
+bulk getter's result has none. With ``auto_routing`` it is left out whether the
 files or the API answered, unless ``properties`` names it (as ``id`` or by
 its column name). A column filled only for the rows changed since last night
 is of no use to a caller, and the columns would otherwise depend on how many
 locations the query named, or on an argument such as ``max_rows`` that only
 the API accepts. ``(time_series_id, time)`` identifies a record in both.
-``"off"`` changes nothing.
+Without the setting, nothing changes.
 
 **The metadata sums the requests that answered the query.** The API path
 already reports a query it splits that way: ``md.query_time`` is the sum of
 every request's time, and ``md.header`` the headers reporting the lowest
 remaining quota. The files path does the same over the catalog search, the
 downloads, and the change query. Its ``md.url`` is the catalog search's, the
-first request the call sends, so under ``"auto"`` ``md.url`` shows which path
+first request the call sends, so with ``auto_routing`` ``md.url`` shows which path
 answered. ``md.header`` counts only the requests sent the change query's key,
 so with ``stac_api_key`` it reports the ``api_key`` quota.
 
@@ -160,6 +160,14 @@ with no ``time``, and a filter can compare ``time`` itself. So when the
 query's ``time`` is over the limit, step 4 sends none, and every clause
 includes the bounds as comparisons instead.
 
+**Open: this no longer works.** On 2026-12-21 the API applied the 1,100-day
+limit to ``time`` comparisons in a filter too, so a ``continuous`` query over
+the limit downloads its files and then fails with HTTP 400. With no ``time`` at
+all, the API searches only the most recent year, even with a filter, so a
+``continuous`` query for the whole record misses changes to older records, and
+returns one year for a location without a file. The change query needs to be
+split into windows of at most 1,100 days.
+
 A ``daily`` change query sends no ``time`` at all, and only the clause for
 locations without a file includes the bounds. With the query's window, the API
 took up to 9 s cold to answer a change query that returned few rows; without
@@ -194,7 +202,7 @@ other error on a file is raised.
    :width: 100%
 
    One ``get_continuous`` call for 50 monitoring locations, read from the files
-   (``bulk.get_continuous``, or ``"auto"`` for a query this large). The catalog
+   (``bulk.get_continuous``, or ``auto_routing`` for a query this large). The catalog
    request goes through the fan-out to the STAC catalog and finishes before
    any chunk starts; the Parquet URLs it returns are what the chunk plan is
    built from. Chunks 1 to 100 read the files up to ``T``, and chunks 101 to
@@ -221,11 +229,14 @@ Its signature lists only the arguments the files route accepts, and a test
 pins the two together. An empty ``monitoring_location_id`` or a duration in
 ``time`` raises ``ValueError``.
 
-**``"auto"`` chooses per query, without a request.** A query the bulk
+**The router chooses per query, without a request.** A query the bulk
 getters could not take goes to the API: one without
 ``monitoring_location_id``, or with ``filter``, ``properties``, ``max_rows``,
 ``convert_type=False``, a duration in ``time``, or ``method_category`` for
-``daily``. Otherwise the router estimates the rows
+``daily``. A ``continuous`` query whose ``time`` the API rejects goes to the
+files, whatever its size. One without ``time`` goes to the API, which returns
+only the most recent year, where the files would return the whole record.
+Otherwise the router estimates the rows
 the API would page through, as locations x series x values per day x days,
 and reads the files when that exceeds a base (5,000 rows for ``daily``,
 10,000 for ``continuous``) plus a per-location
@@ -261,8 +272,7 @@ Query                                          API       Files
 1 location, 7 days continuous                  1.0 s     2.1 s
 =============================================  ========  =======
 
-The default, ``"off"``, is declared by the adapter, as ``api_version``'s is, in ``waterdata/_routing.py``, not in the shared configuration code,
-which defines only the setting's modes and grammar. Under ``"auto"`` the router
+With ``auto_routing`` the router
 asks the OGC engine for a result without the record id (``include_id=False``).
 The engine applies it where it shapes every result, so a resumed call has the
 same columns.
@@ -283,14 +293,14 @@ Consequences
 - For the 40-gage pull above, the files route returned the same 421,785 rows,
   values, columns, and types in 10.6 s instead of 39.8 s. One site's
   continuous discharge since 2025 took 3.1 s instead of 5.9 s. A short query
-  for one location gains nothing, which is why ``"auto"`` routes it to the
+  for one location gains nothing, which is why the router sends it to the
   API.
 - A bulk getter's result has no ``daily_id`` / ``continuous_id`` column.
-  Under ``"auto"``, neither has any ``get_daily`` or ``get_continuous``
+  With ``auto_routing``, neither has any ``get_daily`` or ``get_continuous``
   result, including the small ones the router sends to the API, unless
   ``properties`` names it.
 - The bulk getters and the setting change no existing call, so each can be
-  released in a minor release. Making ``"auto"`` the default would need a
+  released in a minor release. Making it the default would need a
   major one, because it removes the record id.
 - A point read from the files comes from the catalog, which rounds
   coordinates to 9 decimal places: under a millimeter from the API's, but
@@ -329,19 +339,13 @@ Consequences
   search, ``waterdata.catalog.search``, which alone enforces the edge's URL
   limit. It is a module of ``waterdata`` beside ``bulk``, because
   ``get_ratings`` searches the catalog too.
-- The configuration guide used ``bulk`` as its example profile name
-  (``[waterdata.bulk]``) from v1.3.0. TOML rejects a key and a table with
-  one name, so a file with that profile cannot also set ``bulk`` in its
-  ``[waterdata]`` table; it can still set it inside the profile or in code.
-  The guide's example is now ``large``, so a new reader does not copy
-  the collision. ADR 0011 is accepted and stays as written.
 
 Alternatives considered:
 
 - **The bulk getters alone, without the setting.** A caller would have to
   judge each query's size to use the faster path only where it is faster. The
   setting makes that choice per query, and can be set once for a script.
-- ``"auto"`` **as the default,** as first drafted. Every large query would be
+- **The router on by default,** as first drafted. Every large query would be
   faster with no change to a script, but it could return deleted records with no
   signal to the caller, and it removed the record id from existing results. It can
   be reconsidered once USGS reports deletions.
@@ -353,10 +357,15 @@ Alternatives considered:
 - **Getters named** ``get_bulk_daily`` **and** ``get_bulk_continuous`` **in**
   ``waterdata``. A package lets the bulk getters keep the API getters' names,
   and gives them and ``get_urls`` one namespace.
-- **A ``bulk`` keyword on both getters** (``bool | "auto"``), as first
+- **A keyword on both getters** (``bulk: bool | "auto"``), as first
   drafted. It puts a choice most callers should leave to the router into
   both signatures, and it makes a script opt in call by call instead of
   once in the configuration file.
+- **A setting named** ``bulk``, ``"off"`` **or** ``"auto"``, as first drafted.
+  ``"off"`` read as turning off ``waterdata.bulk``, which no setting affects, and
+  TOML rejects a ``bulk`` key beside the ``[waterdata.bulk]`` profile that the
+  configuration guide used as its example from v1.3.0. With two modes, a boolean
+  is enough.
 - **A ``source=`` keyword.** *Source* is a core term (ADR 0013), naming where
   a setting's value came from, and its one name applies to identifiers too.
 - **An Iceberg or DuckLake catalog over the files, built outside USGS.** The
@@ -396,8 +405,8 @@ Compliance
   ``ImportError`` without pyarrow, and each getter's signature against the
   arguments the files route accepts.
 - ``tests/waterdata_routing_test.py`` (offline) pins the routing rule's
-  eligibility and size decisions, the record id under ``"auto"`` and
-  ``"off"``, including after a resume, and the pyarrow fallback and its warning.
+  eligibility and size decisions, the record id with and without
+  ``auto_routing``, including after a resume, and the pyarrow fallback and its warning.
 - The ``waterdata-bulk`` contract in ``.importlinter`` keeps
   ``waterdata.bulk`` from importing the router or the API getters.
 - ``test_live_bulk_matches_the_api`` (``live`` marker, scheduled run) compares
@@ -408,7 +417,7 @@ Compliance
   three files with range requests and checks the layout a range-request
   reader would rely on: rows sorted by ``time`` in row groups of 50,000, and
   UTC ``last_modified``. Nothing in the current read path depends on it.
-- ``tests/configuration_test.py`` pins the setting: no package-wide default,
+- ``tests/configuration_test.py`` pins the setting: ``False`` when unset,
   read from code and the ``[waterdata]`` table, validated, and rejected from
   the environment. It also pins
   ``stac_api_key``: sent only under ``/stac-files/`` and ``/stac/``, never to
@@ -418,5 +427,5 @@ Notes
 -----
 
 - #479 implements the bulk getters, ``waterdata.bulk.get_urls``, the shared
-  catalog search, and ``stac_api_key``. #476 adds the ``bulk`` setting and
+  catalog search, and ``stac_api_key``. #476 adds the ``auto_routing`` setting and
   its router.

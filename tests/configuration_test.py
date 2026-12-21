@@ -403,7 +403,9 @@ def _resolved_settings() -> dict[object, object]:
         )
         snapshot[(adapter, "base_url")] = configuration.base_url(adapter=adapter)
         snapshot[(adapter, "api_version")] = configuration.api_version(adapter=adapter)
-        snapshot[(adapter, "bulk")] = configuration.bulk(adapter=adapter)
+        snapshot[(adapter, "auto_routing")] = configuration.auto_routing(
+            adapter=adapter
+        )
     return snapshot
 
 
@@ -1576,38 +1578,33 @@ def test_api_version_is_refused_from_the_environment(monkeypatch):
         configuration.api_version(adapter="waterdata")
 
 
-def test_bulk_is_the_adapters_default_unless_code_or_its_table_sets_it(config_file):
-    """No package-wide default: unset, it is the default the adapter passes."""
-    assert configuration.bulk(adapter="waterdata") is None
-    assert configuration.bulk(adapter="waterdata", default="off") == "off"
-    config_file('[waterdata]\nbulk = "auto"\n')
-    assert configuration.bulk(adapter="waterdata", default="off") == "auto"
-    with dataretrieval.configure(WaterdataConfiguration(bulk="off")):
-        assert configuration.bulk(adapter="waterdata") == "off"
-    assert configuration.bulk(adapter="waterdata") == "auto"
+def test_auto_routing_is_false_unless_code_or_the_adapters_table_sets_it(config_file):
+    assert configuration.auto_routing(adapter="waterdata") is False
+    config_file("[waterdata]\nauto_routing = true\n")
+    assert configuration.auto_routing(adapter="waterdata") is True
+    with dataretrieval.configure(WaterdataConfiguration(auto_routing=False)):
+        assert configuration.auto_routing(adapter="waterdata") is False
+    assert configuration.auto_routing(adapter="waterdata") is True
 
 
-def test_show_configuration_reports_an_unset_bulk_as_the_adapters_default(
-    config_file,
-):
-    config_file('[waterdata]\nbulk = "off"\n')
+def test_show_configuration_reports_auto_routing(config_file):
+    config_file("[waterdata]\nauto_routing = true\n")
     out = io.StringIO()
     dataretrieval.show_configuration(stream=out)
     overrides = out.getvalue().split("adapter overrides", 1)[1]
-    assert "bulk" in overrides
-    assert "off" in overrides
-    assert configuration._DISPLAYS["bulk"]("ngwmn") == "<service default>"
+    assert re.search(r"auto_routing\s+True", overrides)
 
 
-def test_bulk_must_be_a_known_mode():
-    with pytest.raises(configuration.ConfigurationError, match="'off', 'auto'"):
-        WaterdataConfiguration(bulk="yes")
+@pytest.mark.parametrize("value", ["auto", "true", 1])
+def test_auto_routing_must_be_a_bool(value):
+    with pytest.raises(configuration.ConfigurationError, match="a bool"):
+        WaterdataConfiguration(auto_routing=value)
 
 
-def test_bulk_is_refused_from_the_environment(monkeypatch):
-    monkeypatch.setenv("API_USGS_BULK", "auto")
-    with pytest.raises(configuration.ConfigurationError, match="API_USGS_BULK"):
-        configuration.bulk(adapter="waterdata")
+def test_auto_routing_is_refused_from_the_environment(monkeypatch):
+    monkeypatch.setenv("API_USGS_AUTO_ROUTING", "true")
+    with pytest.raises(configuration.ConfigurationError, match="API_USGS_AUTO_ROUTING"):
+        configuration.auto_routing(adapter="waterdata")
 
 
 def test_show_configuration_reports_a_pinned_api_version(config_file):
