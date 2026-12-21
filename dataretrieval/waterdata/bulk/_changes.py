@@ -35,7 +35,6 @@ from dataretrieval.waterdata.bulk._query import (
 )
 from dataretrieval.waterdata.catalog import _ID_REMEDY
 from dataretrieval.waterdata.utils import (
-    _OUTPUT_ID_BY_COLLECTION,
     WATERDATA_DIALECT,
     get_ogc_data,
 )
@@ -309,7 +308,9 @@ def query_api(
     request["filter_lang"] = "cql-text"
     # The cap is the clause count and replaces the caller's ``parallel_chunks``.
     # A list such as ``parameter_code`` takes its chunks from the same cap.
-    return get_ogc_data(request, query.collection, max_chunks=len(clauses))
+    return get_ogc_data(
+        request, query.collection, max_chunks=len(clauses), include_id=False
+    )
 
 
 def _within(api: pd.DataFrame, query: Query) -> pd.DataFrame:
@@ -384,7 +385,6 @@ def merge(
     for column, values in query.filters(MUTABLE_FILTERS).items():
         keep &= combined[column].isin(values)
     combined = combined[keep]
-    api = api.drop(columns=_OUTPUT_ID_BY_COLLECTION[query.collection], errors="ignore")
     combined = combined.reindex(columns=api.columns)
     if api.empty:
         # A file's strings may arrive as ``object`` with no API row to give

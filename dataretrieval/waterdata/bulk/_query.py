@@ -185,7 +185,8 @@ def parse(collection: str, args: dict[str, Any]) -> Query:
             "or find them with waterdata.get_monitoring_locations()."
         ),
     )
-    return _query(collection, args, locations)
+    start, end = _time_bounds(args.get("time"), collection)
+    return Query(collection, args, _as_list(locations), start, end)
 
 
 def files_query(collection: str, args: dict[str, Any]) -> Query | None:
@@ -202,20 +203,10 @@ def files_query(collection: str, args: dict[str, Any]) -> Query | None:
         return None
     if set(args) - accepts(collection) - {"convert_type"}:
         return None
-    locations = args.get("monitoring_location_id")
-    if not locations:
-        return None
     try:
-        return _query(collection, args, locations)
+        return parse(collection, args)
     except ValueError:
-        # From reading ``time``: :func:`_query` checks nothing else.
         return None
-
-
-def _query(collection: str, args: dict[str, Any], locations: Any) -> Query:
-    """The :class:`Query` for ``args``, its locations already checked."""
-    start, end = _time_bounds(args.get("time"), collection)
-    return Query(collection, args, _as_list(locations), start, end)
 
 
 def _time_bounds(

@@ -120,9 +120,11 @@ def ogc(monkeypatch):
             self.queries = []
             self.answers = []
 
-        def __call__(self, args, collection, *, max_chunks=None):
+        def __call__(self, args, collection, *, max_chunks=None, include_id=True):
             self.queries.append(dict(args))
             answer = self.answers.pop(0) if self.answers else _api_frame([])
+            if not include_id:
+                answer = answer.drop(columns=f"{collection}_id", errors="ignore")
             return answer, BaseMetadata(_response())
 
     recorder = Recorder()
@@ -809,7 +811,7 @@ def _change_query(mp, n_changing, n_missing=0):
     missing = {f"USGS-9{i:07d}" for i in range(n_missing)}
     sent = []
 
-    def get(request, collection, *, max_chunks=None):
+    def get(request, collection, *, max_chunks=None, include_id=True):
         setting = configuration.parallel_chunks(adapter="waterdata")
         sent.append((request, max_chunks, setting))
         return pd.DataFrame(), None
@@ -1001,8 +1003,10 @@ def test_a_refused_file_raises_instead_of_falling_back(httpx_mock, ogc):
         bulk.get_daily(monitoring_location_id=site, skip_geometry=True)
 
     assert excinfo.value.status_code == 403
-    # The message names the call that pages the API instead.
+    # The message names the call that pages the API instead, and the setting,
+    # since under ``"auto"`` that call could read the files again.
     assert "waterdata.get_daily()" in str(excinfo.value)
+    assert "WaterdataConfiguration(bulk='off')" in str(excinfo.value)
     assert ogc.queries == []
 
 

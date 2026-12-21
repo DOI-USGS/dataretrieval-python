@@ -7,18 +7,15 @@ matters is which path each query takes and the columns it returns.
 """
 
 import re
-import types
 
 import pandas as pd
 import pytest
 
 import dataretrieval
 from dataretrieval import waterdata
-from dataretrieval.exceptions import HTTPError
 from dataretrieval.interruptions import ServiceInterrupted
 from dataretrieval.ogc.shaping import _arrange_cols
 from dataretrieval.waterdata import WaterdataConfiguration, _routing
-from dataretrieval.waterdata.bulk import _retrieval
 from dataretrieval.waterdata.utils import _get_args
 
 AUTO = WaterdataConfiguration(bulk="auto")
@@ -166,6 +163,12 @@ def test_auto_routes_by_eligibility_and_size(collection, kwargs, max_rows, expec
     assert (_routing._files_route(args, collection, max_rows) is not None) is expected
 
 
+@pytest.fixture
+def no_pyarrow(monkeypatch):
+    """Run the test as if pyarrow, which reads the files, were absent."""
+    monkeypatch.setattr(_routing, "has_pyarrow", lambda: False)
+
+
 def _route_recorder(monkeypatch):
     """Record which path each call takes; the API responds with an id column."""
     sent = []
@@ -253,47 +256,6 @@ def test_without_pyarrow_the_files_path_pages_the_api_and_warns(monkeypatch):
         waterdata.get_daily(monitoring_location_id=_HUNDRED)
     assert sent == ["api"]
     # Attributed to the caller's line, not to the package.
-    assert caught[0].filename == __file__
-
-
-def test_a_refused_file_under_auto_names_the_call_with_bulk_off(monkeypatch):
-    """Calling ``waterdata.get_daily`` again under ``"auto"`` would route back
-    to the files, so the remedy names the setting."""
-
-    def refused(query):
-        raise _retrieval.FilesRefused(
-            "HTTP 403. To page the API instead, call waterdata.get_daily().",
-            status_code=403,
-        )
-
-    monkeypatch.setattr(_routing, "read", refused)
-    with dataretrieval.configure(AUTO), pytest.raises(HTTPError) as excinfo:
-        waterdata.get_daily(monitoring_location_id=_HUNDRED)
-    assert excinfo.value.status_code == 403
-    message = str(excinfo.value)
-    assert "waterdata.get_daily()" in message
-    assert "WaterdataConfiguration(bulk='off')" in message
-
-
-@pytest.mark.usefixtures("no_pyarrow")
-def test_the_pyarrow_warning_names_the_caller_through_a_wrapper(monkeypatch):
-    """The warning names the first frame outside the package, so one more of
-    the package's own frames between the warning and the getter does not move
-    it, as it would a fixed ``stacklevel``."""
-    _route_recorder(monkeypatch)
-
-    # A wrapper whose frame belongs to the package, as a new helper would.
-    def warn_through():
-        return warn()  # noqa: F821 - bound in the function's globals
-
-    package_globals = {
-        "__name__": _routing.__name__,
-        "warn": _routing._warn_without_pyarrow,
-    }
-    wrapper = types.FunctionType(warn_through.__code__, package_globals)
-    monkeypatch.setattr(_routing, "_warn_without_pyarrow", wrapper)
-    with dataretrieval.configure(AUTO), pytest.warns(UserWarning) as caught:
-        waterdata.get_daily(monitoring_location_id=_HUNDRED)
     assert caught[0].filename == __file__
 
 

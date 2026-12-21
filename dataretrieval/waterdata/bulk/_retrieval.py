@@ -47,7 +47,6 @@ from dataretrieval.waterdata.bulk._changes import (
 )
 from dataretrieval.waterdata.bulk._files import (
     Downloads,
-    FilesRefused,
     catalog_points,
     fetcher,
     plan_downloads,
@@ -60,7 +59,6 @@ if TYPE_CHECKING:
 
 __all__ = [
     "INSTALL_PYARROW",
-    "FilesRefused",
     "Query",
     "accepts",
     "files_only_error",

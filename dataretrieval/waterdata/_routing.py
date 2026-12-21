@@ -11,19 +11,15 @@ rule and its measurements are recorded in ADR 0014.
 
 from __future__ import annotations
 
-import sys
 import warnings
 from dataclasses import dataclass
-from types import FrameType
 from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 
 from dataretrieval import configuration
-from dataretrieval.exceptions import HTTPError
 from dataretrieval.waterdata.bulk._retrieval import (
     INSTALL_PYARROW,
-    FilesRefused,
     Query,
     files_only_error,
     files_query,
@@ -100,29 +96,12 @@ def get_data(
     query = _files_route(args, collection, max_rows)
     if query is not None:
         if has_pyarrow():
-            return _read_files(query)
+            return read(query)
         error = files_only_error(query)
         if error is not None:
             raise error
         _warn_without_pyarrow()
     return get_ogc_data(args, collection, max_rows=max_rows, include_id=False)
-
-
-def _read_files(query: Query) -> tuple[pd.DataFrame, BaseMetadata]:
-    """:func:`read`, whose refusal names the setting that sent the query there.
-
-    The bulk package's remedy is to call the ``waterdata`` getter, which under
-    ``"auto"`` would read the files again.
-    """
-    try:
-        return read(query)
-    except FilesRefused as e:
-        raise HTTPError(
-            f"{e} Make that call inside `with dataretrieval.configure("
-            "waterdata.WaterdataConfiguration(bulk='off')):`, because the bulk "
-            "setting 'auto' sent this one to the files.",
-            status_code=e.status_code or 0,
-        ) from e
 
 
 def _files_route(
@@ -181,25 +160,5 @@ def _warn_without_pyarrow() -> None:
         "The bulk setting sent this query to the published files, but reading "
         "them needs pyarrow, which is not installed, so it paged the API. "
         f"Install it with {INSTALL_PYARROW}.",
-        stacklevel=_caller_stacklevel(),
+        stacklevel=4,  # the getter's caller: this, get_data, the getter
     )
-
-
-def _caller_stacklevel() -> int:
-    """The ``stacklevel`` of the first frame outside ``dataretrieval``.
-
-    For a warning raised by the function that calls this one, so the warning
-    names the caller's line however many of the package's functions are
-    between them. ``warnings.warn``'s ``skip_file_prefixes`` does the same
-    from Python 3.12, and the package supports 3.11.
-    """
-    frame = sys._getframe(1)  # the function that warns: stacklevel 1
-    level = 1
-    while frame.f_back is not None and _in_package(frame):
-        frame, level = frame.f_back, level + 1
-    return level
-
-
-def _in_package(frame: FrameType) -> bool:
-    name = str(frame.f_globals.get("__name__", ""))
-    return name == "dataretrieval" or name.startswith("dataretrieval.")

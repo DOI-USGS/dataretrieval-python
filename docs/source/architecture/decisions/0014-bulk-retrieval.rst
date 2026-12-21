@@ -80,10 +80,10 @@ makes a ``Query``, and then to ``read``, which returns its result by running
 ``bulk/_changes.py`` (the change query and the merge). The router,
 ``waterdata/_routing.py``, calls ``read`` too, but makes its ``Query`` with
 ``files_query``, which returns ``None`` for a query the files cannot answer,
-so the router does not repeat the list of arguments the files take. A refused
-catalog search or file raises ``FilesRefused``, whose message says to call the
-API getter. Under ``"auto"`` that call would read the files again, so the
-router adds the setting to the message, and the bulk package never names it. An import contract keeps
+so the router does not repeat the list of arguments the files take. The error
+for a refused catalog search or file names the API getter with ``bulk="off"``,
+from either entry point, since under ``"auto"`` that getter could read the files
+again. An import contract keeps
 ``waterdata.bulk`` from importing the router or the API getters, so the
 package can be released without them. Nothing in ``bulk``'s private modules is
 public, so its plan, merge, and file handling can change without a
@@ -246,7 +246,8 @@ The constants come from a benchmark run on 2026-11-22 against the live
 services. It drew fresh monitoring locations for every run, so that no run
 was served from a cache warmed by another: 31 query shapes, two runs each,
 for both paths, over 1-100 locations and 7 days to the whole record. Paging
-cost about 1 s per 8,000-12,000 rows. The files cost about 2 s, plus a little
+cost about 1 s per 8,000-12,000 rows; cold queries on 2026-11-24 cost about
+0.4 s plus 1 s per 5,000 rows. The files cost about 2 s, plus a little
 per file. The rule picked the faster path in 29 of the 31 shapes. The two
 misses cost 0.1 s and 0.4 s. In a holdout of 7 new shapes over other states,
 it picked the faster path every time. Measured extremes:
@@ -400,7 +401,7 @@ Compliance
 - The ``waterdata-bulk`` contract in ``.importlinter`` keeps
   ``waterdata.bulk`` from importing the router or the API getters.
 - ``test_live_bulk_matches_the_api`` (``live`` marker, scheduled run) compares
-  each bulk getter with its API getter under ``bulk="off"``. It checks rows,
+  each bulk getter with its API getter under the default setting. It checks rows,
   values, columns, and types, less the id column. A failure there means one
   of the undocumented behaviors above has changed.
 - ``test_live_file_layout_is_unchanged`` (``live``) reads the footers of

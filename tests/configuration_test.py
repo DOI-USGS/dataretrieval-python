@@ -1579,12 +1579,12 @@ def test_api_version_is_refused_from_the_environment(monkeypatch):
 def test_bulk_is_the_adapters_default_unless_code_or_its_table_sets_it(config_file):
     """No package-wide default: unset, it is the default the adapter passes."""
     assert configuration.bulk(adapter="waterdata") is None
-    assert configuration.bulk(adapter="waterdata", default="auto") == "auto"
-    config_file('[waterdata]\nbulk = "off"\n')
-    assert configuration.bulk(adapter="waterdata", default="auto") == "off"
-    with dataretrieval.configure(WaterdataConfiguration(bulk="auto")):
-        assert configuration.bulk(adapter="waterdata") == "auto"
-    assert configuration.bulk(adapter="waterdata") == "off"
+    assert configuration.bulk(adapter="waterdata", default="off") == "off"
+    config_file('[waterdata]\nbulk = "auto"\n')
+    assert configuration.bulk(adapter="waterdata", default="off") == "auto"
+    with dataretrieval.configure(WaterdataConfiguration(bulk="off")):
+        assert configuration.bulk(adapter="waterdata") == "off"
+    assert configuration.bulk(adapter="waterdata") == "auto"
 
 
 def test_show_configuration_reports_an_unset_bulk_as_the_adapters_default(

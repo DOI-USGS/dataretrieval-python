@@ -28,14 +28,7 @@ from dataretrieval.waterdata.catalog import (
     search,
 )
 
-__all__ = [
-    "Downloads",
-    "FilesRefused",
-    "catalog_points",
-    "fetcher",
-    "plan_downloads",
-    "search_catalog",
-]
+__all__ = ["Downloads", "catalog_points", "fetcher", "plan_downloads", "search_catalog"]
 
 
 #: A location's ``current`` file starts at the value after its ``historical``
@@ -122,17 +115,17 @@ def search_catalog(query: Query) -> tuple[list[dict[str, Any]], httpx2.Response]
         raise _refused(e, query.collection) from e
 
 
-class FilesRefused(HTTPError):
-    """The service refused a catalog search or a file, which the API may not."""
+def _refused(error: HTTPError, collection: str) -> HTTPError:
+    """A rejected catalog or file request, with the call that pages the API.
 
-
-def _refused(error: HTTPError, collection: str) -> FilesRefused:
-    """A rejected catalog or file request, with the call that pages the API."""
+    It names the ``bulk`` setting because under ``"auto"`` the same call could
+    read the files again, whichever getter was called.
+    """
     remedy = (
-        f"To page the API instead, call waterdata.get_{collection}() with the "
-        "same arguments."
+        f"To page the API instead, call waterdata.get_{collection}() inside "
+        "`with dataretrieval.configure(waterdata.WaterdataConfiguration(bulk='off')):`."
     )
-    return FilesRefused(f"{error} {remedy}", status_code=error.status_code or 0)
+    return HTTPError(f"{error} {remedy}", status_code=error.status_code or 0)
 
 
 def plan_downloads(
