@@ -6,6 +6,7 @@ import math
 import re
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
 import dataretrieval
@@ -204,6 +205,33 @@ def test_a_characteristic_ss_hydro_did_not_compute_is_nan_with_a_warning(
     assert computed == _CHARACTERISTICS
     assert math.isnan(not_found["value"])
     assert not_found["msg"] == _NOT_FOUND["msg"]
+
+
+def test_the_not_computed_warning_names_the_redirected_code_list(httpx_mock):
+    mirror = "https://mirror.example/streamstats"
+    httpx_mock.add_response(method="GET", json=_DELINEATION)
+    httpx_mock.add_response(method="POST", json=[_NOT_FOUND])
+
+    with dataretrieval.configure(StreamstatsConfiguration(base_url=mirror)):
+        with pytest.warns(UserWarning) as record:
+            get_watershed("NY", -74.524, 43.939, format="object")
+
+    assert f"{mirror}/ss-hydro/v1/basin-characteristics/ny." in str(record[0].message)
+
+
+def test_a_series_of_codes_names_the_characteristics(httpx_mock):
+    """A column of codes, like the other getters accept, is not truth-tested."""
+    _mock_services(httpx_mock)
+
+    get_watershed(
+        "NY",
+        -74.524,
+        43.939,
+        basin_characteristics=pd.Series(["DRNAREA", "FOREST"]),
+        format="object",
+    )
+
+    assert _posted_labels(httpx_mock) == "DRNAREA;FOREST"
 
 
 @pytest.mark.parametrize("crs", [4326, "4326", "EPSG:4326"])

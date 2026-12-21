@@ -266,11 +266,6 @@ def get_watershed(
         >>> drainage_area = watershed.parameters[0]["value"]
 
     """
-    _check_retired_options(
-        includeflowtypes=includeflowtypes,
-        includefeatures=includefeatures,
-        simplify=simplify,
-    )
     require_one_of(
         crs,
         _WGS84,
@@ -280,6 +275,11 @@ def get_watershed(
         "latitude as lat.",
     )
     _check_format(format, basin_characteristics)
+    _check_retired_options(
+        includeflowtypes=includeflowtypes,
+        includefeatures=includefeatures,
+        simplify=simplify,
+    )
 
     response = _delineate(region, lon, lat)
     if format == "geojson":
@@ -411,7 +411,19 @@ def _basin_characteristics(
         "POST", "ss-hydro/v1/basin-characteristics/calculate", json=body
     )
     parameters = _read_characteristics(response)
-    _mark_not_computed(parameters, region=delineation["stateAbbreviation"])
+    missing = _mark_not_computed(parameters)
+    if missing:
+        region = quote(str(delineation.get("stateAbbreviation", "")), safe="")
+        warnings.warn(
+            "SS-Hydro did not compute these basin characteristics, so their "
+            f"value is NaN: {', '.join(missing)}. Check the codes against "
+            f"{_service_base()}/ss-hydro/v1/basin-characteristics/{region}.",
+            UserWarning,
+            # This function, Watershed._fill, get_watershed or
+            # Watershed.__init__, the wrapper that accepts the old parameter
+            # names, then the caller.
+            stacklevel=5,
+        )
     return parameters
 
 
@@ -442,7 +454,7 @@ def _bc_labels(basin_characteristics: bool | str | Iterable[str] | None) -> str:
     """
     if basin_characteristics is None or basin_characteristics is True:
         return "*"
-    if not basin_characteristics:
+    if basin_characteristics is False:
         return ""
     codes = (
         basin_characteristics.split(",")
@@ -452,8 +464,8 @@ def _bc_labels(basin_characteristics: bool | str | Iterable[str] | None) -> str:
     return ";".join(code.strip() for code in codes if code.strip())
 
 
-def _mark_not_computed(parameters: list[dict[str, Any]], *, region: str) -> None:
-    """Replace SS-Hydro's -999 with NaN, and warn naming each such characteristic.
+def _mark_not_computed(parameters: list[dict[str, Any]]) -> list[str]:
+    """Replace SS-Hydro's -999 with NaN, and name each such characteristic.
 
     SS-Hydro reports a characteristic it could not compute, such as an unknown
     code, as a value of -999 with its reason in ``msg``. The others are still
@@ -464,17 +476,7 @@ def _mark_not_computed(parameters: list[dict[str, Any]], *, region: str) -> None
         if parameter.get("value") == _NOT_COMPUTED:
             parameter["value"] = math.nan
             missing.append(f"{parameter.get('code')} ({parameter.get('msg', '')})")
-    if missing:
-        warnings.warn(
-            "SS-Hydro did not compute these basin characteristics, so their "
-            f"value is NaN: {', '.join(missing)}. Check the codes against "
-            f"{STREAMSTATS_URL}/ss-hydro/v1/basin-characteristics/{region}.",
-            UserWarning,
-            # This function, _basin_characteristics, Watershed._fill,
-            # get_watershed or Watershed.__init__, the wrapper that accepts the
-            # old parameter names, then the caller.
-            stacklevel=6,
-        )
+    return missing
 
 
 class Watershed:
