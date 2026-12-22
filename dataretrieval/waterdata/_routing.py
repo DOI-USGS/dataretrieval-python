@@ -40,7 +40,7 @@ class _Estimate:
     """The terms of one collection's row estimate."""
 
     #: The rows the API pages in the time the files route takes before its
-    #: first file: about 1.5 s for ``daily``, 2 to 2.5 s for ``continuous``.
+    #: first file: about 0.9 s.
     base_rows: int
     #: Values per series per day.
     values_per_day: int
@@ -53,16 +53,14 @@ class _Estimate:
 
 
 _ESTIMATES = {
-    # The base is low, because a location with many series is underestimated
-    # severalfold.
-    "daily": _Estimate(5_000, 1, 2, 40 * 365),
+    "daily": _Estimate(3_000, 1, 2, 40 * 365),
     # Mostly 15-minute values.
-    "continuous": _Estimate(10_000, 96, 3, 20 * 365),
+    "continuous": _Estimate(4_000, 96, 3, 20 * 365),
 }
 
 # The routing rule (ADR 0014), measured against the live services with fresh
-# monitoring locations for every run. Paging the API costs about 0.4 s plus
-# 1 s per 5,000 rows (2026-11-24); the files cost a fixed time
+# monitoring locations for every run (2026-12-22). Paging the API costs about
+# 0.5 s plus 1 s per 5,000 to 8,000 rows; the files cost a fixed time
 # (``_Estimate.base_rows``), plus per file the rows the API would page through
 # in the same time: a daily or ``current`` continuous file is small (20 of
 # them added 0.4 s), a ``historical`` one is 5-15 MB.

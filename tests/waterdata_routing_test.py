@@ -104,7 +104,7 @@ def frozen_now(monkeypatch):
             None,
             True,
         ),
-        # No parameter: 4 x 2 series x 731 days, over the daily base of 5,000
+        # No parameter: 4 x 2 series x 730 days, over the daily base of 3,000
         # plus 100 a file. Locations with many series return severalfold more.
         (
             "daily",
@@ -115,18 +115,18 @@ def frozen_now(monkeypatch):
             None,
             True,
         ),
-        # One gage, five years: 3,650, under the base.
+        # One gage, four years: 2,922, under the base.
         (
             "daily",
-            {"monitoring_location_id": "USGS-01", "time": ["2021-11-01", "2026-11-01"]},
+            {"monitoring_location_id": "USGS-01", "time": ["2022-11-01", "2026-11-01"]},
             None,
             False,
         ),
         # A continuous query the daily base would send to the files: 1 x 3
-        # series x 96 x 25 days is 7,200, under the continuous base of 10,000.
+        # series x 96 x 13 days is 3,744, under the continuous base of 4,000.
         (
             "continuous",
-            {"monitoring_location_id": "USGS-01", "time": ["2026-10-20", "2026-11-14"]},
+            {"monitoring_location_id": "USGS-01", "time": ["2026-11-01", "2026-11-14"]},
             None,
             False,
         ),

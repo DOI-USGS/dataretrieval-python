@@ -1,6 +1,7 @@
-% The cloud-optimized architecture (ADR 0014) for one example query: the
-% catalog request, the chunk plan built from the Parquet URLs it returns, and
-% the fan-out that sends every chunk through the load balancer to its endpoint.
+% The cloud-optimized architecture (ADR 0014) for one example query: the chunk
+% plan, whose Parquet URLs follow from the location ids, the catalog request
+% beside it, and the fan-out that sends both through the load balancer to their
+% endpoints. The dashed loop is the second round, for what the first one missed.
 %
 % Chunks are colored by endpoint and numbered in plan order; the rows hidden
 % by the gap hold chunks 9 to 96 and 102 to 106. Each row is a monitoring
@@ -105,26 +106,26 @@ df, md = get_continuous(
 \def\lanes{api/3.7, fil/2.4, cat/1.1}
 
 % ------------------------------------------- the query and the catalog request
-% The catalog request sits under the code, on the main flow, and its URLs
-% pass under the code into the chunk plan.
+% The query starts two things at once: the chunk plan, along the main flow,
+% and the catalog request, which sits below it.
 \node[inner sep=0pt, anchor=south west] (query) at (0, 3.3)
   {\usebox{\querycode}};
 \node[draw=cat, very thick, fill=cat!45, rounded corners=2pt, align=center,
   inner xsep=5pt, inner ysep=4pt, anchor=west, font=\stepfont] (catalog)
-  at (0, 2.4) {catalog\\request};
+  at (0, 1.25) {catalog\\request};
 \draw[flow] (catalog.north |- query.south) -- (catalog.north);
 
 % ------------------------------------------------------------ the chunk plan
 % Rows: one monitoring location each, 0.5 high; locations 1 to 4, a gap,
-% 49 and 50. The gap sits low, so the catalog request sits low and leaves
-% the code room. The y-axis title runs up the rows, clear of the code.
+% 49 and 50. The gap sits low, so the main flow passes under the code. The y-axis title runs up the rows, clear of the code.
 % Columns: a location's two files, then the records new since T. The
 % headers, placed first, set each column's width: historical and current in
 % proportion to the days each spans (360 and about 150).
 \coordinate (ytitle at) at ([xshift=0.3cm]query.east |- 0, 2.9);
 \node[rotate=90, inner sep=0pt] at (ytitle at) {Monitoring location};
 \coordinate (urls) at ([xshift=-0.25cm]ytitle at |- 0, 2.4);
-\draw[flow] (catalog.east) -- node[count, align=center] {Parquet\\URLs} (urls);
+\draw[flow] (catalog.north |- 0, 2.4) -- node[count, align=center]
+  {Parquet URLs,\\from location ids} (urls);
 \coordinate (grid west) at ([xshift=0.76cm]ytitle at |- 0, 2.4);
 \node[header, minimum width=3.07cm] (c1) at (grid west |- 0, 4.8) {Historical};
 \node[header, minimum width=1.32cm] (c2) at (c1.south east) {Current};
@@ -162,15 +163,18 @@ df, md = get_continuous(
   at ([yshift=-0.04cm]grid middle |- tick a.south) {Time};
 
 % ------------------------------------------------------------- the fan-out
-% The catalog request, the file chunks, and the change chunks all run on it,
-% in that order: each run ends before the next starts.
-% The catalog request passes under the plan and enters from below.
+% The catalog request, the file chunks, and the change chunks run on it
+% together. The catalog request passes under the plan and enters from below.
+% The dashed loop returns to the New column: the second round asks the API for
+% changes at locations whose files are older than the first round assumed.
 \node[stage, minimum width=0.8cm] (fanout) at ([xshift=1.0cm]c3.east |- 0, 2.4) {};
 \node[align=center, rotate=90] at (fanout.center)
   {{\stepfont fan-out}\\concurrent requests};
 \draw[flow] (c3.east |- 0, 2.4) -- node[count] {108$\times$} (fanout.west |- 0, 2.4);
 \coordinate (under plan) at ([yshift=-0.2cm]xtitle.south);
 \draw[send=cat] (catalog.south) -- (catalog.south |- under plan) -| (fanout.south);
+\draw[send=api, dashed] (fanout.north) -- (fanout.north |- 0, 5.5)
+  -- node[count, text=black] {if needed} (c3.north |- 0, 5.5) -- (c3.north);
 
 % --------------------------------------- the boundary and the load balancer
 % Each request crosses the boundary as it leaves the fan-out.
@@ -202,7 +206,7 @@ df, md = get_continuous(
 
 % ----------------------------------------------------------- the two sides
 % A rule under each side's name spans that side, up to the boundary.
-\def\ruley{6.0}
+\def\ruley{6.2}
 \draw[boundary, dashed, thick] ([yshift=-0.2cm]boundary |- under plan)
   -- (boundary |- 0, \ruley+0.6);
 \coordinate (client east) at ([xshift=-0.2cm]boundary);

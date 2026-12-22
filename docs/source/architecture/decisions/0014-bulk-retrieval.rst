@@ -197,24 +197,29 @@ other error on a file is raised.
 
 .. figure:: 0014-cloud-optimized-architecture.png
    :alt: At left, a get_continuous call for 50 monitoring locations since
-      2025-07-01, and under it a catalog request that returns Parquet URLs.
-      Then, left to right: the chunk plan, with one row per monitoring
-      location and columns for the historical file, the current file, and the
-      records new since T, above a time axis; the fan-out;
-      a dashed line between dataretrieval-python and api.waterdata.usgs.gov;
-      the load balancer; and the STAC catalog, Parquet files, and OGC API
-      endpoints. The catalog request runs through the fan-out to the STAC
-      catalog. Chunks 1 to 100, two per location, go to the files, and chunks
-      101 to 108, up to seven locations each after T, go to the OGC API.
+      2025-07-01. It leads to a catalog request and, through Parquet URLs
+      built from the location ids, to the chunk plan, with one row per
+      monitoring location and columns for the historical file, the current
+      file, and the records new since T, above a time axis. Then, left to
+      right: the fan-out; a dashed line between dataretrieval-python and
+      api.waterdata.usgs.gov; the load balancer; and the OGC API, Parquet
+      files, and STAC catalog endpoints. Chunks 1 to 100, two per location, go
+      to the files, chunks 101 to 108, up to seven locations each after T, go
+      to the OGC API, and the catalog request goes to the STAC catalog. A
+      dashed arrow marked "if needed" returns from the fan-out to the column
+      of new records.
    :width: 100%
 
    One ``get_continuous`` call for 50 monitoring locations, read from the files
-   (``bulk.get_continuous``, or ``auto_routing`` for a query this large). The catalog
-   request goes through the same fan-out to the STAC catalog, beside the
-   chunks, and the Parquet URLs it returns say which of the files read count.
-   Chunks 1 to 100 read the files up to ``T``, and chunks 101 to
-   108 ask the OGC API for every record changed since, up to 7 locations each:
-   step 4 splits the change query into at most 8 requests. Every request goes
+   (``bulk.get_continuous``, or ``auto_routing`` for a query this large). The
+   Parquet URLs follow from the location ids, so the catalog request and all
+   108 chunks start together, in one fan-out. Chunks 1 to 100 read the files up
+   to ``T``, and chunks 101 to 108 ask the OGC API for the records changed in the
+   last two days, up to 7 locations each: step 4 splits the change query into at
+   most 8 requests. The catalog then says which of the files read count. The
+   dashed arrow is a second round, sent only where the first left something out:
+   a file older than two days, a gap between two files, a missing file, or a file
+   the catalog lists elsewhere. Every request goes
    to the same load balancer, which routes it by path. The plan shows
    locations 1 to 4, 49, and 50, and its column widths follow the time axis;
    the new column covers a few days, so it is drawn as wide as its label. The
@@ -245,39 +250,42 @@ files, whatever its size. One without ``time`` goes to the API, which returns
 only the most recent year, where the files would return the whole record.
 Otherwise the router estimates the rows
 the API would page through, as locations x series x values per day x days,
-and reads the files when that exceeds a base (5,000 rows for ``daily``,
-10,000 for ``continuous``) plus a per-location
+and reads the files when that exceeds a base (3,000 rows for ``daily``,
+4,000 for ``continuous``) plus a per-location
 download cost: 100 rows' worth for a daily or ``current`` file, 10,000 for a
 ``historical`` one. The series count comes from ``parameter_code`` and
 ``statistic_id`` (2 for daily and 3 for continuous when neither is given),
 and an open-ended ``time`` counts as a typical record (40 years daily, 20
-continuous). The estimate can be wrong. The rule is tuned so that a wrong
-choice costs at most a second or two, while the right one saves minutes on
-large pulls. The ``daily`` base is low because the estimate is severalfold
-short for a location with many series, where paging the API took 4.6 s
-against 1.8 s for the files (one location, 5 years, 24,000 rows, cold on
-2026-11-24); for a single-series gage just over the base, the files were
-0.3 s slower. The estimate does not count the change query's rows, which
-grow with the files' age.
+continuous). The estimate can be wrong: it is too high for a location whose
+record is short, and too low for one with many series. The rule is tuned so
+that a wrong choice costs at most a second or so, while the right one saves
+minutes on large pulls. The estimate does not count the change query's rows,
+which grow with the files' age.
 
-The constants come from a benchmark run on 2026-11-22 against the live
-services. It drew fresh monitoring locations for every run, so that no run
-was served from a cache warmed by another: 31 query shapes, two runs each,
-for both paths, over 1-100 locations and 7 days to the whole record. Paging
-cost about 1 s per 8,000-12,000 rows; cold queries on 2026-11-24 cost about
-0.4 s plus 1 s per 5,000 rows. The files cost about 2 s, plus a little
-per file. The rule picked the faster path in 29 of the 31 shapes. The two
-misses cost 0.1 s and 0.4 s. In a holdout of 7 new shapes over other states,
-it picked the faster path every time. Measured extremes:
+The bases come from a benchmark run on 2026-12-22 against the live services,
+after the steps were overlapped, with fresh monitoring locations for every run,
+so that no run was served from a cache warmed by another. Paging cost
+0.5 to 0.7 s plus 1 s per 5,000 to 8,000 rows; the files cost about 0.9 s for one
+small file. Over the 32 query sizes used to choose them, the new bases lost
+1.2 s in all to wrong choices, the worst 0.6 s, where the first ones (5,000 and
+10,000, from when the files cost about 2 s) lost 5.7 s, the worst 1.0 s. On 14
+other sizes, at locations not used before, the new bases picked the faster path
+in 13 and lost 0.3 s; the first ones picked it in 7 and lost 7.2 s. The
+remaining misses are mostly ``daily`` queries at locations with short records.
+Medians of 1 to 3 runs:
 
 =============================================  ========  =======
 Query                                          API       Files
 =============================================  ========  =======
-1 location, 1 year daily                       0.8 s     1.9 s
-100 locations, whole daily record              304.5 s   9.7 s
-25 locations, 60 days continuous               23.0 s    5.7 s
-1 location, 7 days continuous                  1.0 s     2.1 s
+1 location, 7 days continuous                  0.6 s     0.9 s
+1 location, 100 days continuous                1.9 s     0.9 s
+3 locations, 300 days continuous               31.1 s    6.9 s
+10 locations, 1 year daily                     1.0 s     1.1 s
+5 locations, 5 years daily                     2.4 s     1.1 s
+100 locations, whole daily record [1]_         304.5 s   9.7 s
 =============================================  ========  =======
+
+.. [1] Measured on 2026-11-22, before the steps were overlapped.
 
 With ``auto_routing`` the router
 asks the OGC engine for a result without the record id (``include_id=False``).
@@ -368,6 +376,11 @@ Alternatives considered:
   drafted. It puts a choice most callers should leave to the router into
   both signatures, and it makes a script opt in call by call instead of
   once in the configuration file.
+  It would also be a third way to make one choice: a caller who wants the files
+  for a call already has the bulk getter. The argument for it is that the setting
+  changes the result (no record id, possibly a deleted record), so a
+  configuration file can change a script's output with nothing in the script to
+  show it. ``api_version`` does that too, and ``md.url`` shows which path answered.
 - **A setting named** ``bulk``, ``"off"`` **or** ``"auto"``, as first drafted.
   ``"off"`` read as turning off ``waterdata.bulk``, which no setting affects, and
   TOML rejects a ``bulk`` key beside the ``[waterdata.bulk]`` profile that the
