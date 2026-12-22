@@ -154,19 +154,20 @@ so with ``stac_api_key`` it reports the ``api_key`` quota.
 5. Concatenate, and keep the API's version of every ``(time_series_id,
    time)`` present in both.
 
-The ``continuous`` collection rejects a ``time`` argument with an open start
-or a span over 1,100 days (HTTP 400), whatever the filter. It accepts a query
-with no ``time``, and a filter can compare ``time`` itself. So when the
-query's ``time`` is over the limit, step 4 sends none, and every clause
-includes the bounds as comparisons instead.
-
-**Open: this no longer works.** On 2026-12-21 the API applied the 1,100-day
-limit to ``time`` comparisons in a filter too, so a ``continuous`` query over
-the limit downloads its files and then fails with HTTP 400. With no ``time`` at
-all, the API searches only the most recent year, even with a filter, so a
-``continuous`` query for the whole record misses changes to older records, and
-returns one year for a location without a file. The change query needs to be
-split into windows of at most 1,100 days.
+The ``continuous`` collection rejects a ``time`` with an open start or a span
+over 1,100 days (HTTP 400), as the argument or, since some day after
+2026-11-23, in a filter. Without a ``time`` it searches only the last year, even
+with a filter. So when one request cannot cover the query's ``time``, step 4
+repeats its clauses for each window of at most 1,100 days, newest first. The API
+measures clauses joined by ``OR`` from the earliest time to the latest, so a
+request holds one window: each clause is a request of its own, and includes the
+query's filters, which would otherwise take chunks from the same cap. A window
+names only the locations whose records reach it: back to the first record in a
+location's files, or, for a location without a file and a query with an open
+start, in ``time-series-metadata``. A clause names at most 10 locations, because
+over an old window the API took 3 s for 1 location, 16 s for 20, and over 58 s
+for 100 (cold, 2026-12-21). The cost is requests: a 20-year record needs 7
+windows for each group of up to 10 locations.
 
 A ``daily`` change query sends no ``time`` at all, and only the clause for
 locations without a file includes the bounds. With the query's window, the API
