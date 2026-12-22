@@ -106,8 +106,7 @@ supplies ``api_key``, and ``STAC_USGS_PAT`` supplies ``stac_api_key``.
      - none
      - ``STAC_USGS_PAT``
      - The STAC key: a second Water Data API key, sent only with requests for
-       the published files and their catalog. R ``dataRetrieval`` reads the
-       same ``STAC_USGS_PAT`` variable. See :ref:`configuration-bulk`.
+       the published files and their catalog. See :ref:`configuration-bulk`.
    * - ``concurrency``
      - ``32``
      - ``API_USGS_CONCURRENT``
@@ -608,35 +607,11 @@ It has no environment variable.
 
 .. _configuration-bulk:
 
-Reading Water Data history from the nightly files
--------------------------------------------------
+A second key for bulk downloads
+-------------------------------
 
-USGS also publishes the ``daily`` and ``continuous`` collections as Parquet
-files, one set per monitoring location, written by a nightly job.
-:func:`~dataretrieval.waterdata.bulk.get_daily` and
-:func:`~dataretrieval.waterdata.bulk.get_continuous` read a query's history
-from those files, and only the records changed since from the API. They return
-one frame with the columns and types of ``waterdata.get_daily`` and
-``waterdata.get_continuous``, except the record id:
-
-.. code-block:: python
-
-   from dataretrieval.waterdata import bulk
-
-   # The whole period of record: omit ``time``.
-   df, md = bulk.get_continuous("USGS-0208458892")
-
-   # Or a bounded time interval.
-   df, md = bulk.get_daily(sites, parameter_code="00060", time="1990-01-01/..")
-
-The files contain no ``daily_id`` / ``continuous_id``, and
-``(time_series_id, time)`` identifies a record. A record deleted from the API
-since the files were written is still returned until the files are next
-written. That is usually the next night, and USGS says it can take up to a
-week. Reading the files needs ``pyarrow``
-(``pip install "dataretrieval[pyarrow]"``).
-:func:`~dataretrieval.waterdata.bulk.get_urls` lists the files, for a Parquet
-reader of your own.
+:ref:`bulk-downloads` read the Parquet files USGS publishes, and each file counts
+against an API key's quota.
 
 The service counts requests per key, with a different hourly rate limit for
 each endpoint: 1,000 for the API and 10,000 for the files in November 2026.
@@ -655,8 +630,7 @@ and ``/stac/``), and ``api_key`` with everything else:
 
    stac_api_key = "your_second_key_here"
 
-Without it, both use ``api_key``. R ``dataRetrieval`` reads the same
-``STAC_USGS_PAT`` variable, so one export serves both.
+When it is not set, both use ``api_key``.
 
 
 .. _configuration-secret-store:

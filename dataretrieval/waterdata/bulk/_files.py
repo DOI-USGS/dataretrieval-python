@@ -33,7 +33,7 @@ __all__ = ["Downloads", "catalog_points", "fetcher", "plan_downloads", "search_c
 
 #: A location's ``current`` file starts at the value after its ``historical``
 #: file ends. A wider space between them means the two were written on
-#: different nights, or the gage recorded nothing; the API is asked which.
+#: different nights, or the gage recorded nothing; the API is used to fill the gap.
 _BOUNDARY_GAP = timedelta(hours=12)
 
 
@@ -100,7 +100,6 @@ def search_catalog(query: Query) -> tuple[list[dict[str, Any]], httpx2.Response]
             limit=MAX_PAGE_SIZE,
             ssl_check=True,
             service=f"bulk {query.collection}",
-            remedy="Pass fewer or shorter monitoring_location_id values.",
         )
     except TransientError:
         raise

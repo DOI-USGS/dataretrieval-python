@@ -203,7 +203,7 @@ def search(
     limit: int,
     ssl_check: bool,
     service: str,
-    remedy: str,
+    remedy: str = "",
 ) -> tuple[list[dict[str, Any]], httpx2.Response]:
     """Search one collection of the catalog and return every matching item.
 
@@ -226,7 +226,8 @@ def search(
         Before any request, if the query without identifiers is already over
         :data:`FIREWALL_URL_LIMIT`, or an identifier cannot be written as a
         CQL-text literal. ``remedy`` ends the first message with the action
-        the getter's caller can take.
+        the getter's caller can take. A search by identifiers alone needs none,
+        because its identifiers are split to fit.
     """
     base = _search_params(collection, limit, time_str=time_str, bbox=bbox)
     if monitoring_location_id is None:

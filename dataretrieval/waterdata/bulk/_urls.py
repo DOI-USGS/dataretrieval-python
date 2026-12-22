@@ -1,6 +1,6 @@
 """``bulk.get_urls``: the Water Data Parquet files indexed by the STAC catalog.
 
-USGS publishes the ``daily`` and ``continuous`` collections a second way: as
+USGS publishes the ``daily`` and ``continuous`` collections in bulk as
 Parquet files, one set per monitoring location, served from
 ``https://api.waterdata.usgs.gov/stac-files/`` and indexed by the STAC
 catalog (https://waterdata.usgs.gov/blog/api-faster-access/). Downloading a
@@ -68,16 +68,15 @@ def get_urls(
     :func:`get_daily` and :func:`get_continuous` read them and add the
     records changed since from the API; this function is for a reader of your
     own. USGS recommends the files for bulk downloads: every value for a state,
-    or for a multi-year period. The files are rewritten every night, so they
-    lack the newest observations and every revision since.
+    or for a multi-year period. A file is rewritten at most once a night, so it
+    lacks the newest observations and every revision since.
 
     For ``continuous``, a location's ``current`` and ``historical`` files can
     both hold the same ``(time_series_id, time)``. Keep the row with the
-    newest ``last_modified``; :func:`get_continuous` drops such duplicates
-    itself. In pandas:
+    newest ``last_modified``, as the last example does;
+    :func:`get_continuous` drops such duplicates itself. In pandas:
     ``df.sort_values("last_modified").drop_duplicates(["time_series_id",
-    "time"], keep="last")``. In DuckDB, add ``QUALIFY row_number() OVER
-    (PARTITION BY time_series_id, time ORDER BY last_modified DESC) = 1``.
+    "time"], keep="last")``.
 
     ``daily`` has one file per monitoring location, with asset ``"data"``.
     ``continuous`` splits each location in two: ``"current"`` contains about the
@@ -87,7 +86,9 @@ def get_urls(
     The files are served from the same host as the API, and each download
     counts against the API key's hourly rate limit, like an API request.
     Send the key with the reader's requests (see the examples), or the
-    anonymous limit applies.
+    anonymous limit applies. A second key, set as ``stac_api_key``, keeps
+    downloads from using the quota of ``api_key``; see
+    :ref:`configuration-bulk`.
 
     Parameters
     ----------
@@ -185,6 +186,19 @@ def get_urls(
         ...     files["url"].tolist(),
         ...     storage_options={"X-Api-Key": key},
         ... )
+
+        >>> # A gage's two continuous files, with the DuckDB connection above.
+        >>> # QUALIFY keeps the newest version of a record that is in both.
+        >>> files, md = dataretrieval.waterdata.bulk.get_urls(
+        ...     "continuous", monitoring_location_id="USGS-01646500"
+        ... )
+        >>> df = con.execute(
+        ...     "SELECT * FROM read_parquet(?, union_by_name = true) "
+        ...     "WHERE parameter_code = '00060' "
+        ...     "QUALIFY row_number() OVER (PARTITION BY time_series_id, time "
+        ...     "ORDER BY last_modified DESC) = 1",
+        ...     [files["url"].tolist()],
+        ... ).df()
 
     """
     require_one_of(collection, _PARQUET_COLLECTIONS, name="collection")
