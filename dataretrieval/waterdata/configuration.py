@@ -73,7 +73,7 @@ class WaterdataConfiguration(
     memory_limit : int or str, optional
         The most memory the rows a :mod:`dataretrieval.waterdata.bulk` getter
         reads from the files may take: a number of bytes, a size such as
-        ``"4 GB"`` or ``"512 MiB"``, or ``"unbounded"``. The default is 2 GB,
+        ``"4 GB"``, or ``"unbounded"``. The default is 2 GB,
         about 12 million rows. The getter raises
         :class:`~dataretrieval.exceptions.ResultTooLarge` once it has read more,
         and starts no further downloads. A call uses several

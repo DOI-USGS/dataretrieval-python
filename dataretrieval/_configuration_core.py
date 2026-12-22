@@ -27,8 +27,8 @@ from dataretrieval.exceptions import ConfigurationError
 
 #: Settings only an adapter's configuration can include, because they name one
 #: service. No package-wide value could mean anything for them: there is no one
-#: base URL, a version is a segment of one service's paths, and only one service's
-#: getters read whole files.
+#: base URL, and a version is a segment of one service's paths. ``memory_limit`` is
+#: here because only one service's getters read whole files.
 #:
 #: The package-wide roster is :data:`SETTINGS`, declared below the class it is
 #: derived from.
@@ -105,8 +105,8 @@ DEFAULT_RETRIES = 4
 DEFAULT_PARALLEL_CHUNKS = 1
 DEFAULT_STALL_TIMEOUT = 60.0
 DEFAULT_MEMORY_LIMIT = 2_000_000_000
-CONCURRENCY_UNBOUNDED = "unbounded"
-MEMORY_UNBOUNDED = "unbounded"
+UNBOUNDED = "unbounded"
+CONCURRENCY_UNBOUNDED = UNBOUNDED
 
 
 # Values that turn the progress line off. Blank counts: ``API_USGS_PROGRESS=``
@@ -924,43 +924,32 @@ def _parse_api_version(raw: str, label: str) -> str:
     return value
 
 
-#: Bytes in each unit a size can be written with, largest first within each family.
-_SIZE_UNITS = {
-    "TB": 10**12,
-    "GB": 10**9,
-    "MB": 10**6,
-    "kB": 10**3,
-    "TiB": 2**40,
-    "GiB": 2**30,
-    "MiB": 2**20,
-    "KiB": 2**10,
-    "B": 1,
-}
-_SIZE_RE = re.compile(r"(\d+(?:\.\d+)?)\s*([a-z]*)")
+#: Bytes in each unit a size can be written with, largest first.
+_SIZE_UNITS = {"TB": 10**12, "GB": 10**9, "MB": 10**6, "KB": 10**3, "B": 1}
+_SIZE_RE = re.compile(r"(\d+(?:\.\d+)?)\s*([A-Z]*)")
 
 
 def _parse_memory_limit(raw: str, label: str) -> int | None:
     """Parse a size in bytes, such as ``4 GB``, or ``unbounded`` -> ``None``."""
-    value = raw.strip().lower()
-    if value == MEMORY_UNBOUNDED:
+    value = raw.strip()
+    if value.lower() == UNBOUNDED:
         return None
-    units = {"": 1, **{unit.lower(): size for unit, size in _SIZE_UNITS.items()}}
-    match = _SIZE_RE.fullmatch(value)
-    size = int(float(match[1]) * units.get(match[2], 0)) if match else 0
+    match = _SIZE_RE.fullmatch(value.upper())
+    size = int(float(match[1]) * _SIZE_UNITS.get(match[2] or "B", 0)) if match else 0
     if size < 1:
         raise ConfigurationError(
-            f"{label} must be a positive size, such as '4 GB', '512 MiB' or a number "
-            f"of bytes (got {raw!r}). Use '{MEMORY_UNBOUNDED}' to disable the limit."
+            f"{label} must be a positive size in B, KB, MB, GB or TB, such as '4 GB' "
+            f"(got {raw!r}). Use '{UNBOUNDED}' to disable the limit."
         )
     return size
 
 
-def format_size(size: int) -> str:
-    """``size`` bytes as :func:`_parse_memory_limit` reads it, such as ``4 GB``."""
-    for unit in ("TB", "GB", "MB", "kB"):
-        if size >= _SIZE_UNITS[unit]:
-            return f"{size / _SIZE_UNITS[unit]:.3g} {unit}"
-    return f"{size} B"
+def format_size(size: float) -> str:
+    """``size`` bytes, to three digits, as :func:`_parse_memory_limit` reads it."""
+    # Rounded first, so that 999.9 MB is written "1 GB".
+    rounded = float(f"{size:.3g}")
+    unit = next((u for u, factor in _SIZE_UNITS.items() if rounded >= factor), "B")
+    return f"{rounded / _SIZE_UNITS[unit]:g} {unit}"
 
 
 def _parse_progress(raw: str, label: str, *, strict: bool) -> bool:

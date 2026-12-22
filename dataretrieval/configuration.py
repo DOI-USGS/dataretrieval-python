@@ -80,8 +80,8 @@ from dataretrieval._configuration_core import (
     DEFAULT_RETRIES as DEFAULT_RETRIES,
     DEFAULT_STALL_TIMEOUT as DEFAULT_STALL_TIMEOUT,
     ENV_VARS as ENV_VARS,
-    MEMORY_UNBOUNDED as MEMORY_UNBOUNDED,
     SETTINGS as SETTINGS,
+    UNBOUNDED as UNBOUNDED,
     BaseConfiguration as BaseConfiguration,
     Configuration as Configuration,
     _adapter_file_settings as _adapter_file_settings,
@@ -893,7 +893,7 @@ def _display_concurrency(adapter: str | None = None) -> str:
 
 def _display_memory_limit(adapter: str | None = None) -> str:
     value = memory_limit(adapter=adapter)
-    return MEMORY_UNBOUNDED if value is None else format_size(value)
+    return UNBOUNDED if value is None else format_size(value)
 
 
 def _display_progress(_adapter: str | None = None) -> str:

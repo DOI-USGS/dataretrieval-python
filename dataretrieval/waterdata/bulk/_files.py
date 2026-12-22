@@ -6,6 +6,7 @@ Steps 1 to 3 of :mod:`~dataretrieval.waterdata.bulk._retrieval`.
 from __future__ import annotations
 
 import contextlib
+import threading
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
@@ -160,29 +161,60 @@ class Downloads(FanOut[_File]):
         self.memory_limit = _configuration.memory_limit(adapter="waterdata")
         #: The memory the rows in ``contents`` take, in bytes.
         self.size = 0
+        #: Why the call must stop, once the rows are over ``memory_limit``.
+        self.too_large: str | None = None
+        #: Held while a file is decoded, so that its rows are counted before the
+        #: next is. A file downloads far more slowly than it decodes.
+        self._decoding = threading.Lock()
 
     def _check_size(self) -> None:
-        """Raise if the rows read so far are over the memory limit."""
-        limit = self.memory_limit
-        if limit is None or self.size <= limit:
-            return
-        raise ResultTooLarge(
-            f"The rows read from {len(self.contents)} of {len(self.plan)} files "
-            f"take {_configuration.format_size(self.size)} of memory, over the "
-            f"memory_limit of {_configuration.format_size(limit)}. To recover: pass "
-            "fewer monitoring_location_id values, a shorter time, or a "
-            "parameter_code; or, if the computer has the memory, repeat the call "
-            "inside `with dataretrieval.configure(dataretrieval.waterdata."
-            "WaterdataConfiguration(memory_limit="
-            f"'{_configuration.format_size(2 * limit)}')):`."
+        """Raise once the rows are over the limit.
+
+        Each chunk checks for itself, because one that fails does not stop the
+        others.
+        """
+        if self.too_large is not None:
+            raise ResultTooLarge(self.too_large)
+
+    def _decode(self, item: _File, content: bytes) -> None:
+        """Keep a file's rows, or drop every row if they are over the limit.
+
+        Runs in a worker thread.
+        """
+        with self._decoding:
+            self._check_size()
+            contents = _read_file(
+                content, _arrow_filters(self.query), self.query.layout.dated
+            )
+            self.contents[item] = contents
+            self.size += _memory_size(contents.rows)
+            if self.memory_limit is not None and self.size > self.memory_limit:
+                self.too_large = self._explain_size(self.memory_limit)
+                # The traceback of the exception refers to this call, and would
+                # keep the rows in memory.
+                self.contents.clear()
+
+    def _explain_size(self, limit: int) -> str:
+        """The message for rows over ``limit``, and a limit that may fit them all."""
+        done, total = len(self.contents), len(self.plan)
+        estimate = self.size * total / done
+        # The smaller files arrive first, so the estimate is low: suggest well over it.
+        size, over, every, enough = map(
+            _configuration.format_size, (self.size, limit, estimate, 3 * estimate)
+        )
+        return (
+            f"The rows read from {done} of {total} files take {size} of memory, over "
+            f"the memory_limit of {over}. All {total} files may take {every} or more."
+            " To recover: pass fewer monitoring_location_id values, a shorter time, or "
+            "a parameter_code; or, if the computer has several times that memory, "
+            "repeat the call inside `with dataretrieval.configure(dataretrieval."
+            f"waterdata.WaterdataConfiguration(memory_limit='{enough}')):`."
         )
 
     async def _read(self, item: _File) -> tuple[pd.DataFrame, httpx2.Response]:
         client = active_client()
         if client is None:
             raise RuntimeError("fetch must run inside a FanOut run.")
-        # A chunk that fails does not stop the others, so each checks for itself:
-        # before its download, before decoding it, and once its rows are counted.
         self._check_size()
         response = await client.get(item.url, headers=default_headers(item.url))
         # The run keeps every response; an empty one keeps it from
@@ -193,16 +225,12 @@ class Downloads(FanOut[_File]):
         if not _file_exists(response, self.query.collection):
             self.contents[item] = None
             return pd.DataFrame(), empty
-        self._check_size()
         content = response.content
         del response  # only ``empty`` is kept; the body is released with ``content``
-        read = await anyio.to_thread.run_sync(
-            _read_file, content, _arrow_filters(self.query), self.query.layout.dated
-        )
-        self.contents[item] = read
-        self.size += int(read.rows.memory_usage().sum())
+        await anyio.to_thread.run_sync(self._decode, item, content)
         self._check_size()
-        return read.rows, empty
+        # The rows are in ``contents``.
+        return pd.DataFrame(), empty
 
     def _combine_frames(self) -> pd.DataFrame:
         """The rows of the files that count."""
@@ -336,6 +364,14 @@ def _read_file(
             last=pd.Timestamp(last),
         )
     return _Contents(_frame(table, dated), metadata)
+
+
+def _memory_size(rows: pd.DataFrame) -> int:
+    """The memory ``rows`` takes, in bytes."""
+    # Without ``deep``, a list counts as one pointer. Only the lists are measured with
+    # it, because it visits every value of a column.
+    lists = rows["qualifier"].dropna()
+    return int(rows.memory_usage().sum() + lists.memory_usage(deep=True))
 
 
 def _frame(table: Any, dated: bool) -> pd.DataFrame:

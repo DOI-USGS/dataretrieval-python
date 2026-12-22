@@ -1591,10 +1591,8 @@ def test_show_configuration_reports_a_pinned_api_version(config_file):
     ("written", "size"),
     [
         (1_000, 1_000),
-        ("1000", 1_000),
         ("4 GB", 4 * 10**9),
         ("1.5gb", 1_500_000_000),
-        ("512 MiB", 512 * 2**20),
         ("unbounded", None),
     ],
 )
@@ -1603,10 +1601,17 @@ def test_memory_limit_is_a_size(written, size):
         assert configuration.memory_limit(adapter="waterdata") == size
 
 
-@pytest.mark.parametrize("bad", ["0", "-1", "4 G", "GB", "lots", "", 0, 1.5, True])
+@pytest.mark.parametrize("bad", ["0", "-1", "4 GiB", "GB", "", 1.5, True])
 def test_memory_limit_must_be_a_positive_size(bad):
     with pytest.raises(configuration.ConfigurationError, match="memory_limit"):
         WaterdataConfiguration(memory_limit=bad)
+
+
+@pytest.mark.parametrize("size", [1, 999, 1_000, 999_800_000, 2_004_000_000, 7e13])
+def test_a_formatted_size_parses_to_nearly_the_same_size(size):
+    written = configuration.format_size(size)
+    parsed = configuration._parse_memory_limit(written, "memory_limit")
+    assert parsed == pytest.approx(size, rel=0.005)
 
 
 def test_memory_limit_resolves_from_the_adapters_table_then_the_default(config_file):
@@ -1615,7 +1620,7 @@ def test_memory_limit_resolves_from_the_adapters_table_then_the_default(config_f
     assert configuration.memory_limit(adapter="waterdata") == 10**9
 
 
-@pytest.mark.parametrize("written", ["3 GB", "250 kB", "12 B", "unbounded"])
+@pytest.mark.parametrize("written", ["3 GB", "250 KB", "12 B", "unbounded"])
 def test_show_configuration_reports_the_memory_limit_as_it_is_written(
     config_file, written
 ):

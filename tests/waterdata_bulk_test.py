@@ -9,6 +9,7 @@ import inspect
 import io
 import os
 import re
+import sys
 import urllib.parse
 from datetime import UTC, date, datetime, timedelta
 
@@ -27,7 +28,7 @@ from dataretrieval.interruptions import FanOutInterrupted, ServiceInterrupted
 from dataretrieval.ogc.filters import _split_top_level_or
 from dataretrieval.transport.fanout import FanOut, empty_response
 from dataretrieval.waterdata import WaterdataConfiguration, bulk
-from dataretrieval.waterdata.bulk import _changes, _retrieval
+from dataretrieval.waterdata.bulk import _changes, _files, _query, _retrieval
 
 SEARCH_RE = re.compile(r"^https://api\.waterdata\.usgs\.gov/stac/v0/search(\?.*)?$")
 FILES = "https://api.waterdata.usgs.gov/stac-files"
@@ -869,19 +870,13 @@ def test_a_change_query_is_divided_by_location(
 
 def _two_files_with_different_cutoffs(httpx_mock):
     """Two locations whose files were written a day apart: two change requests."""
-    sites = ["USGS-01", "USGS-02"]
-    httpx_mock.add_response(
-        url=SEARCH_RE, json={"features": [_item(site) for site in sites]}
+    modified = {"USGS-01": SNAPSHOT, "USGS-02": SNAPSHOT - timedelta(days=1)}
+    row = {"time": date(2020, 1, 1), "value": "1"}
+    _many_daily_files(
+        httpx_mock,
+        {s: [{**row, "ts": s, "modified": day}] for s, day in modified.items()},
     )
-    for site, modified in zip(
-        sites, (SNAPSHOT, SNAPSHOT - timedelta(days=1)), strict=True
-    ):
-        row = {"site": site, "ts": site, "time": date(2020, 1, 1), "value": "1"}
-        httpx_mock.add_response(
-            url=f"{FILES}/daily/{site}/{site}.parquet",
-            content=_parquet([{**row, "modified": modified}]),
-        )
-    return sites
+    return [*modified]
 
 
 def _changed(site):
@@ -993,29 +988,63 @@ def test_a_location_whose_file_is_empty_gets_the_whole_query(httpx_mock, ogc):
     assert ogc.requests == [{"monitoring_location_id": [site], "time": None}]
 
 
-def test_rows_over_the_memory_limit_raise_and_stop_the_downloads(httpx_mock, ogc):
-    sites = [f"USGS-{n:02}" for n in range(1, 6)]
-    httpx_mock.add_response(
-        url=SEARCH_RE, json={"features": [_item(site) for site in sites]}
-    )
-    rows = [{"time": date(2020, 1, day), "value": "1"} for day in range(1, 29)]
-    for site in sites:
+def _many_daily_files(httpx_mock, files):
+    """Mock the catalog items and daily files of ``files``, ``{site: rows}``."""
+    items = [_item(site) for site in files]
+    httpx_mock.add_response(url=SEARCH_RE, json={"features": items})
+    for site, rows in files.items():
         httpx_mock.add_response(
             url=f"{FILES}/daily/{site}/{site}.parquet",
             content=_parquet([{**row, "site": site} for row in rows]),
         )
+
+
+def _days(count, **values):
+    return [{"time": date(2020, 1, d), "value": "1", **values} for d in range(1, count)]
+
+
+def test_rows_over_the_memory_limit_raise_and_stop_the_downloads(httpx_mock, ogc):
+    sites = [f"USGS-{n:02}" for n in range(1, 6)]
+    _many_daily_files(httpx_mock, {site: _days(29, ts=site) for site in sites})
     # Each file's rows take a few kilobytes, so the first is under the limit.
     with pytest.raises(ResultTooLarge, match="read from 2 of 5 files") as excinfo:
-        with dataretrieval.configure(WaterdataConfiguration(memory_limit="5 kB")):
+        with dataretrieval.configure(WaterdataConfiguration(memory_limit="6 KB")):
             bulk.get_daily(sites)
 
-    downloads = [r for r in httpx_mock.get_requests() if "stac-files" in str(r.url)]
+    downloads = [r for r in httpx_mock.get_requests() if str(r.url).startswith(FILES)]
     assert len(downloads) == 2
     # The remedy works as it is written.
     remedy = re.search(r"`with (.*):`", str(excinfo.value))[1]
-    assert "memory_limit='10 kB'" in remedy
     with eval(remedy):
-        assert dataretrieval.configuration.memory_limit(adapter="waterdata") == 10_000
+        df, _ = bulk.get_daily(sites)
+    assert len(df) == 28 * 5
+
+
+def test_files_that_arrive_together_are_decoded_only_up_to_the_limit(monkeypatch):
+    query = _query.parse("daily", {"monitoring_location_id": ["USGS-01", "USGS-02"]})
+    content = _parquet(_days(29))
+    with dataretrieval.configure(WaterdataConfiguration(memory_limit=1)):
+        files = _files.Downloads(query)
+    decoded = []
+    read = _files._read_file
+    monkeypatch.setattr(
+        _files, "_read_file", lambda *args: decoded.append(1) or read(*args)
+    )
+    files._decode(files.plan[0], content)
+    with pytest.raises(ResultTooLarge, match="read from 1 of 2 files"):
+        files._decode(files.plan[1], content)
+    assert len(decoded) == 1
+    # An exception a notebook keeps refers to the call, so the call keeps no rows.
+    assert not files.contents
+
+
+def test_the_memory_of_qualifier_lists_is_counted():
+    plain, qualified = (
+        _files._read_file(_parquet(_days(29, qualifier=q)), [], True).rows
+        for q in (None, ["ICE", "e"])
+    )
+    lists = sum(map(sys.getsizeof, qualified["qualifier"]))
+    assert _files._memory_size(qualified) >= _files._memory_size(plain) + lists
 
 
 def test_an_unbounded_memory_limit_reads_every_file(httpx_mock, ogc):
