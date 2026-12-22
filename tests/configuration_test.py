@@ -1615,9 +1615,9 @@ def test_a_formatted_size_parses_to_nearly_the_same_size(size):
 
 
 def test_memory_limit_resolves_from_the_adapters_table_then_the_default(config_file):
-    assert configuration.memory_limit(adapter="waterdata") == 2 * 10**9
-    config_file('[waterdata]\nmemory_limit = "1 GB"\n')
     assert configuration.memory_limit(adapter="waterdata") == 10**9
+    config_file('[waterdata]\nmemory_limit = "3 GB"\n')
+    assert configuration.memory_limit(adapter="waterdata") == 3 * 10**9
 
 
 @pytest.mark.parametrize("written", ["3 GB", "250 KB", "12 B", "unbounded"])

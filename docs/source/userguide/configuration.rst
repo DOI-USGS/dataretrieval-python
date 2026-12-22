@@ -146,7 +146,7 @@ Settings
        path (``"v1"``). Per adapter; Water Data reads it for its OGC
        collections. See :ref:`configuration-api-version`.
    * - ``memory_limit``
-     - ``2 GB``
+     - ``1 GB``
      - *(none; code or file)*
      - The most memory the rows a Water Data bulk getter reads may take: bytes,
        a size such as ``"4 GB"``, or ``"unbounded"``. See
@@ -643,7 +643,7 @@ reader of your own.
 
 A bulk query can return more rows than fit in memory. The getters add up the memory
 the rows take as each file is read, and once the total is over ``memory_limit``
-(2 GB by default, about 12 million rows) they raise ``ResultTooLarge`` and
+(1 GB by default, about 6 million rows) they raise ``ResultTooLarge`` and
 start no further downloads. Pass fewer monitoring locations or a shorter ``time``, or
 set a larger limit:
 
