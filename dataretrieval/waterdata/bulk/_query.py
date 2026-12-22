@@ -67,7 +67,7 @@ class _Layout:
     #: filter. It rejects a wider or open-started one with HTTP 400, and
     #: without a ``time`` searches only the last year (measured 2026-12-21).
     max_days: int | None
-    #: Whether the change clauses include the query's ``time``. Without it, a
+    #: Whether the change requests include the query's ``time``. Without it, a
     #: daily change query is faster and a continuous one far slower
     #: (measured 2026-11-24).
     bounds_changes: bool
@@ -163,12 +163,6 @@ class Query:
         """Whether one API request cannot cover the query's ``time``."""
         no_time = self.start is None and self.end is None
         return self.layout.max_days is not None and (no_time or not self.time_fits_api)
-
-    @property
-    def time_clauses(self) -> list[str]:
-        """The ``time`` interval as CQL-text comparisons."""
-        bounds = ((">=", self.start), ("<=", self.end))
-        return [f"time {op} '{cql_time(t)}'" for op, t in bounds if t is not None]
 
 
 def parse(collection: str, args: dict[str, Any]) -> Query:

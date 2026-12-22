@@ -30,7 +30,7 @@ def get_daily(
     """Get daily values from the published files, and the changes since.
 
     Reads each monitoring location's history from the Parquet file USGS
-    writes every night, and asks the API only for the records changed since
+    publishes for it, and asks the API only for the records changed since
     that file was written, and for the whole query at a location without a
     file. Without ``time``, the whole period of record is returned. Returns
     the columns and types of :func:`dataretrieval.waterdata.get_daily`, less
@@ -40,8 +40,8 @@ def get_daily(
     For a few locations over a short ``time``,
     :func:`dataretrieval.waterdata.get_daily` is faster.
 
-    A record deleted from the API since the files were written is still
-    returned until the files are next written, usually the next night. A point
+    A record deleted from the API since a location's file was written is still
+    returned until that file is next written, which can be weeks later. A point
     comes from the STAC catalog and agrees with the API's to 9 decimal places.
 
     Parameters
@@ -156,8 +156,8 @@ def get_continuous(
     For one location over a few days,
     :func:`dataretrieval.waterdata.get_continuous` is faster.
 
-    A record deleted from the API since the files were written is still
-    returned until the files are next written, usually the next night. A point
+    A record deleted from the API since a location's file was written is still
+    returned until that file is next written, which can be weeks later. A point
     comes from the STAC catalog and agrees with the API's to 9 decimal places.
 
     Parameters

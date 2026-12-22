@@ -26,9 +26,7 @@ from __future__ import annotations
 
 import functools
 import logging
-from collections.abc import (
-    Callable,
-)
+from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING, Any
 
 import httpx2
@@ -226,7 +224,7 @@ def get_ogc_data(
     dialect: OgcDialect | None = None,
     cql_body: str | None = None,
     adapter: str | None = None,
-    max_chunks: int | None = None,
+    requests: Sequence[dict[str, Any]] | None = None,
 ) -> tuple[pd.DataFrame, BaseMetadata]:
     """
     Retrieves OGC (Open Geospatial Consortium) data as a DataFrame with metadata.
@@ -272,12 +270,10 @@ def get_ogc_data(
         to accept or reject, as with the planner's cql-json passthrough.
     adapter : str, optional
         The settings table the call reads (ADR 0010).
-    max_chunks : int, optional
-        The chunk cap for this one query, in place of the ``parallel_chunks``
-        setting. ``None`` (the default) resolves it through the configuration
-        chain. For an adapter function that sizes its own query; setting
-        ``parallel_chunks`` in a ``configure()`` block for it would outrank the
-        caller's setting.
+    requests : sequence of dict, optional
+        For an adapter function that divides its own query: the arguments each
+        request adds to ``args``. The chunker splits one further only to fit the
+        byte limit, and the ``parallel_chunks`` setting does not apply.
 
     Returns
     -------
@@ -399,7 +395,7 @@ def get_ogc_data(
     )
     # No progress block here: the executor that emits the events manages the progress
     # line (see :meth:`~dataretrieval.transport.fanout.FanOut.resume`).
-    return run(args, finalize=finalize, max_chunks=max_chunks)
+    return run(args, finalize=finalize, requests=requests)
 
 
 async def _fetch_once(

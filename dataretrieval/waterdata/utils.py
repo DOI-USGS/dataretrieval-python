@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import functools
 import json
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any, TypeVar
 
 import pandas as pd
@@ -221,7 +221,7 @@ def get_ogc_data(
     *,
     spatial: bool = True,
     api_version: str | None = None,
-    max_chunks: int | None = None,
+    requests: Sequence[dict[str, Any]] | None = None,
 ) -> tuple[pd.DataFrame, BaseMetadata]:
     """Water-Data wrapper over :func:`~dataretrieval.ogc.get_ogc_data`.
 
@@ -255,10 +255,9 @@ def get_ogc_data(
         API version for this one request. ``None`` (the default) resolves it
         through the configuration chain. See
         :func:`~dataretrieval.waterdata.endpoints.ogc_api_url`.
-    max_chunks : int, optional
-        The chunk cap for this one query. ``None`` (the default) resolves it
-        through the configuration chain. See
-        :func:`~dataretrieval.ogc.get_ogc_data`.
+    requests : sequence of dict, optional
+        The arguments each request adds to ``args``, for a caller that divides
+        its own query. See :func:`~dataretrieval.ogc.get_ogc_data`.
 
     Returns
     -------
@@ -288,7 +287,7 @@ def get_ogc_data(
         # from ``base_url``: NGWMN is served from the same host, so a URL
         # does not distinguish the two adapters (ADR 0010).
         adapter="waterdata",
-        max_chunks=max_chunks,
+        requests=requests,
     )
 
 

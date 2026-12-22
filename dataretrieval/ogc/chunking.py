@@ -36,7 +36,7 @@ Dedup: list-axis chunks don't overlap; filter-axis chunks can, so
 from __future__ import annotations
 
 import functools
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from typing import Any
 
@@ -202,11 +202,12 @@ def multi_value_chunked(
     Returns
     -------
     Callable
-        A *synchronous* wrapper ``wrapper(args, *, finalize=..., max_chunks=None)
+        A *synchronous* wrapper ``wrapper(args, *, finalize=..., requests=None)
         -> (df, response)`` that executes the underlying plan
-        over the decorated async fetcher. ``max_chunks`` is the plan's chunk cap
-        for this one call, in place of the ``parallel_chunks`` setting; ``None``
-        uses the setting.
+        over the decorated async fetcher. ``requests`` divides the query
+        beforehand: each entry is the arguments one request adds to ``args``.
+        It is split further only to fit ``url_limit``, so the ``parallel_chunks``
+        setting does not apply.
 
     Raises
     ------
@@ -231,33 +232,32 @@ def multi_value_chunked(
             args: dict[str, Any],
             *,
             finalize: _Finalize = _passthrough_result,
-            max_chunks: int | None = None,
+            requests: Sequence[dict[str, Any]] | None = None,
         ) -> tuple[pd.DataFrame, Any]:
             limit = _OGC_URL_BYTE_LIMIT if url_limit is None else url_limit
-            # The cap is the call's ``max_chunks``, or else the ``parallel_chunks``
-            # setting, resolved through the configuration chain (1 unless a
-            # ``parallel_chunks``/``configure`` block or the config file set it
-            # higher). It affects only planning, done here before execution, so a
-            # later resume, which re-issues the already-planned chunks, reuses this
-            # plan.
-            if max_chunks is None:
-                max_chunks = _configuration.parallel_chunks(adapter=adapter)
-            plan = ChunkPlan(
-                args,
-                build_request,
-                limit,
-                max_chunks=max_chunks,
-            )
+            # The ``parallel_chunks`` setting is resolved through the
+            # configuration chain (1 unless a ``parallel_chunks``/``configure``
+            # block or the config file set it higher). It affects only planning,
+            # done here before execution, so a later resume, which re-issues the
+            # already-planned chunks, reuses this plan.
+            if requests is None:
+                cap = _configuration.parallel_chunks(adapter=adapter)
+                plans = [ChunkPlan(args, build_request, limit, max_chunks=cap)]
+            else:
+                plans = [
+                    ChunkPlan({**args, **each}, build_request, limit)
+                    for each in requests
+                ]
             retry_policy = RetryPolicy.from_configuration(adapter=adapter)
             # The concurrency cap is resolved inside ``resume()`` through the
             # configuration chain; ``1`` is a sequential gather,
             # ``total <= 1`` a one-element gather, with no special branch.
             return ChunkedCall(
-                plan,
+                [chunk for plan in plans for chunk in plan],
                 fetch,
                 retry_policy,
                 finalize,
-                canonical_url=plan.canonical_url,
+                canonical_url=plans[0].canonical_url,
                 # The collection name, for the progress line the executor
                 # opens. ``get_ogc_data`` puts it in ``args``.
                 service=args.get("collection"),

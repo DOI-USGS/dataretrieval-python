@@ -627,9 +627,9 @@ one frame with the columns and types of ``waterdata.get_daily`` and
 
 The files contain no ``daily_id`` / ``continuous_id``, and
 ``(time_series_id, time)`` identifies a record. A record deleted from the API
-since the files were written is still returned until the files are next
-written. That is usually the next night, and USGS says it can take up to a
-week. Reading the files needs ``pyarrow``
+since a location's file was written is still returned until that file is next
+written: usually the next night at an active location, but it can be weeks
+later at one without new records. Reading the files needs ``pyarrow``
 (``pip install "dataretrieval[pyarrow]"``).
 :func:`~dataretrieval.waterdata.bulk.get_urls` lists the files, for a Parquet
 reader of your own.

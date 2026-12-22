@@ -9,11 +9,10 @@ A caller turns a getter's request arguments into a :class:`Query` with
 3. Take each location's *cutoff*: the largest ``last_modified`` in its
    ``current`` file, or in its only file, which is the newest change the
    snapshot contains. A record changed later has a larger ``last_modified``.
-4. Send one OGC query, the *change query*: a CQL ``OR`` clause per cutoff
-   day selecting the changes, one per gap between a location's two files,
-   and one for the whole query at locations without a file. The OGC
-   chunker splits it at ``OR`` and fans the chunks out. Where one request
-   cannot cover the query's ``time``, the clauses are repeated for each window
+4. Send one OGC query, the *change query*, divided into requests: some for
+   the records changed since each cutoff, one per gap between a location's two
+   files, and some for the whole query at locations without a file. Where one
+   request cannot cover the query's ``time``, they are repeated for each window
    of time that one can.
 5. Combine, keeping the API's version of any record in both, then apply the
    filters on mutable columns, which a record can change after it is written.

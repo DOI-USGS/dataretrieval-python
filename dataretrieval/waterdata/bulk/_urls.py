@@ -68,8 +68,9 @@ def get_urls(
     :func:`get_daily` and :func:`get_continuous` read them and add the
     records changed since from the API; this function is for a reader of your
     own. USGS recommends the files for bulk downloads: every value for a state,
-    or for a multi-year period. The files are rewritten every night, so they
-    lack the newest observations and every revision since.
+    or for a multi-year period. A file is rewritten at most once a night, and
+    one without new records can be weeks old, so it lacks the newest
+    observations and every revision since.
 
     For ``continuous``, a location's ``current`` and ``historical`` files can
     both hold the same ``(time_series_id, time)``. Keep the row with the
