@@ -169,6 +169,49 @@ def parallel_chunks(n: int) -> Iterator[None]:
         yield
 
 
+def chunked_call(
+    args: dict[str, Any],
+    fetch: _Fetch[dict[str, Any]],
+    *,
+    build_request: Callable[..., httpx2.Request],
+    url_limit: int | None = None,
+    adapter: str | None = None,
+    finalize: _Finalize = _passthrough_result,
+    requests: Sequence[dict[str, Any]] | None = None,
+) -> FanOut[dict[str, Any]]:
+    """The planned call for ``args``, whose ``resume()`` runs it.
+
+    ``requests`` divides the query beforehand: each entry is the arguments one
+    request adds to ``args``. It is split further only to fit ``url_limit``, so
+    the ``parallel_chunks`` setting does not apply. The other parameters are
+    :func:`multi_value_chunked`'s.
+    """
+    limit = _OGC_URL_BYTE_LIMIT if url_limit is None else url_limit
+    # The ``parallel_chunks`` setting is resolved through the configuration chain
+    # (1 unless a ``parallel_chunks``/``configure`` block or the config file set
+    # it higher). It affects only planning, done here before execution, so a later
+    # resume, which re-issues the already-planned chunks, reuses this plan.
+    if requests is None:
+        cap = _configuration.parallel_chunks(adapter=adapter)
+        plans = [ChunkPlan(args, build_request, limit, max_chunks=cap)]
+    else:
+        plans = [ChunkPlan({**args, **each}, build_request, limit) for each in requests]
+    # The concurrency cap is resolved inside ``resume()`` through the
+    # configuration chain; ``1`` is a sequential gather,
+    # ``total <= 1`` a one-element gather, with no special branch.
+    return ChunkedCall(
+        [chunk for plan in plans for chunk in plan],
+        fetch,
+        RetryPolicy.from_configuration(adapter=adapter),
+        finalize,
+        canonical_url=plans[0].canonical_url,
+        # The collection name, for the progress line the executor
+        # opens. ``get_ogc_data`` puts it in ``args``.
+        service=args.get("collection"),
+        adapter=adapter,
+    )
+
+
 def multi_value_chunked(
     *,
     build_request: Callable[..., httpx2.Request],
@@ -202,12 +245,9 @@ def multi_value_chunked(
     Returns
     -------
     Callable
-        A *synchronous* wrapper ``wrapper(args, *, finalize=..., requests=None)
+        A *synchronous* wrapper ``wrapper(args, *, finalize=...)
         -> (df, response)`` that executes the underlying plan
-        over the decorated async fetcher. ``requests`` divides the query
-        beforehand: each entry is the arguments one request adds to ``args``.
-        It is split further only to fit ``url_limit``, so the ``parallel_chunks``
-        setting does not apply.
+        over the decorated async fetcher (see :func:`chunked_call`).
 
     Raises
     ------
@@ -232,36 +272,14 @@ def multi_value_chunked(
             args: dict[str, Any],
             *,
             finalize: _Finalize = _passthrough_result,
-            requests: Sequence[dict[str, Any]] | None = None,
         ) -> tuple[pd.DataFrame, Any]:
-            limit = _OGC_URL_BYTE_LIMIT if url_limit is None else url_limit
-            # The ``parallel_chunks`` setting is resolved through the
-            # configuration chain (1 unless a ``parallel_chunks``/``configure``
-            # block or the config file set it higher). It affects only planning,
-            # done here before execution, so a later resume, which re-issues the
-            # already-planned chunks, reuses this plan.
-            if requests is None:
-                cap = _configuration.parallel_chunks(adapter=adapter)
-                plans = [ChunkPlan(args, build_request, limit, max_chunks=cap)]
-            else:
-                plans = [
-                    ChunkPlan({**args, **each}, build_request, limit)
-                    for each in requests
-                ]
-            retry_policy = RetryPolicy.from_configuration(adapter=adapter)
-            # The concurrency cap is resolved inside ``resume()`` through the
-            # configuration chain; ``1`` is a sequential gather,
-            # ``total <= 1`` a one-element gather, with no special branch.
-            return ChunkedCall(
-                [chunk for plan in plans for chunk in plan],
+            return chunked_call(
+                args,
                 fetch,
-                retry_policy,
-                finalize,
-                canonical_url=plans[0].canonical_url,
-                # The collection name, for the progress line the executor
-                # opens. ``get_ogc_data`` puts it in ``args``.
-                service=args.get("collection"),
+                build_request=build_request,
+                url_limit=url_limit,
                 adapter=adapter,
+                finalize=finalize,
             ).resume()
 
         return wrapper

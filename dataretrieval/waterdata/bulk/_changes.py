@@ -5,6 +5,7 @@ Steps 4 and 5 of :mod:`~dataretrieval.waterdata.bulk._retrieval`.
 
 from __future__ import annotations
 
+from collections.abc import Collection, Sequence
 from datetime import timedelta
 from typing import Any
 
@@ -25,7 +26,7 @@ from dataretrieval.ogc import (
     cql_in_clause,
     sort_rows,
 )
-from dataretrieval.transport.fanout import empty_response
+from dataretrieval.transport.fanout import FanOut, empty_response
 from dataretrieval.waterdata.bulk._query import (
     MUTABLE_FILTERS,
     Query,
@@ -35,10 +36,17 @@ from dataretrieval.waterdata.catalog import _ID_REMEDY
 from dataretrieval.waterdata.utils import (
     _OUTPUT_ID_BY_COLLECTION,
     WATERDATA_DIALECT,
-    get_ogc_data,
+    ogc_call,
 )
 
-__all__ = ["api_starts", "call_metadata", "merge", "query_api"]
+__all__ = [
+    "call_metadata",
+    "change_call",
+    "change_requests",
+    "first_times",
+    "merge",
+    "starts_call",
+]
 
 
 #: The most monitoring locations one request names.
@@ -107,23 +115,25 @@ def _interval(start: pd.Timestamp | None, end: pd.Timestamp | None) -> str:
     return "/".join(sides)
 
 
-def api_starts(query: Query, locations: set[str]) -> dict[str, pd.Timestamp]:
-    """The first ``time`` the API has for each location, if it has one."""
-    if not locations:
-        return {}
+def starts_call(query: Query) -> FanOut[Any]:
+    """The call for the first ``time`` of each series the query asks for."""
     request = {
-        "monitoring_location_id": sorted(locations),
+        "monitoring_location_id": query.locations,
         "statistic_id": [query.layout.metadata_statistic],
         **query.filters(frozenset({"parameter_code"})),
         "properties": ["monitoring_location_id", "begin"],
         "skip_geometry": True,
         "convert_type": True,
     }
-    df, _ = get_ogc_data(request, "time-series-metadata")
-    if df.empty:
+    return ogc_call(request, "time-series-metadata")
+
+
+def first_times(series: pd.DataFrame) -> dict[str, pd.Timestamp]:
+    """Each location's first ``time``, from the frame of :func:`starts_call`."""
+    if series.empty:
         return {}
-    begin = pd.to_datetime(df["begin"], utc=True)
-    first = begin.groupby(df["monitoring_location_id"]).min().dropna()
+    begin = pd.to_datetime(series["begin"], utc=True)
+    first = begin.groupby(series["monitoring_location_id"]).min().dropna()
     return {str(location): time for location, time in first.items()}
 
 
@@ -176,7 +186,7 @@ def _whole_query(
 
 
 def _gap_requests(
-    gaps: list[tuple[str, pd.Timestamp, pd.Timestamp]],
+    gaps: Sequence[tuple[str, pd.Timestamp, pd.Timestamp]],
     start: pd.Timestamp | None,
     end: pd.Timestamp | None,
 ) -> list[dict[str, Any]]:
@@ -195,7 +205,7 @@ def _whole_requests(
     query: Query,
     cutoffs: dict[str, pd.Timestamp],
     missing: set[str],
-    gaps: list[tuple[str, pd.Timestamp, pd.Timestamp]],
+    gaps: Sequence[tuple[str, pd.Timestamp, pd.Timestamp]],
 ) -> list[dict[str, Any]]:
     """The change query's requests, each for the query's whole ``time``."""
     time = {"time": query.args.get("time")}
@@ -221,7 +231,7 @@ def _windowed_requests(
     query: Query,
     cutoffs: dict[str, pd.Timestamp],
     missing: set[str],
-    gaps: list[tuple[str, pd.Timestamp, pd.Timestamp]],
+    gaps: Sequence[tuple[str, pd.Timestamp, pd.Timestamp]],
     starts: dict[str, pd.Timestamp],
 ) -> list[dict[str, Any]]:
     """The change query's requests for each window of its ``time``.
@@ -249,21 +259,21 @@ def _windowed_requests(
     return requests
 
 
-def query_api(
+def change_requests(
     query: Query,
     cutoffs: dict[str, pd.Timestamp],
-    missing: set[str],
-    gaps: list[tuple[str, pd.Timestamp, pd.Timestamp]],
     starts: dict[str, pd.Timestamp],
-) -> tuple[pd.DataFrame, BaseMetadata]:
-    """The API rows: changes since each snapshot, and what the files lack.
+    *,
+    missing: Collection[str] = (),
+    gaps: Sequence[tuple[str, pd.Timestamp, pd.Timestamp]] = (),
+) -> list[dict[str, Any]]:
+    """The requests for the changes since each cutoff, and what the files lack.
 
-    One OGC query divided into requests here: some for the changes, one per gap
-    between a location's two files, and some for the locations without a usable
-    file. The engine runs them under the concurrency cap.
+    Some are for the changes, one is for each gap between a location's two
+    files, and some are for the locations without a usable file.
 
     Filters on mutable columns are sent only for locations without a file. A
-    change query must also return a record that has just left the filter, so the
+    change request must also return a record that has just left the filter, so the
     merge can drop the file's stale copy; the merge applies them.
 
     A ``daily`` change request sends no ``time``
@@ -274,14 +284,17 @@ def query_api(
     """
     changing = {k: v for k, v in cutoffs.items() if k not in missing}
     if query.needs_windows:
-        requests = _windowed_requests(query, changing, missing, gaps, starts)
-    else:
-        requests = _whole_requests(query, changing, missing, gaps)
+        return _windowed_requests(query, changing, set(missing), gaps, starts)
+    return _whole_requests(query, changing, set(missing), gaps)
+
+
+def change_call(query: Query, requests: list[dict[str, Any]]) -> FanOut[Any]:
+    """The change query, divided into ``requests``."""
     divided = {"monitoring_location_id", "time", *MUTABLE_FILTERS}
     shared = {k: v for k, v in query.args.items() if k not in divided}
     # The merge needs the API's types; the engine converts only when asked.
     shared["convert_type"] = True
-    return get_ogc_data(shared, query.collection, requests=requests)
+    return ogc_call(shared, query.collection, requests=requests)
 
 
 def _within(api: pd.DataFrame, query: Query) -> pd.DataFrame:

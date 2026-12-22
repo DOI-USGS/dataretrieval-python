@@ -18,17 +18,25 @@ import pandas as pd
 
 from dataretrieval.exceptions import HTTPError, TransientError
 from dataretrieval.ogc import raise_for_non_200
-from dataretrieval.transport.fanout import active_client, empty_response
+from dataretrieval.transport.fanout import FanOut, active_client, empty_response
 from dataretrieval.transport.http import default_headers
+from dataretrieval.transport.retry import RetryPolicy
 from dataretrieval.waterdata.bulk._query import IMMUTABLE_FILTERS, Query
 from dataretrieval.waterdata.catalog import (
     MAX_PAGE_SIZE,
     data_assets,
     location_of,
-    search,
+    search_call,
 )
+from dataretrieval.waterdata.endpoints import published_files_url
 
-__all__ = ["Downloads", "catalog_points", "fetcher", "plan_downloads", "search_catalog"]
+__all__ = [
+    "Downloads",
+    "catalog_call",
+    "catalog_points",
+    "download_call",
+    "plan_downloads",
+]
 
 
 #: A location's ``current`` file starts at the value after its ``historical``
@@ -63,8 +71,16 @@ class Downloads:
     """The metadata of the downloaded files, by location and asset."""
 
     files: dict[str, dict[str, _FileMetadata]] = field(default_factory=dict)
-    #: Locations with a catalog entry whose file could not be read.
-    failed: set[str] = field(default_factory=set)
+    #: The files that were not there.
+    absent: set[_File] = field(default_factory=set)
+
+    def discard(self, item: _File) -> None:
+        """Forget a file the catalog does not list."""
+        self.absent.discard(item)
+        by_asset = self.files.get(item.monitoring_location_id, {})
+        by_asset.pop(item.asset, None)
+        if not by_asset:
+            self.files.pop(item.monitoring_location_id, None)
 
     def cutoffs(self) -> dict[str, pd.Timestamp]:
         """Each location's cutoff: its ``current`` file's, else its only file's.
@@ -81,13 +97,6 @@ class Downloads:
             for location, by_asset in self.files.items()
         }
 
-    def starts(self) -> dict[str, pd.Timestamp]:
-        """Each location's first ``time`` in any of its files."""
-        return {
-            location: min(metadata.first for metadata in by_asset.values())
-            for location, by_asset in self.files.items()
-        }
-
     def gaps(self) -> list[tuple[str, pd.Timestamp, pd.Timestamp]]:
         """``(location, after, before)`` where its two files leave a gap."""
         found: list[tuple[str, pd.Timestamp, pd.Timestamp]] = []
@@ -98,21 +107,28 @@ class Downloads:
         return found
 
 
-def search_catalog(query: Query) -> tuple[list[dict[str, Any]], httpx2.Response]:
-    """The catalog items for the query's locations, one per location."""
-    try:
-        return search(
-            query.collection,
-            query.locations,
-            limit=MAX_PAGE_SIZE,
-            ssl_check=True,
-            service=f"bulk {query.collection}",
-            remedy="Pass fewer or shorter monitoring_location_id values.",
-        )
-    except TransientError:
-        raise
-    except HTTPError as e:
-        raise _refused(e, query.collection) from e
+def catalog_call(query: Query) -> FanOut[httpx2.Request]:
+    """The call that finds the query's locations in the catalog."""
+    call = search_call(
+        query.collection,
+        query.locations,
+        limit=MAX_PAGE_SIZE,
+        ssl_check=True,
+        service=f"bulk {query.collection}",
+        remedy="Pass fewer or shorter monitoring_location_id values.",
+    )
+    search = call.fetch
+
+    async def fetch(request: httpx2.Request) -> tuple[pd.DataFrame, httpx2.Response]:
+        try:
+            return await search(request)
+        except TransientError:
+            raise
+        except HTTPError as e:
+            raise _refused(e, query.collection) from e
+
+    call.fetch = fetch
+    return call
 
 
 def _refused(error: HTTPError, collection: str) -> HTTPError:
@@ -122,6 +138,38 @@ def _refused(error: HTTPError, collection: str) -> HTTPError:
         "same arguments."
     )
     return HTTPError(f"{error} {remedy}", status_code=error.status_code or 0)
+
+
+def guess_files(query: Query) -> list[_File]:
+    """The files the query needs, by the URLs USGS gives them.
+
+    So the downloads need not wait for the catalog, which then says which of
+    them count: a file it no longer lists can remain at its URL.
+    """
+    root = f"{published_files_url()}/{query.collection}"
+    names = {"data": ""}
+    if query.layout.has_historical:
+        names = {"current": "-hot"}
+        if query.needs_historical:
+            names["historical"] = ""
+    return [
+        _File(location, f"{root}/{location}/{location}{suffix}.parquet", asset)
+        for location in dict.fromkeys(query.locations)
+        for asset, suffix in names.items()
+    ]
+
+
+def download_call(query: Query, downloads: Downloads) -> FanOut[_File]:
+    """The call that reads the query's files, one chunk per file."""
+    files = guess_files(query)
+    return FanOut(
+        files,
+        fetcher(downloads, query),
+        RetryPolicy.from_configuration(adapter="waterdata"),
+        canonical_url=files[0].url,
+        service=f"bulk {query.collection}",
+        adapter="waterdata",
+    )
 
 
 def plan_downloads(
@@ -157,7 +205,7 @@ def fetcher(
         )
         location = item.monitoring_location_id
         if not _file_exists(response, query.collection):
-            downloads.failed.add(location)
+            downloads.absent.add(item)
             return pd.DataFrame(), empty
         content = response.content
         del response  # only ``empty`` is kept; the body is released with ``content``
@@ -174,7 +222,7 @@ def fetcher(
 def _file_exists(response: httpx2.Response, collection: str) -> bool:
     """Whether a download found its file; ``False`` for a 404.
 
-    A catalog entry whose file is gone sends the location to the API. Any
+    A location without a file the catalog lists is sent to the API. Any
     other failure (a rejected key, a firewall) is raised to the caller, and the
     fan-out retries a transient one.
     """

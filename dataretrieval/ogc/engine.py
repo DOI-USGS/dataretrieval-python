@@ -224,7 +224,6 @@ def get_ogc_data(
     dialect: OgcDialect | None = None,
     cql_body: str | None = None,
     adapter: str | None = None,
-    requests: Sequence[dict[str, Any]] | None = None,
 ) -> tuple[pd.DataFrame, BaseMetadata]:
     """
     Retrieves OGC (Open Geospatial Consortium) data as a DataFrame with metadata.
@@ -270,10 +269,6 @@ def get_ogc_data(
         to accept or reject, as with the planner's cql-json passthrough.
     adapter : str, optional
         The settings table the call reads (ADR 0010).
-    requests : sequence of dict, optional
-        For an adapter function that divides its own query: the arguments each
-        request adds to ``args``. The chunker splits one further only to fit the
-        byte limit, and the ``parallel_chunks`` setting does not apply.
 
     Returns
     -------
@@ -287,6 +282,46 @@ def get_ogc_data(
     - The function does not mutate the input `args` dictionary.
     - Handles optional arguments such as `convert_type`.
     - Applies column cleanup and reordering based on collection and properties.
+    """
+    return ogc_call(
+        args,
+        collection,
+        output_id,
+        base_url=base_url,
+        spatial=spatial,
+        max_rows=max_rows,
+        extra_id_cols=extra_id_cols,
+        dialect=dialect,
+        cql_body=cql_body,
+        adapter=adapter,
+    ).resume()
+
+
+def ogc_call(
+    args: dict[str, Any],
+    collection: str,
+    output_id: str,
+    *,
+    base_url: str,
+    spatial: bool,
+    max_rows: int | None = None,
+    extra_id_cols: frozenset[str] | set[str] = frozenset(),
+    dialect: OgcDialect | None = None,
+    cql_body: str | None = None,
+    adapter: str | None = None,
+    requests: Sequence[dict[str, Any]] | None = None,
+) -> FanOut[Any]:
+    """The call :func:`get_ogc_data` runs, for a caller that runs it with others.
+
+    Its ``resume()`` returns what :func:`get_ogc_data` does. The parameters are
+    the same, and one more.
+
+    Parameters
+    ----------
+    requests : sequence of dict, optional
+        For an adapter function that divides its own query: the arguments each
+        request adds to ``args``. The chunker splits one further only to fit the
+        byte limit, and the ``parallel_chunks`` setting does not apply.
     """
     # Enforce a positive integer before any request: a float (even ``10.0``) or
     # ``bool`` would pass a bare ``< 1`` check and then raise an unclear
@@ -372,7 +407,7 @@ def get_ogc_data(
             canonical_url=str(req.url),
             service=collection,
             adapter=adapter,
-        ).resume()
+        )
 
     # Bind the API target and dialect into the request builder and fetcher the
     # same way ``finalize`` binds its own state: with ``functools.partial``.
@@ -390,12 +425,16 @@ def get_ogc_data(
         include_geometry=include_geometry,
         row_cap=max_rows,
     )
-    run = chunking.multi_value_chunked(build_request=build_request, adapter=adapter)(
-        fetch
-    )
     # No progress block here: the executor that emits the events manages the progress
     # line (see :meth:`~dataretrieval.transport.fanout.FanOut.resume`).
-    return run(args, finalize=finalize, requests=requests)
+    return chunking.chunked_call(
+        args,
+        fetch,
+        build_request=build_request,
+        adapter=adapter,
+        finalize=finalize,
+        requests=requests,
+    )
 
 
 async def _fetch_once(
@@ -410,7 +449,7 @@ async def _fetch_once(
 
     The undecorated per-chunk fetcher: ``get_ogc_data`` binds
     ``build_request`` (the target API's request builder) and ``row_cap``,
-    then wraps the result in ``chunking.multi_value_chunked``, which models
+    then passes the result to ``chunking.chunked_call``, which models
     every multi-value list parameter and the cql-text filter as a chunkable
     axis, greedy-halves the biggest chunk across all axes until each chunk
     URL fits, and iterates the cartesian product. With no chunkable inputs

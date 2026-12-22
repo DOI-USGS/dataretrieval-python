@@ -59,6 +59,7 @@ from dataretrieval.ogc import engine as _engine
 from dataretrieval.ogc.chunking import (
     ChunkedCall,
     _chunked_client,
+    chunked_call,
     get_active_client,
     multi_value_chunked,
     parallel_chunks,
@@ -2595,20 +2596,22 @@ def test_a_divided_query_is_split_further_only_to_fit_the_limit():
     except one that is over the byte limit."""
     sent: list[tuple[str, int]] = []
 
-    @multi_value_chunked(build_request=_fake_build, url_limit=250)
     async def fetch(args):
         sent.append((args["time"], len(args["monitoring_location_id"])))
         return pd.DataFrame(), _ok_response()
 
     many = [f"USGS-{i:08d}" for i in range(20)]
     with parallel_chunks(8):
-        fetch(
+        chunked_call(
             {"parameter_code": "00060"},
+            fetch,
+            build_request=_fake_build,
+            url_limit=250,
             requests=[
                 {"monitoring_location_id": many[:2], "time": "a"},
                 {"monitoring_location_id": many, "time": "b"},
             ],
-        )
+        ).resume()
     assert [n for time, n in sent if time == "a"] == [2]
     split = [n for time, n in sent if time == "b"]
     assert len(split) > 1
