@@ -40,6 +40,18 @@ one table with the columns and types of ``waterdata.get_daily`` and
    # Or a bounded time interval.
    df, md = bulk.get_daily(sites, parameter_code="00060", time="1990-01-01/..")
 
+Select monitoring locations by id, or by state, county, site type, agency, or hydrologic
+unit code. The values match exactly, and a location must match every argument:
+
+.. code-block:: python
+
+   df, md = bulk.get_daily(
+       state="Ohio", site_type_code="ST", parameter_code="00060"
+   )
+
+This selects from the locations that have files. One whose first file is not published
+yet is returned only when it is named in ``monitoring_location_id``.
+
 Two things differ from the API's result:
 
 - The files contain no ``daily_id`` or ``continuous_id``. ``(time_series_id, time)``
@@ -55,9 +67,7 @@ row per file, with its URL. It downloads nothing:
 
 .. code-block:: python
 
-   files, md = bulk.get_urls(
-       "daily", filter="state_code = '39' AND site_type_code = 'ST'"
-   )
+   files, md = bulk.get_urls("daily", state="Ohio", site_type_code="ST")
 
 Its reference page has examples for DuckDB and Dask, and shows how to remove the records
 that a location's two ``continuous`` files both contain.
@@ -68,12 +78,17 @@ Result size
 -----------
 
 A bulk query can return more rows than fit in memory, and the number of rows is not
-known until the files are read. The getters add up the memory the rows take as each file
+known until the files are read: the catalog lists the files, but not their sizes.
+To see how many files a query reads before you run it, pass the same locations to
+:func:`~dataretrieval.waterdata.bulk.get_urls`.
+
+The getters add up the memory the rows take as each file
 is read. Once the total is over ``max_result_size`` (1 GB by default, about 6 million
 rows), they start no further downloads and raise
 :class:`~dataretrieval.exceptions.ResultTooLarge`. They do not return the rows read so
 far, because an incomplete table could be mistaken for the whole result. Pass fewer
-monitoring locations or a shorter ``time``, or set a larger limit:
+monitoring locations (for a state, one county at a time) or a shorter ``time``, or set
+a larger limit:
 
 .. code-block:: python
 

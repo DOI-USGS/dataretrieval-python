@@ -80,10 +80,15 @@ def catalog_call(query: Query) -> FanOut[httpx2.Request]:
     """The call that finds the query's locations in the catalog."""
     call = search_call(
         query.collection,
-        query.locations,
+        query.locations or None,
+        condition=query.condition,
         limit=MAX_PAGE_SIZE,
         ssl_check=True,
         service=f"bulk {query.collection}",
+        remedy=(
+            "Pass fewer values of the arguments that select locations, or split the "
+            "call into several calls."
+        ),
     )
     search = call.fetch
 
@@ -93,18 +98,20 @@ def catalog_call(query: Query) -> FanOut[httpx2.Request]:
         except TransientError:
             raise
         except HTTPError as e:
-            raise _refused(e, query.collection) from e
+            raise _refused(e, query) from e
 
     call.fetch = fetch
     return call
 
 
-def _refused(error: HTTPError, collection: str) -> HTTPError:
+def _refused(error: HTTPError, query: Query) -> HTTPError:
     """A rejected catalog or file request, with the call that pages the API."""
     remedy = (
-        f"To page the API instead, call waterdata.get_{collection}() with the "
-        "same arguments."
+        f"To page the API instead, call waterdata.get_{query.collection}() with the "
+        "same arguments"
     )
+    # That getter has no ``state`` argument.
+    remedy += ", but state_code instead of state." if query.condition else "."
     return HTTPError(f"{error} {remedy}", status_code=error.status_code or 0)
 
 
@@ -143,18 +150,20 @@ class Downloads(FanOut[_File]):
     count. So :meth:`use_listed` can run again after an interruption.
     """
 
-    def __init__(self, query: Query) -> None:
-        guessed = _guess_files(query)
+    def __init__(self, query: Query, items: list[dict[str, Any]] | None = None) -> None:
+        # Without the catalog's ``items``, or a file among them that the query
+        # needs, guess: a location without a file then gets the whole query.
+        files = (_listed_files(query, items) if items else []) or _guess_files(query)
         super().__init__(
-            guessed,
+            files,
             self._read,
             RetryPolicy.from_configuration(adapter="waterdata"),
-            canonical_url=guessed[0].url,
+            canonical_url=files[0].url,
             service=f"bulk {query.collection}",
             adapter="waterdata",
         )
         self.query = query
-        self.listed = frozenset(guessed)
+        self.listed = frozenset(files)
         #: ``None`` for a file that was not there.
         self.contents: dict[_File, _Contents | None] = {}
         self.max_result_size = _configuration.max_result_size(adapter="waterdata")
@@ -203,10 +212,15 @@ class Downloads(FanOut[_File]):
         size, over, every, enough = map(
             _configuration.format_size, (self.size, limit, estimate, 3 * estimate)
         )
+        fewer = (
+            "select fewer locations, e.g., one county_code at a time"
+            if self.query.condition
+            else "pass fewer monitoring_location_id values"
+        )
         return (
             f"The rows read from {done} of {total} files take {size} of memory, over "
             f"the max_result_size of {over}. All {total} files may take {every} or "
-            "more. To recover: pass fewer monitoring_location_id values, a shorter "
+            f"more. To recover: {fewer}, a shorter "
             "time, or a parameter_code; or, if the computer has several times that "
             "memory, repeat the call inside `with dataretrieval.configure("
             "dataretrieval.waterdata.WaterdataConfiguration("
@@ -224,7 +238,7 @@ class Downloads(FanOut[_File]):
         empty = empty_response(
             response.status_code, item.url, response.headers, response.elapsed
         )
-        if not _file_exists(response, self.query.collection):
+        if not _file_exists(response, self.query):
             self.contents[item] = None
             return pd.DataFrame(), empty
         content = response.content
@@ -305,7 +319,7 @@ class Downloads(FanOut[_File]):
         return found
 
 
-def _file_exists(response: httpx2.Response, collection: str) -> bool:
+def _file_exists(response: httpx2.Response, query: Query) -> bool:
     """Whether a download found its file; ``False`` for a 404.
 
     A location without a file the catalog lists is sent to the API. Any
@@ -319,7 +333,7 @@ def _file_exists(response: httpx2.Response, collection: str) -> bool:
     except HTTPError as e:
         if e.status_code == 404:
             return False
-        raise _refused(e, collection) from e
+        raise _refused(e, query) from e
     return True
 
 

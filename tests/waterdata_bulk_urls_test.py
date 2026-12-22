@@ -298,3 +298,121 @@ def test_item_times_with_and_without_fractional_seconds_both_parse(httpx_mock):
         pd.Timestamp("2005-10-01T04:00:00Z"),
         pd.Timestamp("2018-12-04T22:26:36.420930Z"),
     ]
+
+
+def _sent_filter(httpx_mock):
+    (filter_,) = _sent_query(httpx_mock)["filter"]
+    return filter_
+
+
+@pytest.mark.parametrize(
+    ("argument", "value", "clause"),
+    [
+        ("agency_code", "USGS", "agency_code = 'USGS'"),
+        ("state_code", "39", "state_code = '39'"),
+        ("state_name", "Ohio", "state_name = 'Ohio'"),
+        ("county_code", "035", "county_code = '035'"),
+        ("county_name", "Cuyahoga County", "county_name = 'Cuyahoga County'"),
+        ("site_type_code", "ST", "site_type_code = 'ST'"),
+        ("site_type", "Stream", "site_type = 'Stream'"),
+        ("hydrologic_unit_code", "04110002", "hydrologic_unit_code = '04110002'"),
+    ],
+)
+def test_each_location_argument_is_one_exact_clause(
+    httpx_mock, argument, value, clause
+):
+    httpx_mock.add_response(url=SEARCH_RE, json={"features": []})
+
+    get_urls("daily", **{argument: value})
+
+    assert _sent_filter(httpx_mock) == clause
+
+
+def test_several_values_make_an_in_clause(httpx_mock):
+    httpx_mock.add_response(url=SEARCH_RE, json={"features": []})
+
+    get_urls("daily", site_type_code=["ST", "LK"], county_code=iter(["035"]))
+
+    assert _sent_filter(httpx_mock) == (
+        "county_code = '035' AND site_type_code IN ('ST', 'LK')"
+    )
+
+
+@pytest.mark.parametrize("state", ["Ohio", "OH", "39", 39, "US:39"])
+def test_state_resolves_to_a_state_code(httpx_mock, state):
+    httpx_mock.add_response(url=SEARCH_RE, json={"features": []})
+
+    get_urls("daily", state=state)
+
+    assert _sent_filter(httpx_mock) == "state_code = '39'"
+
+
+def test_several_states_make_an_in_clause(httpx_mock):
+    httpx_mock.add_response(url=SEARCH_RE, json={"features": []})
+
+    get_urls("daily", state=["OH", "Indiana"])
+
+    assert _sent_filter(httpx_mock) == "state_code IN ('39', '18')"
+
+
+def test_clauses_are_anded_with_the_parenthesized_filter_and_the_ids(httpx_mock):
+    httpx_mock.add_response(url=SEARCH_RE, json={"features": []})
+
+    get_urls(
+        "daily",
+        monitoring_location_id="USGS-01",
+        state="OH",
+        site_type_code="ST",
+        filter="county_code = '035' OR county_code = '093'",
+    )
+
+    assert _sent_filter(httpx_mock) == (
+        "monitoring_location_id IN ('USGS-01') AND "
+        "state_code = '39' AND site_type_code = 'ST' AND "
+        "(county_code = '035' OR county_code = '093')"
+    )
+
+
+def test_an_empty_location_argument_is_not_a_clause(httpx_mock):
+    httpx_mock.add_response(url=SEARCH_RE, json={"features": []})
+
+    get_urls("daily", site_type_code=[], county_name=None)
+
+    assert "filter" not in _sent_query(httpx_mock)
+
+
+def test_a_quote_in_a_value_is_escaped_as_the_shared_literal_does(httpx_mock):
+    httpx_mock.add_response(url=SEARCH_RE, json={"features": []})
+
+    get_urls("daily", county_name="Prince George's")
+
+    assert _sent_filter(httpx_mock) == 'county_name = "Prince George\'s"'
+
+
+def test_a_value_no_literal_can_hold_names_the_argument(httpx_mock):
+    with pytest.raises(ValueError, match="Remove that value from `county_name`"):
+        get_urls("daily", county_name="a'b\"c")
+    assert httpx_mock.get_requests() == []
+
+
+@pytest.mark.parametrize("native", ["state_code", "state_name"])
+def test_state_with_a_native_state_argument_is_rejected(httpx_mock, native):
+    with pytest.raises(ValueError, match=native):
+        get_urls("daily", state="OH", **{native: "39"})
+    assert httpx_mock.get_requests() == []
+
+
+def test_an_unrecognized_state_names_the_native_arguments(httpx_mock):
+    with pytest.raises(ValueError, match="state_code or state_name"):
+        get_urls("daily", state="Narnia")
+    assert httpx_mock.get_requests() == []
+
+
+def test_an_oversize_location_list_raises_before_any_request(httpx_mock):
+    counties = [f"County number {i:04d}" for i in range(400)]
+
+    with pytest.raises(ValueError, match="at most 2,094 characters") as exc:
+        get_urls("daily", county_name=counties)
+
+    assert "split the call" in str(exc.value)
+    assert httpx_mock.get_requests() == []

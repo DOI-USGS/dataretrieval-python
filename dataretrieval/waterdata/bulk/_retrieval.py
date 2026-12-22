@@ -20,6 +20,10 @@ A caller turns a getter's request arguments into a :class:`Query` with
 5. Combine, keeping the API's version of any record in both, then apply the
    filters on mutable columns, which a record can change after it is written.
 
+Where the caller selects locations by a filter such as ``state_code``, the catalog
+search runs first, because the other requests name the locations it finds. The
+downloads are then of the files it lists, not of guessed URLs.
+
 Where one request cannot cover the query's ``time``, the change query is repeated
 for each window of time that one can, and the first ``time`` of each location is
 asked for before step 1.
@@ -37,7 +41,7 @@ from __future__ import annotations
 
 import importlib.util
 from functools import cached_property
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import httpx2
 import pandas as pd
@@ -54,7 +58,7 @@ from dataretrieval.waterdata.bulk._files import (
     catalog_points,
 )
 from dataretrieval.waterdata.bulk._query import Query, accepts, parse
-from dataretrieval.waterdata.catalog import found_items
+from dataretrieval.waterdata.catalog import found_items, location_of
 
 if TYPE_CHECKING:
     from dataretrieval._response_metadata import BaseMetadata
@@ -98,10 +102,41 @@ class _Reading:
     def __init__(self, query: Query) -> None:
         self.query = query
         self.catalog = catalog_call(query)
-        self.files = Downloads(query)
-        self.changes = ChangeQuery(query)
+        #: The catalog's items, when the search ran before the other calls.
+        self.items: list[dict[str, Any]] | None = None
+
+    @cached_property
+    def files(self) -> Downloads:
+        return Downloads(self.query, self.items)
+
+    @cached_property
+    def changes(self) -> ChangeQuery:
+        return ChangeQuery(self.query)
 
     def run(self) -> tuple[pd.DataFrame, BaseMetadata]:
+        if self.query.condition is None:
+            return self.retrieve()
+        return JointFanOut(
+            [self.catalog], rows=self.catalog, finalize=self.select
+        ).resume()
+
+    def select(
+        self, features: pd.DataFrame, _: httpx2.Response
+    ) -> tuple[pd.DataFrame, BaseMetadata]:
+        """The query for the locations the catalog found."""
+        self.items = found_items(features)
+        if not self.items:
+            raise ValueError(
+                f"No monitoring location with {self.query.collection} files matches "
+                f"{self.query.condition}. The arguments that select locations match "
+                "exactly. To recover: check their values, e.g., with "
+                "waterdata.get_monitoring_locations(), or pass monitoring_location_id."
+            )
+        self.query = self.query.at([location_of(item) for item in self.items])
+        return self.retrieve()
+
+    def retrieve(self) -> tuple[pd.DataFrame, BaseMetadata]:
+        """The rows and metadata, once the query names its locations."""
         first = self.changes.first_records
         if first is None:
             return self.side_by_side.resume()

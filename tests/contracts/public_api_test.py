@@ -249,8 +249,7 @@ def test_bulk_exports_are_stable() -> None:
 def test_bulk_getters_take_one_argument_by_position(name: str) -> None:
     parameters = inspect.signature(getattr(bulk, name)).parameters.values()
     positional = tuple(p.name for p in parameters if p.kind is p.POSITIONAL_OR_KEYWORD)
-    required = tuple(p.name for p in parameters if p.default is p.empty)
-    assert positional == required == _BULK_POSITIONAL[name]
+    assert positional == _BULK_POSITIONAL[name]
 
 
 def test_api_private_samples_compatibility_names_remain() -> None:

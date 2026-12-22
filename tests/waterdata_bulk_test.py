@@ -715,7 +715,12 @@ def test_changed_records_outside_the_time_are_dropped(httpx_mock, ogc):
 @pytest.mark.parametrize(
     ("kwargs", "match"),
     [
+        ({}, "monitoring_location_id is required"),
         ({"monitoring_location_id": []}, "monitoring_location_id is required"),
+        # An empty list of ids must not select the whole state.
+        ({"monitoring_location_id": [], "state": "OH"}, "is required"),
+        ({"state": "OH", "state_code": "39"}, "state_code"),
+        ({"state": "Narnia"}, "state_code or state_name"),
         ({"monitoring_location_id": "USGS-01", "time": "P7D"}, "durations"),
     ],
 )
@@ -730,7 +735,8 @@ def test_a_bulk_getter_takes_only_the_arguments_the_files_can_answer(collection)
     argument is a TypeError at the call, not a ValueError after a request."""
     getter = getattr(bulk, f"get_{collection}")
     names = set(inspect.signature(getter).parameters)
-    assert names == _retrieval.accepts(collection)
+    by_location = {"state", *_query.LOCATION_FILTERS}
+    assert names == _retrieval.accepts(collection) | by_location
 
 
 def test_without_pyarrow_a_bulk_getter_raises_before_any_request(ogc, monkeypatch):
@@ -1414,3 +1420,113 @@ def test_overlapping_files_keep_the_newest_last_modified(httpx_mock, ogc, newest
     df, _ = bulk.get_continuous(monitoring_location_id="USGS-01")
 
     assert df["value"].tolist() == [9.0]
+
+
+def test_a_location_filter_selects_the_locations_in_the_catalog(httpx_mock, ogc):
+    sites = ["USGS-01", "USGS-02"]
+    _many_daily_files(httpx_mock, {site: _days(3, ts=site) for site in sites})
+
+    df, md = bulk.get_daily(
+        state="Ohio", site_type_code=["ST", "LK"], parameter_code="00060"
+    )
+
+    assert df["monitoring_location_id"].unique().tolist() == sites
+    searched, *files = httpx_mock.get_requests()
+    assert searched.url.params["filter"] == (
+        "state_code = '39' AND site_type_code IN ('ST', 'LK')"
+    )
+    # One search, and only the files it lists.
+    assert len(files) == 2
+    assert md.url == str(searched.url)
+    # The API is asked by location.
+    assert not {"state_code", "site_type_code"} & ogc.queries[0][1].keys()
+    (changes,) = ogc.requests
+    assert sorted(changes["monitoring_location_id"]) == sites
+
+
+def test_ids_and_a_location_filter_select_the_locations_that_match_both(
+    httpx_mock, ogc
+):
+    _many_daily_files(httpx_mock, {"USGS-01": _days(3)})
+
+    bulk.get_daily(["USGS-01", "USGS-02"], state_code="39")
+
+    searched, *files = httpx_mock.get_requests()
+    assert searched.url.params["filter"] == (
+        "monitoring_location_id IN ('USGS-01', 'USGS-02') AND state_code = '39'"
+    )
+    assert len(files) == 1
+    assert ogc.requests == [_changes_of("USGS-01")]
+
+
+def test_a_location_filter_that_matches_nothing_raises(httpx_mock, ogc):
+    httpx_mock.add_response(url=SEARCH_RE, json={"features": []})
+
+    with pytest.raises(ValueError, match="county_name = 'Franklin'.*match exactly"):
+        bulk.get_daily(county_name="Franklin")
+
+    assert not ogc.queries
+
+
+def test_a_selected_location_without_a_current_file_gets_the_whole_query(
+    httpx_mock, ogc
+):
+    item = _item("USGS-01", "continuous", assets=("historical",))
+    httpx_mock.add_response(url=SEARCH_RE, json={"features": [item]})
+    _no_file(httpx_mock, "continuous/USGS-01/USGS-01-hot")
+    recent = (datetime.now(tz=UTC) - timedelta(days=5)).strftime("%Y-%m-%d")
+
+    bulk.get_continuous(state="OH", time=f"{recent}/..", skip_geometry=True)
+
+    (request,) = ogc.requests
+    assert request["monitoring_location_id"] == ["USGS-01"]
+    assert "filter" not in request
+
+
+@pytest.mark.parametrize("interrupted", ["search", "file", "changes"])
+def test_a_query_by_location_filter_resumes_where_it_stopped(httpx_mock, interrupted):
+    sites = ["USGS-01", "USGS-02"]
+    urls = [f"{FILES}/daily/{site}/{site}.parquet" for site in sites]
+    if interrupted == "search":
+        httpx_mock.add_response(url=SEARCH_RE, status_code=503)
+    httpx_mock.add_response(
+        url=SEARCH_RE, json={"features": [_item(site) for site in sites]}
+    )
+    rows = [_parquet([{**r, "site": s} for r in _days(2, ts=s)]) for s in sites]
+    httpx_mock.add_response(url=urls[0], content=rows[0])
+    if interrupted == "file":
+        httpx_mock.add_response(url=urls[1], status_code=503)
+    httpx_mock.add_response(url=urls[1], content=rows[1])
+    if interrupted == "changes":
+        httpx_mock.add_response(url=ITEMS_RE, status_code=503)
+    httpx_mock.add_response(url=ITEMS_RE, json=_changed(sites[0]), is_reusable=True)
+
+    with pytest.raises(ServiceInterrupted) as excinfo:
+        bulk.get_daily(state="OH", skip_geometry=True)
+    df, _ = excinfo.value.call.resume()
+
+    assert set(df["monitoring_location_id"]) == set(sites)
+    sent = [str(r.url) for r in httpx_mock.get_requests()]
+    # Only the request that failed is sent again.
+    failed = {"search": 1, "file": 1, "changes": 0}[interrupted]
+    assert sum("/ogcapi/" not in url for url in sent) == 3 + failed
+
+
+def test_rows_over_the_limit_in_a_query_by_state_say_how_to_select_fewer(
+    httpx_mock, ogc
+):
+    sites = [f"USGS-{n:02}" for n in range(1, 6)]
+    _many_daily_files(httpx_mock, {site: _days(29, ts=site) for site in sites})
+
+    with dataretrieval.configure(WaterdataConfiguration(max_result_size="6 KB")):
+        with pytest.raises(ResultTooLarge, match="of 5 files.*one county_code"):
+            bulk.get_daily(state="OH")
+
+
+def test_a_rejected_query_by_state_names_the_argument_the_api_getter_has(
+    httpx_mock, ogc
+):
+    httpx_mock.add_response(url=SEARCH_RE, status_code=400)
+
+    with pytest.raises(HTTPError, match="but state_code instead of state"):
+        bulk.get_daily(state="OH")

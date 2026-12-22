@@ -6,7 +6,8 @@ steps that read them do not test the collection's name.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, replace
 from datetime import timedelta
 from functools import cached_property
 from typing import Any
@@ -14,16 +15,20 @@ from typing import Any
 import pandas as pd
 
 from dataretrieval._validation import require_argument
-from dataretrieval.ogc import format_one, is_blank
+from dataretrieval.ogc import cql_in_clause, cql_text_literal, format_one, is_blank
 from dataretrieval.waterdata.catalog import _as_list, format_time
+from dataretrieval.waterdata.utils import _with_state
 
 __all__ = [
     "IMMUTABLE_FILTERS",
+    "LOCATION_FILTERS",
     "MUTABLE_FILTERS",
     "Query",
     "accepts",
     "cql_time",
+    "location_condition",
     "parse",
+    "with_state_code",
 ]
 
 
@@ -37,6 +42,20 @@ IMMUTABLE_FILTERS = frozenset(
 #: Row filters on mutable columns, which a record can change later: applied after
 #: the merge.
 MUTABLE_FILTERS = frozenset({"approval_status", "method_category"})
+
+
+#: The arguments that select monitoring locations by a property the catalog has.
+#: The getters also take ``state``, which is sent as ``state_code``.
+LOCATION_FILTERS = (
+    "agency_code",
+    "state_code",
+    "state_name",
+    "county_code",
+    "county_name",
+    "site_type_code",
+    "site_type",
+    "hydrologic_unit_code",
+)
 
 
 #: The other arguments the bulk getters accept.
@@ -101,7 +120,8 @@ _LAYOUTS = {
 
 
 def accepts(collection: str) -> frozenset[str]:
-    """Every request argument the bulk getters can answer for ``collection``."""
+    """The request arguments the files can answer for ``collection``, once its
+    locations are known: :data:`LOCATION_FILTERS` are not among them."""
     return _ACCEPTED | _LAYOUTS[collection].row_filters
 
 
@@ -116,6 +136,14 @@ class Query:
     #: The inclusive ``time`` interval in UTC; ``None`` for an open side.
     start: pd.Timestamp | None
     end: pd.Timestamp | None
+    #: The CQL-text expression that selects locations in the catalog, ``None``
+    #: when ``locations`` names them all. With it, ``locations`` is what the
+    #: caller named, possibly nothing, until :meth:`at` gives those it matched.
+    condition: str | None = None
+
+    def at(self, locations: list[str]) -> Query:
+        """The same query for ``locations``."""
+        return replace(self, locations=locations)
 
     @property
     def layout(self) -> _Layout:
@@ -171,20 +199,56 @@ def parse(collection: str, args: dict[str, Any]) -> Query:
     Raises
     ------
     ValueError
-        For no ``monitoring_location_id``, or a ``time`` the files cannot
-        answer, such as an ISO 8601 duration.
+        For neither a ``monitoring_location_id`` nor one of
+        :data:`LOCATION_FILTERS`, an empty list of ids, or a ``time`` the files
+        cannot answer, such as an ISO 8601 duration.
     """
-    locations = require_argument(
-        "monitoring_location_id",
-        args.get("monitoring_location_id") or None,
-        context="because the files are published per location",
-        remedy=(
-            "Pass one or more ids, e.g., monitoring_location_id='USGS-01646500', "
-            "or find them with waterdata.get_monitoring_locations()."
-        ),
-    )
+    condition = location_condition(args)
+    locations = args.get("monitoring_location_id")
+    # An empty list of ids selects nothing. Ignoring it beside a location filter
+    # would select every location the filter matches.
+    if condition is None or locations is not None:
+        locations = require_argument(
+            "monitoring_location_id",
+            locations or None,
+            context="because the files are published per location",
+            remedy=(
+                "Pass one or more ids, e.g., monitoring_location_id='USGS-01646500', "
+                "or omit it and select locations with an argument such as state='OH'."
+            ),
+        )
     start, end = _time_bounds(args.get("time"), collection)
-    return Query(collection, args, _as_list(locations), start, end)
+    args = {k: v for k, v in args.items() if k not in LOCATION_FILTERS}
+    return Query(collection, args, _as_list(locations or []), start, end, condition)
+
+
+def with_state_code(args: dict[str, Any]) -> dict[str, Any]:
+    """``args`` with ``state`` as the ``state_code`` the catalog has.
+
+    Raises ``ValueError`` for an unrecognized ``state``, or one beside
+    ``state_code`` or ``state_name``.
+    """
+    return _with_state(args, to="fips", into="state_code")
+
+
+def location_condition(args: Mapping[str, Any]) -> str | None:
+    """The :data:`LOCATION_FILTERS` in ``args`` as one CQL-text expression.
+
+    Each is ``name = 'v'`` or ``name IN ('a', 'b')``, matched exactly, and they are
+    joined by ``AND``. One that is ``None`` or empty counts as not given; with none
+    given, the result is ``None``.
+    """
+    clauses = []
+    for name in LOCATION_FILTERS:
+        value = args.get(name)
+        values = [] if value is None else _as_list(value)
+        remedy = f"Remove that value from `{name}`."
+        if len(values) == 1:
+            literal = cql_text_literal(str(values[0]), remedy=remedy)
+            clauses.append(f"{name} = {literal}")
+        elif values:
+            clauses.append(cql_in_clause(name, values, remedy=remedy))
+    return " AND ".join(clauses) or None
 
 
 def _time_bounds(

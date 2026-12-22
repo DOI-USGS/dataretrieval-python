@@ -23,6 +23,7 @@ import pandas as pd
 from dataretrieval._response_metadata import BaseMetadata
 from dataretrieval._validation import require_one_of
 from dataretrieval.ogc import check_monitoring_location_id
+from dataretrieval.waterdata.bulk._query import location_condition, with_state_code
 from dataretrieval.waterdata.catalog import (
     MAX_PAGE_SIZE,
     data_assets,
@@ -50,6 +51,15 @@ def get_urls(
     collection: PARQUET_COLLECTION,
     *,
     monitoring_location_id: str | Iterable[str] | None = None,
+    agency_code: str | Iterable[str] | None = None,
+    state: str | Iterable[str] | None = None,
+    state_code: str | Iterable[str] | None = None,
+    state_name: str | Iterable[str] | None = None,
+    county_code: str | Iterable[str] | None = None,
+    county_name: str | Iterable[str] | None = None,
+    site_type_code: str | Iterable[str] | None = None,
+    site_type: str | Iterable[str] | None = None,
+    hydrologic_unit_code: str | Iterable[str] | None = None,
     time: Any = None,
     bbox: list[float] | None = None,
     filter: str | None = None,
@@ -98,6 +108,42 @@ def get_urls(
         One or more identifiers in ``AGENCY-ID`` form (e.g.
         ``"USGS-01646500"``). If omitted, the other filters select the
         monitoring locations.
+    agency_code : string or iterable of strings, optional
+        The agency that is reporting the data. Agency codes are fixed values
+        assigned by the National Water Information System (NWIS).
+    state : string or iterable of strings, optional
+        State/territory filter (the recommended parameter). Accepts a full name
+        (``"Wisconsin"``), a two-letter postal code (``"WI"``), or a two-digit
+        ANSI/FIPS code (``"55"``). A dataretrieval argument rather than a
+        catalog field: it is sent as ``state_code``. Cannot be combined with
+        ``state_code`` or ``state_name``.
+    state_code : string or iterable of strings, optional
+        State code. A two-digit ANSI code (formerly FIPS code) as defined by
+        the American National Standards Institute, to define States and
+        equivalents. The Mexican states have US state codes ranging from 81-86
+        and Canadian provinces have state codes ranging from 90-98.
+    state_name : string or iterable of strings, optional
+        The name of the state or state equivalent in which the monitoring location
+        is located.
+    county_code : string or iterable of strings, optional
+        The code for the county or county equivalent (parish, borough, etc.) in which
+        the monitoring location is located. A `lookup table
+        <https://help.waterdata.usgs.gov/code/county_query?fmt=html>`__ is available.
+    county_name : string or iterable of strings, optional
+        The name of the county or county equivalent (parish, borough, etc.) in which
+        the monitoring location is located. A `lookup table
+        <https://help.waterdata.usgs.gov/code/county_query?fmt=html>`__ is available.
+    site_type_code : string or iterable of strings, optional
+        A code describing the hydrologic setting of the monitoring location.
+    site_type : string or iterable of strings, optional
+        A description of the hydrologic setting of the monitoring location.
+    hydrologic_unit_code : string or iterable of strings, optional
+        A unique hydrologic unit code (HUC) of two to eight digits, based on the
+        four levels of classification in the hydrologic unit system. The match is
+        exact, as in :func:`~dataretrieval.waterdata.get_monitoring_locations`,
+        not by prefix: ``"07090002"`` selects only locations whose code is that
+        HUC8. For every location inside a HUC8, pass
+        ``filter="hydrologic_unit_code LIKE '07090002%'"``.
     time : string, date, datetime, or pandas.Timestamp, or a list of them, optional
         Keep only monitoring locations whose records overlap this interval: a
         single instant, an interval (``"start/end"``, optionally half-bounded
@@ -153,7 +199,8 @@ def get_urls(
         >>> # Daily-value files for Ohio stream gages with records since 2004
         >>> files, md = dataretrieval.waterdata.bulk.get_urls(
         ...     "daily",
-        ...     filter="state_code = '39' AND site_type_code = 'ST'",
+        ...     state="Ohio",
+        ...     site_type_code="ST",
         ...     time=["2004-01-01", None],
         ... )
 
@@ -201,14 +248,19 @@ def get_urls(
         ... ).df()
 
     """
+    given = locals()
     require_one_of(collection, _PARQUET_COLLECTIONS, name="collection")
     monitoring_location_id = check_monitoring_location_id(monitoring_location_id)
     time_str = format_time(time, service=f"{collection} Parquet file")
+    selected = location_condition(with_state_code(given))
+    conditions = [selected] if selected is not None else []
+    if filter is not None and filter.strip():
+        # Parenthesized so an ``OR`` in the caller's expression stays inside it.
+        conditions.append(f"({filter})")
     items, response = search(
         collection,
         monitoring_location_id,
-        # Parenthesized so an ``OR`` in the caller's expression stays inside it.
-        condition=f"({filter})" if filter is not None and filter.strip() else None,
+        condition=" AND ".join(conditions) or None,
         time_str=time_str,
         bbox=bbox,
         limit=limit,
@@ -216,8 +268,8 @@ def get_urls(
         service=collection,
         remedy=(
             "Shorten `filter`, `time` or `bbox`, or split the call into several "
-            "calls, each with a shorter `filter` or fewer `monitoring_location_id` "
-            "values."
+            "calls, each with a shorter `filter` or fewer values of the arguments "
+            "that select locations."
         ),
     )
     return _files_frame(items), BaseMetadata(response)
