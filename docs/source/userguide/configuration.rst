@@ -153,7 +153,7 @@ supplies ``api_key``, and ``STAC_USGS_PAT`` supplies ``stac_api_key``.
      - *(none; code or file)*
      - The most memory the rows a Water Data bulk getter reads may take: bytes,
        a size such as ``"4 GB"``, or ``"unbounded"``. See
-       :ref:`configuration-bulk`.
+       :ref:`bulk-result-size`.
 
 
 Where settings come from
@@ -619,25 +619,6 @@ A second key for bulk downloads
 
 :ref:`bulk-downloads` read the Parquet files USGS publishes, and each file counts
 against an API key's quota.
-
-A bulk query can return more rows than fit in memory. The getters add up the memory
-the rows take as each file is read, and once the total is over ``max_result_size``
-(1 GB by default, about 6 million rows) they raise ``ResultTooLarge`` and
-start no further downloads. Pass fewer monitoring locations or a shorter ``time``, or
-set a larger limit:
-
-.. code-block:: python
-
-   with dataretrieval.configure(WaterdataConfiguration(max_result_size="8 GB")):
-       df, md = bulk.get_continuous(sites)
-
-.. code-block:: toml
-
-   [waterdata]
-   max_result_size = "8 GB"
-
-A call uses several times the memory of its rows while it reads and combines the
-files, so set the limit well below what the computer has. Rows that come from the API are not counted.
 
 The service counts requests per key, with a different hourly rate limit for
 each endpoint: 1,000 for the API and 10,000 for the files in November 2026.

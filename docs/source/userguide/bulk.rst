@@ -62,6 +62,38 @@ row per file, with its URL. It downloads nothing:
 Its reference page has examples for DuckDB and Dask, and shows how to remove the records
 that a location's two ``continuous`` files both contain.
 
+.. _bulk-result-size:
+
+Result size
+-----------
+
+A bulk query can return more rows than fit in memory, and the number of rows is not
+known until the files are read. The getters add up the memory the rows take as each file
+is read. Once the total is over ``max_result_size`` (1 GB by default, about 6 million
+rows), they start no further downloads and raise
+:class:`~dataretrieval.exceptions.ResultTooLarge`. They do not return the rows read so
+far, because an incomplete table could be mistaken for the whole result. Pass fewer
+monitoring locations or a shorter ``time``, or set a larger limit:
+
+.. code-block:: python
+
+   import dataretrieval
+   from dataretrieval.waterdata import WaterdataConfiguration, bulk
+
+   with dataretrieval.configure(WaterdataConfiguration(max_result_size="8 GB")):
+       df, md = bulk.get_continuous(sites)
+
+Or in the configuration file:
+
+.. code-block:: toml
+
+   [waterdata]
+   max_result_size = "8 GB"
+
+A call uses several times the memory of its rows while it reads and combines the
+files, so set the limit well below what the computer has. Rows that come from the API
+are not counted.
+
 Quota
 -----
 
