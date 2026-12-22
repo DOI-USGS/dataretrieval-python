@@ -58,10 +58,11 @@ _CHANGES_GUESS = timedelta(days=2)
 _LOCATIONS_PER_REQUEST = 100
 
 
-#: A change query is split into up to ``_CHANGE_REQUESTS`` concurrent requests,
-#: then into requests of ``_LOCATIONS_PER_CHANGE_REQUEST`` locations, but no more
-#: requests than the concurrency cap: the API's time to answer one grows with
-#: the locations it names.
+#: The API takes longer to answer a change request the more locations it names, so
+#: the locations are spread over requests that run at once. Up to 80 locations
+#: are spread evenly over 8 requests (``_CHANGE_REQUESTS``). More are sent 10 to a
+#: request (``_LOCATIONS_PER_CHANGE_REQUEST``), or more than 10 when that would take
+#: more requests than the concurrency cap allows at once.
 _CHANGE_REQUESTS = 8
 
 
@@ -241,8 +242,10 @@ def _windowed_requests(
 ) -> list[dict[str, Any]]:
     """The change query's requests for each window of its ``time``.
 
-    A window names only the locations whose records reach it, except the newest,
-    which names every location, for one with no known record.
+    A request for a window names only the locations whose records begin before the
+    window ends: the others have nothing in it. The newest window names every
+    location, because the first record of some may not be known. The query's filters
+    do not affect which locations a window names.
     """
     windows = _windows(query, starts)
     step = _windowed_step(len(days), len(windows))
@@ -381,8 +384,8 @@ def call_metadata(
 ) -> BaseMetadata:
     """``md`` for the whole call, as the API reports a query it splits.
 
-    The URL is the catalog search's, the first request the call sends, and the
-    time is every request's summed. The headers are those with the lowest
+    The URL returned is the catalog search's, and the time is the sum of every
+    request's. The headers are those with the lowest
     remaining quota among the requests sent the change query's key: with
     ``stac_api_key``, the files and their catalog have a count of their own.
     """
