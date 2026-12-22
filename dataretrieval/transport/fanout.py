@@ -49,7 +49,6 @@ import functools
 from collections.abc import (
     Awaitable,
     Callable,
-    Collection,
     Iterable,
     Iterator,
     Sequence,
@@ -321,8 +320,8 @@ class FanOut(Generic[_Chunk]):
         # values the call was created with without this executor storing adapter
         # state. Completed (frame, response) pairs keyed by sub-args index;
         # sparse (gathered chunks complete out of order; see class docstring).
-        # ``_run``'s ``track`` closure is the only writer, so ``dict`` insertion
-        # order is completion order (relied on by :meth:`_combine_raw`).
+        # A chunk is added when it completes, so ``dict`` insertion order is
+        # completion order (relied on by :meth:`_combine_raw`).
         self._chunks: dict[int, tuple[pd.DataFrame, httpx2.Response]] = {}
 
     def add(self, items: Iterable[_Chunk]) -> None:
@@ -331,12 +330,6 @@ class FanOut(Generic[_Chunk]):
         Completed work is keyed by position, so what is already done is kept.
         """
         self.plan = [*self.plan, *items]
-
-    def discard(self, items: Collection[_Chunk]) -> None:
-        """Empty the kept frames of ``items``, whose rows the result must omit."""
-        for index, item in enumerate(self.plan):
-            if index in self._chunks and item in items:
-                self._chunks[index] = (pd.DataFrame(), self._chunks[index][1])
 
     def wrap_failure(self, exc: BaseException) -> FanOutInterrupted | None:
         """
@@ -394,8 +387,7 @@ class FanOut(Generic[_Chunk]):
         aggregated response takes its headers from the response with the
         lowest reported ``x-ratelimit-remaining`` value. If no response
         reports that header, it falls back to the last completed response;
-        ``self._chunks`` preserves completion order because the ``track``
-        closure in :meth:`_run` is its only writer.
+        ``self._chunks`` preserves completion order.
 
         Returns
         -------
@@ -406,7 +398,11 @@ class FanOut(Generic[_Chunk]):
         return self._combine_frames(), self._combine_responses()
 
     def _combine_frames(self) -> pd.DataFrame:
-        """Combine completed frames in deterministic chunk order."""
+        """Combine completed frames in deterministic chunk order.
+
+        A subclass can override this to choose which rows count: the result and
+        :attr:`partial_frame` both use it.
+        """
         return _combine_chunk_frames([self._chunks[i][0] for i in sorted(self._chunks)])
 
     def _combine_responses(self) -> httpx2.Response:

@@ -1130,6 +1130,38 @@ def test_a_file_the_catalog_lists_elsewhere_is_read(httpx_mock, ogc):
     assert ogc.requests == [_changes_of(site)]
 
 
+def test_resuming_an_interrupted_replacement_keeps_the_gaps(httpx_mock, ogc):
+    """A replacement read before the interruption still counts after it."""
+    sites, items = ["USGS-01", "USGS-02"], []
+
+    def file(site, time):
+        row = {"site": site, "ts": site, "time": time, "value": "1"}
+        return _parquet([row], "continuous")
+
+    for site in sites:
+        item = _item(site, "continuous", assets=("current", "historical"))
+        item["assets"]["historical"]["href"] = f"{FILES}/v2/{site}.parquet"
+        items.append(item)
+        _no_file(httpx_mock, f"continuous/{site}/{site}")
+        httpx_mock.add_response(
+            url=f"{FILES}/continuous/{site}/{site}-hot.parquet",
+            content=file(site, datetime(2026, 6, 27, tzinfo=UTC)),
+        )
+    httpx_mock.add_response(url=SEARCH_RE, json={"features": items})
+    old = {site: file(site, datetime(2026, 5, 29, tzinfo=UTC)) for site in sites}
+    httpx_mock.add_response(url=f"{FILES}/v2/USGS-01.parquet", content=old["USGS-01"])
+    httpx_mock.add_response(url=f"{FILES}/v2/USGS-02.parquet", status_code=503)
+
+    with pytest.raises(ServiceInterrupted) as excinfo:
+        bulk.get_continuous(sites, time="2026-01-01/2026-08-01")
+    httpx_mock.add_response(url=f"{FILES}/v2/USGS-02.parquet", content=old["USGS-02"])
+    df, _ = excinfo.value.call.resume()
+
+    assert len(df) == 4
+    gaps = [r["monitoring_location_id"] for r in ogc.requests if "filter" not in r]
+    assert gaps == [["USGS-01"], ["USGS-02"]]
+
+
 def test_a_file_newer_than_the_guess_needs_no_second_query(httpx_mock, ogc):
     now = datetime.now(tz=UTC)
     row = {"time": date(2020, 1, 1), "value": "1", "modified": now}

@@ -6,8 +6,7 @@ Steps 1 to 3 of :mod:`~dataretrieval.waterdata.bulk._retrieval`.
 from __future__ import annotations
 
 import contextlib
-from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
 
@@ -16,6 +15,7 @@ import httpx2
 import numpy as np
 import pandas as pd
 
+from dataretrieval.combining import _combine_chunk_frames
 from dataretrieval.exceptions import HTTPError, TransientError
 from dataretrieval.ogc import raise_for_non_200
 from dataretrieval.transport.fanout import FanOut, active_client, empty_response
@@ -34,8 +34,6 @@ __all__ = [
     "Downloads",
     "catalog_call",
     "catalog_points",
-    "download_call",
-    "plan_downloads",
 ]
 
 
@@ -66,45 +64,14 @@ class _FileMetadata:
     last: pd.Timestamp
 
 
-@dataclass
-class Downloads:
-    """The metadata of the downloaded files, by location and asset."""
+@dataclass(frozen=True)
+class _Contents:
+    """What was read of one file."""
 
-    files: dict[str, dict[str, _FileMetadata]] = field(default_factory=dict)
-    #: The files that were not there.
-    absent: set[_File] = field(default_factory=set)
-
-    def discard(self, item: _File) -> None:
-        """Forget a file the catalog does not list."""
-        self.absent.discard(item)
-        by_asset = self.files.get(item.monitoring_location_id, {})
-        by_asset.pop(item.asset, None)
-        if not by_asset:
-            self.files.pop(item.monitoring_location_id, None)
-
-    def cutoffs(self) -> dict[str, pd.Timestamp]:
-        """Each location's cutoff: its ``current`` file's, else its only file's.
-
-        ``current`` is rewritten every night and ``historical`` only after
-        one of its records changes, so ``current`` says when the pair was
-        last brought up to date.
-        """
-        return {
-            location: (
-                by_asset.get("current")
-                or max(by_asset.values(), key=lambda metadata: metadata.cutoff)
-            ).cutoff
-            for location, by_asset in self.files.items()
-        }
-
-    def gaps(self) -> list[tuple[str, pd.Timestamp, pd.Timestamp]]:
-        """``(location, after, before)`` where its two files leave a gap."""
-        found: list[tuple[str, pd.Timestamp, pd.Timestamp]] = []
-        for location, by_asset in sorted(self.files.items()):
-            old, new = by_asset.get("historical"), by_asset.get("current")
-            if old and new and new.first - old.last > _BOUNDARY_GAP:
-                found.append((location, old.last, new.first))
-        return found
+    #: The rows that match the query.
+    rows: pd.DataFrame
+    #: ``None`` for a file without records.
+    metadata: _FileMetadata | None
 
 
 def catalog_call(query: Query) -> FanOut[httpx2.Request]:
@@ -140,7 +107,7 @@ def _refused(error: HTTPError, collection: str) -> HTTPError:
     return HTTPError(f"{error} {remedy}", status_code=error.status_code or 0)
 
 
-def guess_files(query: Query) -> list[_File]:
+def _guess_files(query: Query) -> list[_File]:
     """The files the query needs, by the URLs USGS gives them.
 
     So the downloads need not wait for the catalog, which then says which of
@@ -159,41 +126,38 @@ def guess_files(query: Query) -> list[_File]:
     ]
 
 
-def download_call(query: Query, downloads: Downloads) -> FanOut[_File]:
-    """The call that reads the query's files, one chunk per file."""
-    files = guess_files(query)
-    return FanOut(
-        files,
-        fetcher(downloads, query),
-        RetryPolicy.from_configuration(adapter="waterdata"),
-        canonical_url=files[0].url,
-        service=f"bulk {query.collection}",
-        adapter="waterdata",
-    )
-
-
-def plan_downloads(
-    items: list[dict[str, Any]], *, skip_historical: bool
-) -> list[_File]:
-    """One plan item per file the query needs."""
+def _listed_files(query: Query, items: list[dict[str, Any]]) -> list[_File]:
+    """The files the query needs, by the catalog's items."""
     return [
         _File(location_of(item), href, name)
         for item, name, href in data_assets(items)
-        if not (skip_historical and name == "historical")
+        if name != "historical" or query.needs_historical
     ]
 
 
-def fetcher(
-    downloads: Downloads, query: Query
-) -> Callable[[_File], Awaitable[tuple[pd.DataFrame, httpx2.Response]]]:
-    """The fan-out's per-file fetch: the file's matching rows.
+class Downloads(FanOut[_File]):
+    """The call that reads the query's files, one chunk per file.
 
-    The run combines the rows of every file; the file's metadata goes to
-    ``downloads``, since it describes the whole file rather than those rows.
+    What was read is kept by file and never deleted; ``listed`` says which files
+    count. So :meth:`use_listed` can run again after an interruption.
     """
-    filters, dated = _arrow_filters(query), query.layout.dated
 
-    async def fetch(item: _File) -> tuple[pd.DataFrame, httpx2.Response]:
+    def __init__(self, query: Query) -> None:
+        guessed = _guess_files(query)
+        super().__init__(
+            guessed,
+            self._read,
+            RetryPolicy.from_configuration(adapter="waterdata"),
+            canonical_url=guessed[0].url,
+            service=f"bulk {query.collection}",
+            adapter="waterdata",
+        )
+        self.query = query
+        self.listed = frozenset(guessed)
+        #: ``None`` for a file that was not there.
+        self.contents: dict[_File, _Contents | None] = {}
+
+    async def _read(self, item: _File) -> tuple[pd.DataFrame, httpx2.Response]:
         client = active_client()
         if client is None:
             raise RuntimeError("fetch must run inside a FanOut run.")
@@ -203,20 +167,85 @@ def fetcher(
         empty = empty_response(
             response.status_code, item.url, response.headers, response.elapsed
         )
-        location = item.monitoring_location_id
-        if not _file_exists(response, query.collection):
-            downloads.absent.add(item)
+        if not _file_exists(response, self.query.collection):
+            self.contents[item] = None
             return pd.DataFrame(), empty
         content = response.content
         del response  # only ``empty`` is kept; the body is released with ``content``
-        rows, metadata = await anyio.to_thread.run_sync(
-            _read_file, content, filters, dated
+        read = await anyio.to_thread.run_sync(
+            _read_file, content, _arrow_filters(self.query), self.query.layout.dated
         )
-        if metadata is not None:
-            downloads.files.setdefault(location, {})[item.asset] = metadata
-        return rows, empty
+        self.contents[item] = read
+        return read.rows, empty
 
-    return fetch
+    def _combine_frames(self) -> pd.DataFrame:
+        """The rows of the files that count."""
+        return _combine_chunk_frames(
+            [
+                contents.rows
+                for file in self.plan
+                if file in self.listed
+                and (contents := self.contents.get(file)) is not None
+            ]
+        )
+
+    def use_listed(
+        self, items: list[dict[str, Any]], rows: pd.DataFrame
+    ) -> pd.DataFrame:
+        """The rows of the files the catalog lists, reading any not guessed.
+
+        ``rows`` is this call's frame so far. When the guess was right it is
+        returned as it is, which saves a second copy of every row.
+        """
+        before = self.listed
+        self.listed = frozenset(_listed_files(self.query, items))
+        unread = self.listed.difference(self.plan)
+        self.add(sorted(unread, key=lambda file: file.url))
+        if self.completed_chunks < len(self.plan):
+            return self.resume()[0]
+        return rows if self.listed == before else self.partial_frame
+
+    def _metadata(self) -> dict[str, dict[str, _FileMetadata]]:
+        """The metadata of the files that count, by location and asset."""
+        found: dict[str, dict[str, _FileMetadata]] = {}
+        for file in self.listed:
+            contents = self.contents[file]
+            if contents is not None and contents.metadata is not None:
+                by_asset = found.setdefault(file.monitoring_location_id, {})
+                by_asset[file.asset] = contents.metadata
+        return found
+
+    def cutoffs(self) -> dict[str, pd.Timestamp]:
+        """The cutoff of each location whose files can be used: its ``current``
+        file's, else its only file's.
+
+        ``current`` is rewritten every night and ``historical`` only after
+        one of its records changes, so ``current`` says when the pair was
+        last brought up to date. A location with a listed file that was not there
+        has incomplete rows, so it has no cutoff.
+        """
+        absent = {
+            file.monitoring_location_id
+            for file in self.listed
+            if self.contents[file] is None
+        }
+        return {
+            location: (
+                by_asset.get("current")
+                or max(by_asset.values(), key=lambda metadata: metadata.cutoff)
+            ).cutoff
+            for location, by_asset in self._metadata().items()
+            if location not in absent
+        }
+
+    def gaps(self) -> list[tuple[str, pd.Timestamp, pd.Timestamp]]:
+        """``(location, after, before)`` where its two files leave a gap."""
+        found: list[tuple[str, pd.Timestamp, pd.Timestamp]] = []
+        for location, by_asset in sorted(self._metadata().items()):
+            old, new = by_asset.get("historical"), by_asset.get("current")
+            if old and new and new.first - old.last > _BOUNDARY_GAP:
+                found.append((location, old.last, new.first))
+        return found
 
 
 def _file_exists(response: httpx2.Response, collection: str) -> bool:
@@ -256,7 +285,7 @@ def _arrow_filters(query: Query) -> list[tuple[str, str, Any]]:
 
 def _read_file(
     content: bytes, filters: list[tuple[str, str, Any]], dated: bool
-) -> tuple[pd.DataFrame, _FileMetadata | None]:
+) -> _Contents:
     """The matching rows of one file, and the file's metadata.
 
     The filters are applied while reading, so row groups outside them are not
@@ -280,7 +309,7 @@ def _read_file(
             first=pd.Timestamp(first),
             last=pd.Timestamp(last),
         )
-    return _frame(table, dated), metadata
+    return _Contents(_frame(table, dated), metadata)
 
 
 def _frame(table: Any, dated: bool) -> pd.DataFrame:

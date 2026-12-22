@@ -56,8 +56,6 @@ from dataretrieval.waterdata.bulk._files import (
     Downloads,
     catalog_call,
     catalog_points,
-    download_call,
-    plan_downloads,
 )
 from dataretrieval.waterdata.bulk._query import Query, accepts, parse
 from dataretrieval.waterdata.catalog import found_items
@@ -110,9 +108,8 @@ class _Reading:
     def __init__(self, query: Query) -> None:
         self.query = query
         self.guess = (pd.Timestamp.now(tz="UTC") - _CHANGES_GUESS).floor("D")
-        self.downloads = Downloads()
         self.catalog = catalog_call(query)
-        self.files = download_call(query, self.downloads)
+        self.files = Downloads(query)
         self.starts: dict[str, pd.Timestamp] = {}
         self.completed = False
 
@@ -148,8 +145,7 @@ class _Reading:
     ) -> tuple[pd.DataFrame, BaseMetadata]:
         """The rest of the query, once the three calls are done."""
         items = found_items(self.catalog.partial_frame)
-        if self.use_listed_files(items):
-            file_rows = self.files.partial_frame
+        file_rows = self.files.use_listed(items, file_rows)
         if not self.completed:
             self.changes.add(self.not_guessed())
             self.completed = True
@@ -159,38 +155,14 @@ class _Reading:
             md, searched, self.files.partial_response
         )
 
-    def use_listed_files(self, items: list[dict[str, Any]]) -> bool:
-        """Read the files the catalog lists, and no others.
-
-        Returns whether that changed the rows of the files guessed.
-        """
-        listed = set(
-            plan_downloads(items, skip_historical=not self.query.needs_historical)
-        )
-        planned = set(self.files.plan)
-        unlisted = planned - listed
-        self.files.discard(unlisted)
-        for file in unlisted:
-            self.downloads.discard(file)
-        self.files.add(sorted(listed - planned, key=lambda file: file.url))
-        pending = self.files.completed_chunks < len(self.files.plan)
-        if pending:
-            self.files.resume()
-        return pending or bool(unlisted)
-
     def not_guessed(self) -> list[dict[str, Any]]:
         """The chunks of the change query that need the files' cutoffs."""
-        cutoffs = self.downloads.cutoffs()
-        # A location whose only file is absent has no cutoff; one with two files
-        # and one absent has a cutoff but incomplete rows. Both get the whole
-        # query.
-        absent = {file.monitoring_location_id for file in self.downloads.absent}
-        missing = (set(self.query.locations) - cutoffs.keys()) | absent
+        cutoffs = self.files.cutoffs()
         requests = change_requests(
             self.query,
             {k: v for k, v in cutoffs.items() if v.floor("D") < self.guess},
             self.starts,
-            missing=missing,
-            gaps=self.downloads.gaps(),
+            missing=set(self.query.locations) - cutoffs.keys(),
+            gaps=self.files.gaps(),
         )
         return list(change_call(self.query, requests).plan) if requests else []
