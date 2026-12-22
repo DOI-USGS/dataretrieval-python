@@ -19,12 +19,13 @@ import pyarrow.parquet as pq
 import pytest
 
 import dataretrieval
-from dataretrieval import configuration, waterdata
+from dataretrieval import waterdata
 from dataretrieval._response_metadata import BaseMetadata
 from dataretrieval.configuration import Configuration
 from dataretrieval.exceptions import HTTPError
 from dataretrieval.interruptions import FanOutInterrupted, ServiceInterrupted
-from dataretrieval.transport.fanout import empty_response
+from dataretrieval.ogc.filters import _split_top_level_or
+from dataretrieval.transport.fanout import FanOut, empty_response
 from dataretrieval.waterdata import bulk
 from dataretrieval.waterdata.bulk import _changes, _retrieval
 
@@ -111,25 +112,72 @@ def _response(seconds=0.0, remaining=None, url="https://api.waterdata.usgs.gov/"
     return empty_response(200, url, httpx2.Headers(headers), timedelta(seconds=seconds))
 
 
+def _call(plan, answer):
+    """A call that sends nothing and returns ``answer()`` when it is complete."""
+
+    async def fetch(_):
+        return pd.DataFrame(), _response()
+
+    return FanOut(
+        plan, fetch, finalize=lambda *_: (answer(), BaseMetadata(_response()))
+    )
+
+
 @pytest.fixture
 def ogc(monkeypatch):
-    """Record the OGC queries and answer each from ``ogc.answers``."""
+    """Record the OGC queries, and answer the change query from ``ogc.answers``.
+
+    ``ogc.guessed`` is the requests sent beside the downloads, and ``ogc.requests``
+    those sent after them. The files here are always older than the guess.
+    """
 
     class Recorder:
         def __init__(self):
             self.queries = []
+            self.guessed = None
+            self.requests = []
             self.answers = []
+            #: Each location's first record in the metadata.
+            self.begin = {"USGS-01": pd.Timestamp("2010-01-01", tz="UTC")}
 
-        def __call__(self, args, collection, *, max_chunks=None, include_id=True):
-            self.queries.append(dict(args))
+        def __call__(self, args, collection, *, include_id=True, requests=None):
+            self.queries.append((collection, dict(args)))
+            if collection == "time-series-metadata":
+                return _call([args], self.series)
+            if self.guessed is None:
+                self.guessed = requests
+            else:
+                self.requests += requests
+            assert not include_id
+            return _call(requests, self.answer)
+
+        def series(self):
+            columns = {"monitoring_location_id": [*self.begin]}
+            return pd.DataFrame({**columns, "begin": [*self.begin.values()]})
+
+        def answer(self):
             answer = self.answers.pop(0) if self.answers else _api_frame([])
-            if not include_id:
-                answer = answer.drop(columns=f"{collection}_id", errors="ignore")
-            return answer, BaseMetadata(_response())
+            ids = ["daily_id", "continuous_id"]
+            return answer.drop(columns=ids, errors="ignore")
 
     recorder = Recorder()
-    monkeypatch.setattr(_changes, "get_ogc_data", recorder)
+    monkeypatch.setattr(_changes, "ogc_call", recorder)
     return recorder
+
+
+def _no_file(httpx_mock, *paths):
+    for path in paths:
+        httpx_mock.add_response(url=f"{FILES}/{path}.parquet", status_code=404)
+
+
+def _changes_of(*sites, day="2026-11-21", **time):
+    """The request for the records of ``sites`` changed since ``day``."""
+    return {
+        "monitoring_location_id": list(sites),
+        "filter": f"last_modified >= '{day}T00:00:00Z'",
+        "filter_lang": "cql-text",
+        **time,
+    }
 
 
 def test_file_rows_merge_with_api_changes_and_the_api_wins(httpx_mock, ogc):
@@ -167,14 +215,10 @@ def test_file_rows_merge_with_api_changes_and_the_api_wins(httpx_mock, ogc):
     assert df["time"].dtype == "datetime64[us]"
     # The files contain no record id, so the result has none.
     assert "daily_id" not in df.columns
-    (query,) = ogc.queries
+    _, query = ogc.queries[0]
     assert query["parameter_code"] == "00060"
     # The snapshot time, floored to the day so the window has a margin.
-    assert query["filter"] == (
-        "(monitoring_location_id IN ('USGS-01') AND "
-        "last_modified >= '2026-11-21T00:00:00Z')"
-    )
-    assert query["filter_lang"] == "cql-text"
+    assert ogc.requests == [_changes_of("USGS-01")]
 
 
 def test_a_filter_on_a_mutable_column_is_applied_after_the_merge(httpx_mock, ogc):
@@ -208,13 +252,13 @@ def test_a_filter_on_a_mutable_column_is_applied_after_the_merge(httpx_mock, ogc
     )
 
     assert df["time"].tolist() == [pd.Timestamp("2020-01-01")]
-    (query,) = ogc.queries
-    assert "approval_status" not in query
-    assert "approval_status" not in query["filter"]
+    assert not any("approval_status" in query for _, query in ogc.queries)
+    assert ogc.requests == [_changes_of(site)]
 
 
 def test_locations_without_a_file_get_the_whole_query(httpx_mock, ogc):
     _daily_file(httpx_mock, "USGS-01", [{"time": date(2020, 1, 1), "value": "1"}])
+    _no_file(httpx_mock, "daily/USGS-02/USGS-02")
 
     bulk.get_daily(
         monitoring_location_id=["USGS-01", "USGS-02"],
@@ -222,15 +266,13 @@ def test_locations_without_a_file_get_the_whole_query(httpx_mock, ogc):
         skip_geometry=True,
     )
 
-    (query,) = ogc.queries
-    # One query: a change clause for USGS-01, the whole query for USGS-02.
-    # The mutable-column filter goes only into the whole-query clause.
-    assert query["filter"] == (
-        "(monitoring_location_id IN ('USGS-01') AND "
-        "last_modified >= '2026-11-21T00:00:00Z') OR "
-        "(monitoring_location_id IN ('USGS-02') AND approval_status IN ('Approved'))"
-    )
-    assert "approval_status" not in query
+    # The changes for USGS-01, the whole query for USGS-02.
+    # The mutable-column filter goes only into the whole-query request.
+    whole = {"monitoring_location_id": ["USGS-02"], "time": None}
+    assert ogc.requests == [
+        _changes_of("USGS-01"),
+        {**whole, "approval_status": ["Approved"]},
+    ]
 
 
 def test_a_missing_file_falls_back_to_the_api(httpx_mock, ogc):
@@ -239,8 +281,7 @@ def test_a_missing_file_falls_back_to_the_api(httpx_mock, ogc):
 
     bulk.get_daily(monitoring_location_id=site, skip_geometry=True)
 
-    (query,) = ogc.queries
-    assert query["filter"] == "(monitoring_location_id IN ('USGS-01'))"
+    assert ogc.requests == [{"monitoring_location_id": [site], "time": None}]
 
 
 def test_file_rows_are_filtered_by_time_and_code(httpx_mock, ogc):
@@ -356,7 +397,7 @@ def test_continuous_cutoff_is_the_current_files(httpx_mock, ogc):
     assert len(df) == 2
     # ``historical`` contains only old records, so its newest change is months
     # older than the night both files were written.
-    assert "'2026-11-21T00:00:00Z'" in ogc.queries[0]["filter"]
+    assert "'2026-11-21T00:00:00Z'" in ogc.requests[0]["filter"]
 
 
 def _daily_file(httpx_mock, site, rows=None, **response):
@@ -403,7 +444,7 @@ def test_a_stale_current_file_sets_the_cutoff(httpx_mock, ogc):
 
     bulk.get_continuous(monitoring_location_id="USGS-01")
 
-    assert "last_modified >= '2026-11-20T00:00:00Z'" in ogc.queries[0]["filter"]
+    assert ogc.requests[0]["filter"] == "last_modified >= '2026-11-20T00:00:00Z'"
 
 
 def test_a_gap_between_the_two_files_is_asked_of_the_api(httpx_mock, ogc):
@@ -424,14 +465,16 @@ def test_a_gap_between_the_two_files_is_asked_of_the_api(httpx_mock, ogc):
 
     df, _ = bulk.get_continuous("USGS-01", time="2026-01-01/2026-08-01")
 
-    assert (
-        "(monitoring_location_id IN ('USGS-01') AND "
-        "time > '2026-05-29T23:45:00Z' AND time < '2026-06-27T00:00:00Z')"
-    ) in ogc.queries[0]["filter"]
+    assert ogc.requests[1:] == [
+        {
+            "monitoring_location_id": ["USGS-01"],
+            "time": "2026-05-29T23:45:00Z/2026-06-27T00:00:00Z",
+        }
+    ]
     assert len(df) == 3
 
 
-def test_adjoining_files_add_no_gap_clause(httpx_mock, ogc):
+def test_adjoining_files_add_no_gap_request(httpx_mock, ogc):
     _continuous_pair(
         httpx_mock,
         "USGS-01",
@@ -441,60 +484,53 @@ def test_adjoining_files_add_no_gap_clause(httpx_mock, ogc):
 
     bulk.get_continuous("USGS-01", time="2026-01-01/2026-08-01")
 
-    assert "time >" not in ogc.queries[0]["filter"]
+    assert len(ogc.requests) == 1
 
 
 def _windows_sent(ogc):
-    """The ``(start, end)`` dates each clause of the change query compares."""
-    clauses = ogc.queries[-1]["filter"].split(" OR ")
-    return clauses, [
-        tuple(
-            re.findall(
-                r"time (?:>=|<=|<) '(\d{4}-\d\d-\d\d)T",
-                re.sub("last_modified >= '[^']*'", "", c),
-            )
-        )
-        for c in clauses
+    """The requests of the change query, and the dates each one's ``time`` spans."""
+    return ogc.requests, [
+        tuple(side[:10] for side in request["time"].split("/"))
+        for request in ogc.requests
     ]
+
+
+def _record_from_2010(httpx_mock):
+    """One location whose two files adjoin, with a first record in 2010."""
+    _continuous_pair(
+        httpx_mock,
+        "USGS-01",
+        historical=[{"time": datetime(2010, 1, 1, tzinfo=UTC)}],
+        current=[{"time": datetime(2010, 1, 1, 1, tzinfo=UTC)}],
+    )
 
 
 def test_a_time_over_the_api_limit_is_asked_one_window_at_a_time(httpx_mock, ogc):
     """The continuous collection rejects a wider ``time``, in a filter too, and
     this used to fail only after every file was downloaded."""
-    _continuous_pair(
-        httpx_mock,
-        "USGS-01",
-        historical=[{"time": datetime(2010, 1, 1, tzinfo=UTC)}],
-        current=[{"time": datetime(2010, 1, 1, 1, tzinfo=UTC)}],
-    )
+    _record_from_2010(httpx_mock)
 
     bulk.get_continuous("USGS-01", parameter_code="00060", time="2010-01-01/2018-01-01")
 
-    clauses, windows = _windows_sent(ogc)
+    requests, windows = _windows_sent(ogc)
     assert windows == [
         ("2014-12-28", "2018-01-01"),
         ("2011-12-24", "2014-12-28"),
         ("2010-01-01", "2011-12-24"),
     ]
-    # Every record is in one window: only the newest includes its end.
-    assert ["time <= '" in clause for clause in clauses] == [True, False, False]
-    assert all("last_modified >= " in clause for clause in clauses)
-    assert all("parameter_code IN ('00060')" in clause for clause in clauses)
-    assert not {"time", "parameter_code"} & set(ogc.queries[-1])
+    assert all("last_modified >= " in request["filter"] for request in requests)
+    # Those beside the downloads span the same windows.
+    assert [r["time"] for r in ogc.guessed] == [r["time"] for r in requests]
+    _, query = ogc.queries[-1]
+    assert query["parameter_code"] == "00060"
+    assert "time" not in query
 
 
 @pytest.mark.parametrize("time", [None, "../2016-01-01"])
-def test_an_open_start_goes_back_to_the_first_record_of_the_files(
-    httpx_mock, ogc, time
-):
+def test_an_open_start_goes_back_to_the_first_record(httpx_mock, ogc, time):
     """Without a ``time`` the API searches only the last year, so a change to an
     older record would be missed."""
-    _continuous_pair(
-        httpx_mock,
-        "USGS-01",
-        historical=[{"time": datetime(2010, 1, 1, tzinfo=UTC)}],
-        current=[{"time": datetime(2010, 1, 1, 1, tzinfo=UTC)}],
-    )
+    _record_from_2010(httpx_mock)
 
     bulk.get_continuous("USGS-01", time=time)
 
@@ -503,19 +539,50 @@ def test_an_open_start_goes_back_to_the_first_record_of_the_files(
     assert all(a[0] == b[1] for a, b in zip(windows, windows[1:], strict=False))
 
 
-def test_a_window_names_only_the_locations_whose_records_reach_it(monkeypatch):
-    query = _retrieval.parse("continuous", {"monitoring_location_id": ["OLD", "NEW"]})
+def test_a_window_names_only_the_locations_whose_records_reach_it():
+    query = _retrieval.parse(
+        "continuous",
+        {"monitoring_location_id": ["OLD", "NEW"], "time": "../2026-12-20"},
+    )
     day = pd.Timestamp("2026-12-20", tz="UTC")
-    monkeypatch.setattr(_changes, "_now", lambda: day)
     starts = {
         "OLD": pd.Timestamp("2019-01-01", tz="UTC"),
         "NEW": pd.Timestamp("2026-01-01", tz="UTC"),
     }
-    clauses = _changes._windowed_clauses(
-        query, dict.fromkeys(starts, day), set(), [], starts, []
+    requests = _changes.change_requests(query, dict.fromkeys(starts, day), starts)
+    named = [request["monitoring_location_id"] for request in requests]
+    assert named == [["NEW", "OLD"], ["OLD"], ["OLD"]]
+
+
+def test_a_time_before_every_record_still_sends_a_request(httpx_mock, ogc):
+    """No window reaches a record, and a query of no requests cannot run."""
+    _record_from_2010(httpx_mock)
+
+    df, _ = bulk.get_continuous("USGS-01", time="1950-01-01/1960-01-01")
+
+    _, windows = _windows_sent(ogc)
+    assert [end for _, end in windows] == ["1960-01-01"]
+    assert df.empty
+
+
+def test_locations_with_different_cutoffs_share_a_windowed_request():
+    """One per cutoff day would send a request for nearly every location."""
+    cutoffs = {
+        "A": pd.Timestamp("2026-12-20", tz="UTC"),
+        "B": pd.Timestamp("2025-03-01", tz="UTC"),
+    }
+
+    request = _changes._changed_since(cutoffs, ["A", "B"])
+
+    assert request["monitoring_location_id"] == ["A", "B"]
+    assert request["filter"] == (
+        "((monitoring_location_id IN ('B') AND "
+        "last_modified >= '2025-03-01T00:00:00Z') OR "
+        "(monitoring_location_id IN ('A') AND "
+        "last_modified >= '2026-12-20T00:00:00Z'))"
     )
-    assert ["'NEW'" in clause for clause in clauses] == [True, False, False]
-    assert all("'OLD'" in clause for clause in clauses)
+    # The chunker splits a filter at a top-level OR; this one has none.
+    assert _split_top_level_or(request["filter"]) == [request["filter"]]
 
 
 def test_a_wide_gap_between_the_files_is_asked_one_window_at_a_time(httpx_mock, ogc):
@@ -529,82 +596,57 @@ def test_a_wide_gap_between_the_files_is_asked_one_window_at_a_time(httpx_mock, 
 
     bulk.get_continuous("USGS-01", time="2010-01-01/2018-01-01")
 
-    clauses, _ = _windows_sent(ogc)
-    gap = [clause for clause in clauses if "last_modified" not in clause]
-    assert len(gap) == 3
-    assert all("time > '2010-01-01" in c and "time < '2017-01-01" in c for c in gap)
+    requests, windows = _windows_sent(ogc)
+    gap = [w for r, w in zip(requests, windows, strict=True) if "filter" not in r]
+    assert gap == [
+        ("2014-12-28", "2017-01-01"),
+        ("2011-12-24", "2014-12-28"),
+        ("2010-01-01", "2011-12-24"),
+    ]
 
 
 def test_a_location_without_a_file_goes_back_to_its_first_record(ogc, httpx_mock):
     """Its first record is in the metadata; one the metadata does not list is
     asked for in the newest window only."""
     httpx_mock.add_response(url=SEARCH_RE, json={"features": []})
+    for site in ("USGS-01", "USGS-02"):
+        _no_file(
+            httpx_mock,
+            f"continuous/{site}/{site}",
+            f"continuous/{site}/{site}-hot",
+        )
     begin = pd.Timestamp.now(tz="UTC") - timedelta(days=1500)
-    ogc.answers = [
-        pd.DataFrame(
-            {"monitoring_location_id": ["USGS-01"] * 2, "begin": [begin, pd.NaT]}
-        ),
-        _api_frame([], "continuous"),
-    ]
+    ogc.begin = {"USGS-01": begin, "USGS-02": pd.NaT}
 
     bulk.get_continuous(["USGS-01", "USGS-02"])
 
-    clauses, windows = _windows_sent(ogc)
-    assert ["'USGS-02'" in clause for clause in clauses] == [True, False]
+    requests, windows = _windows_sent(ogc)
+    named = [request["monitoring_location_id"] for request in requests]
+    assert named == [["USGS-01", "USGS-02"], ["USGS-01"]]
     assert windows[-1][0] == str(begin.date())
 
 
-def test_a_filter_too_long_for_a_clause_is_applied_to_the_answer(httpx_mock, ogc):
-    _continuous_pair(
-        httpx_mock,
-        "USGS-01",
-        historical=[{"time": datetime(2010, 1, 1, tzinfo=UTC), "ts": "s1"}],
-        current=[{"time": datetime(2010, 1, 1, 1, tzinfo=UTC), "ts": "s1"}],
-    )
-    changed = "2015-01-01"
-    ogc.answers = [
-        _api_frame(
-            [
-                {"time": changed, "value": "1", "ts": "s1"},
-                {"time": changed, "value": "2", "ts": "other"},
-            ],
-            "continuous",
-        )
-    ]
-
-    df, _ = bulk.get_continuous(
-        "USGS-01", time_series_id=[f"s{i}" for i in range(60)], time="2010-01-01/.."
-    )
-
-    assert "time_series_id" not in ogc.queries[0]["filter"]
-    assert set(df["time_series_id"]) == {"s1"}
-    assert len(df) == 3
-
-
 def test_a_windowed_change_query_sends_one_window_per_request(httpx_mock):
-    """Through the OGC engine: a list of codes takes no chunks from the windows,
-    which the API would reject in one request."""
-    _continuous_pair(
-        httpx_mock,
-        "USGS-01",
-        historical=[{"time": datetime(2010, 1, 1, tzinfo=UTC)}],
-        current=[{"time": datetime(2010, 1, 1, 1, tzinfo=UTC)}],
-    )
+    """Through the OGC engine: a list of codes does not divide the windows further."""
+    _record_from_2010(httpx_mock)
     items = re.compile(ITEMS_RE.pattern.replace("daily", "continuous"))
     httpx_mock.add_response(url=items, json=_changed("USGS-01"), is_reusable=True)
+    series = {"monitoring_location_id": "USGS-01", "begin": "2010-01-01T00:00:00"}
+    feature = {"type": "Feature", "id": "a", "geometry": None, "properties": series}
+    httpx_mock.add_response(
+        url=re.compile(ITEMS_RE.pattern.replace("daily", "time-series-metadata")),
+        json={"type": "FeatureCollection", "features": [feature]},
+    )
 
     bulk.get_continuous(
         "USGS-01", parameter_code=["00060", "00065"], time="2010-01-01/2018-01-01"
     )
 
-    sent = [
-        r.url.params["filter"]
-        for r in httpx_mock.get_requests()
-        if items.match(str(r.url))
-    ]
-    assert len(sent) == 3
-    assert not any(" OR " in f for f in sent)
-    assert all("parameter_code IN ('00060', '00065')" in f for f in sent)
+    sent = [r.url.params for r in _change_requests(httpx_mock, items)]
+    windows = ["2010-01-01", "2011-12-24", "2014-12-28"]
+    # Beside the downloads, and again for a file older than the guess.
+    assert sorted(params["time"][:10] for params in sent) == sorted(windows * 2)
+    assert all("'00060', '00065'" in params["filter"] for params in sent)
 
 
 @pytest.mark.parametrize("name", ["parameter_code", "approval_status"])
@@ -637,44 +679,35 @@ def test_a_daily_time_of_day_selects_its_whole_date(httpx_mock, ogc):
 def test_a_continuous_time_the_api_accepts_is_sent_as_before(ogc, httpx_mock):
     """Without it, a continuous change query is far slower."""
     httpx_mock.add_response(url=SEARCH_RE, json={"features": []})
+    _no_file(httpx_mock, *(f"continuous/USGS-01/USGS-01{s}" for s in ("", "-hot")))
 
     time = "2026-01-01/2026-06-01"
     bulk.get_continuous(monitoring_location_id="USGS-01", time=time)
 
-    assert ogc.queries[0].get("time") == time
-    assert "time >=" not in ogc.queries[0]["filter"]
+    assert ogc.requests == [{"monitoring_location_id": ["USGS-01"], "time": time}]
 
 
-@pytest.mark.parametrize(
-    ("time", "bounds"),
-    [
-        ("1950-01-01/..", " AND time >= '1950-01-01T00:00:00Z'"),
-        (
-            "2020-01-01/2020-12-31",
-            " AND time >= '2020-01-01T00:00:00Z' AND time <= '2020-12-31T00:00:00Z'",
-        ),
-    ],
-)
-def test_a_daily_change_query_sends_no_time(httpx_mock, ogc, time, bounds):
+@pytest.mark.parametrize("time", ["1950-01-01/..", "2020-01-01/2020-12-31"])
+def test_a_daily_change_query_sends_no_time(httpx_mock, ogc, time):
     """Without a time window, a daily change query is faster. Only
-    the clause for a location without a file includes the bounds."""
+    the request for a location without a file includes it."""
     _daily_file(httpx_mock, "USGS-01", [{"time": date(2020, 1, 1), "value": "1"}])
+    _no_file(httpx_mock, "daily/USGS-02/USGS-02")
 
     bulk.get_daily(
         monitoring_location_id=["USGS-01", "USGS-02"], time=time, skip_geometry=True
     )
 
-    (query,) = ogc.queries
-    assert "time" not in query
-    assert query["filter"] == (
-        "(monitoring_location_id IN ('USGS-01') AND "
-        "last_modified >= '2026-11-21T00:00:00Z') OR "
-        f"(monitoring_location_id IN ('USGS-02'){bounds})"
-    )
+    assert not any("time" in query for _, query in ogc.queries)
+    assert not any("time" in request for request in ogc.guessed)
+    assert ogc.requests == [
+        _changes_of("USGS-01"),
+        {"monitoring_location_id": ["USGS-02"], "time": time},
+    ]
 
 
 def test_changed_records_outside_the_time_are_dropped(httpx_mock, ogc):
-    """The change clause has no time bounds, so the API also returns records
+    """The change request has no ``time``, so the API also returns records
     outside the interval that changed since the snapshot. The merge keeps the
     API's rows, so they must not reach it."""
     site = "USGS-01"
@@ -817,6 +850,8 @@ def test_catalog_searches_for_many_locations_are_chunked(httpx_mock, ogc):
     # characters here) need more, smaller searches than short ones.
     sites = [f"OH015-{i:015d}" for i in range(250)]
     httpx_mock.add_response(url=SEARCH_RE, json={"features": []}, is_reusable=True)
+    files = re.compile(re.escape(FILES))
+    httpx_mock.add_response(url=files, status_code=404, is_reusable=True)
 
     bulk.get_daily(monitoring_location_id=sites, skip_geometry=True)
 
@@ -830,24 +865,14 @@ def test_catalog_searches_for_many_locations_are_chunked(httpx_mock, ogc):
     assert sorted(sent) == sites
 
 
-def _change_query(mp, n_changing, n_missing=0):
-    """The clauses ``query_api`` sends, the chunk cap it asks for, and the
-    ``parallel_chunks`` setting in effect during the request."""
+def _change_sizes(n_changing, n_missing=0):
+    """How many locations each request of the change query names."""
     day = pd.Timestamp("2026-11-21 04:00", tz="UTC")
     cutoffs = {f"USGS-{i:08d}": day for i in range(n_changing)}
     missing = {f"USGS-9{i:07d}" for i in range(n_missing)}
-    sent = []
-
-    def get(request, collection, *, max_chunks=None, include_id=True):
-        setting = configuration.parallel_chunks(adapter="waterdata")
-        sent.append((request, max_chunks, setting))
-        return pd.DataFrame(), None
-
-    mp.setattr(_changes, "get_ogc_data", get)
     query = _retrieval.parse("daily", {"monitoring_location_id": [*cutoffs]})
-    _changes.query_api(query, cutoffs, missing, [], {})
-    ((request, chunks, setting),) = sent
-    return request["filter"].split(" OR "), chunks, setting
+    sent = _changes.change_requests(query, cutoffs, {}, missing=missing)
+    return [len(request["monitoring_location_id"]) for request in sent]
 
 
 @pytest.mark.parametrize(
@@ -864,28 +889,16 @@ def _change_query(mp, n_changing, n_missing=0):
         (40, 2, [20, 20]),
     ],
 )
-def test_a_change_query_is_one_request_per_clause(
+def test_a_change_query_is_divided_by_location(
     monkeypatch, locations, concurrency, sizes
 ):
     monkeypatch.setenv("API_USGS_CONCURRENT", str(concurrency))
 
-    clauses, chunks, _ = _change_query(monkeypatch, locations)
-
-    assert [clause.count("'USGS-") for clause in clauses] == sizes
-    assert chunks == len(sizes)
-
-
-def test_a_change_query_does_not_write_on_the_callers_configuration(monkeypatch):
-    """The chunk cap is an argument of the one call. A ``configure()`` block
-    for it would outrank the caller's own ``parallel_chunks``."""
-    with dataretrieval.configure(waterdata.WaterdataConfiguration(parallel_chunks=3)):
-        _, _, setting = _change_query(monkeypatch, 40)
-
-    assert setting == 3
+    assert _change_sizes(locations) == sizes
 
 
 def _two_files_with_different_cutoffs(httpx_mock):
-    """Two locations whose files were written a day apart: two change clauses."""
+    """Two locations whose files were written a day apart: two change requests."""
     sites = ["USGS-01", "USGS-02"]
     httpx_mock.add_response(
         url=SEARCH_RE, json={"features": [_item(site) for site in sites]}
@@ -924,31 +937,36 @@ def _changed(site):
     return {"type": "FeatureCollection", "features": [feature]}
 
 
-def _change_requests(httpx_mock):
-    return [r for r in httpx_mock.get_requests() if ITEMS_RE.match(str(r.url))]
+def _change_requests(httpx_mock, items=ITEMS_RE):
+    return [r for r in httpx_mock.get_requests() if items.match(str(r.url))]
 
 
-def test_a_change_query_reaches_the_api_as_one_request_per_clause(httpx_mock):
-    """Through the OGC engine, whose chunker splits the filter at each clause."""
+def test_a_change_query_reaches_the_api_as_one_request_per_cutoff_day(httpx_mock):
+    """Through the OGC engine, which sends the requests as they are divided."""
     sites = _two_files_with_different_cutoffs(httpx_mock)
-    httpx_mock.add_response(url=ITEMS_RE, json=_changed(sites[0]))
+    httpx_mock.add_response(url=ITEMS_RE, json=_changed(sites[0]), is_reusable=True)
 
     bulk.get_daily(sites, skip_geometry=True)
 
-    filters = [r.url.params["filter"] for r in _change_requests(httpx_mock)]
-    assert sorted(f.count("'USGS-") for f in filters) == [1, 1]
+    urls = [str(r.url) for r in _change_requests(httpx_mock)]
+    assert sorted([site in url for site in sites] for url in urls) == [
+        [False, True],
+        [True, False],
+        [True, True],  # beside the downloads, from one guessed day
+    ]
 
 
 def test_a_callers_parallel_chunks_does_not_split_a_change_query_further(httpx_mock):
-    """The change query is sized by its clauses. A larger setting would split
-    it on ``parameter_code`` too, into more requests than clauses."""
+    """The change query is divided already. The setting would split
+    it on ``parameter_code`` too."""
     sites = _two_files_with_different_cutoffs(httpx_mock)
-    httpx_mock.add_response(url=ITEMS_RE, json=_changed(sites[0]))
+    httpx_mock.add_response(url=ITEMS_RE, json=_changed(sites[0]), is_reusable=True)
 
     with waterdata.parallel_chunks(8):
         bulk.get_daily(sites, parameter_code=["00060", "00065"], skip_geometry=True)
 
-    assert len(_change_requests(httpx_mock)) == 2
+    # One beside the downloads and two after them.
+    assert len(_change_requests(httpx_mock)) == 3
 
 
 def test_resuming_an_interrupted_change_query_sends_only_its_unfinished_requests(
@@ -957,6 +975,8 @@ def test_resuming_an_interrupted_change_query_sends_only_its_unfinished_requests
     """The change requests that completed are kept, as the downloads are, so
     a resume after a 429 does not send them again on the same quota."""
     sites = _two_files_with_different_cutoffs(httpx_mock)
+    nothing = {"type": "FeatureCollection", "features": []}
+    httpx_mock.add_response(url=ITEMS_RE, json=nothing)  # beside the downloads
     httpx_mock.add_response(url=ITEMS_RE, json=_changed(sites[0]))
     httpx_mock.add_response(url=ITEMS_RE, status_code=503)
 
@@ -965,7 +985,7 @@ def test_resuming_an_interrupted_change_query_sends_only_its_unfinished_requests
     httpx_mock.add_response(url=ITEMS_RE, json=_changed(sites[1]))
     df, _ = excinfo.value.call.resume()
 
-    assert len(_change_requests(httpx_mock)) == 3
+    assert len(_change_requests(httpx_mock)) == 4
     assert sorted(zip(df["monitoring_location_id"], df["value"], strict=True)) == [
         (sites[0], 1.0),
         (sites[0], 2.0),
@@ -974,13 +994,8 @@ def test_resuming_an_interrupted_change_query_sends_only_its_unfinished_requests
     ]
 
 
-def test_clauses_for_locations_without_a_file_name_at_most_100_each(monkeypatch):
-    """The OGC chunker splits a filter only at top-level OR, so one clause
-    with every such location would be too long for any URL."""
-    clauses, _, _ = _change_query(monkeypatch, 250, n_missing=150)
-
-    assert [clause.count("'USGS-") for clause in clauses[-2:]] == [100, 50]
-    assert max(len(clause) for clause in clauses) < 2000
+def test_requests_for_locations_without_a_file_name_at_most_100_each():
+    assert _change_sizes(250, n_missing=150)[-2:] == [100, 50]
 
 
 def test_a_value_no_float_spells_is_nan(httpx_mock, ogc):
@@ -1005,18 +1020,18 @@ def test_a_location_whose_file_is_empty_gets_the_whole_query(httpx_mock, ogc):
 
     bulk.get_daily(monitoring_location_id=site, skip_geometry=True)
 
-    assert ogc.queries[0]["filter"] == "(monitoring_location_id IN ('USGS-01'))"
+    assert ogc.requests == [{"monitoring_location_id": [site], "time": None}]
 
 
 def test_a_refused_catalog_search_names_the_call_that_avoids_it(httpx_mock, ogc):
-    """A bad ``stac_api_key`` is rejected at the search, before any download."""
+    """A bad ``stac_api_key`` is rejected at the search."""
     httpx_mock.add_response(url=SEARCH_RE, status_code=403)
+    _no_file(httpx_mock, "daily/USGS-01/USGS-01")
 
     with pytest.raises(HTTPError, match=r"waterdata\.get_daily\(\)") as excinfo:
         bulk.get_daily(monitoring_location_id="USGS-01", skip_geometry=True)
 
     assert excinfo.value.status_code == 403
-    assert ogc.queries == []
 
 
 def test_a_refused_file_raises_instead_of_falling_back(httpx_mock, ogc):
@@ -1034,7 +1049,7 @@ def test_a_refused_file_raises_instead_of_falling_back(httpx_mock, ogc):
     # since with ``auto_routing`` that call could read the files again.
     assert "waterdata.get_daily()" in str(excinfo.value)
     assert "WaterdataConfiguration(auto_routing=False)" in str(excinfo.value)
-    assert ogc.queries == []
+    assert ogc.requests == []
 
 
 def test_resuming_an_interrupted_download_returns_the_whole_result(httpx_mock, ogc):
@@ -1055,26 +1070,12 @@ def test_resuming_an_interrupted_download_returns_the_whole_result(httpx_mock, o
     assert isinstance(md, BaseMetadata)
 
 
-def test_resuming_an_interrupted_change_query_returns_the_whole_result(
-    httpx_mock, ogc, monkeypatch
-):
+def test_resuming_an_interrupted_change_query_returns_the_whole_result(httpx_mock):
     site = "USGS-01"
     _daily_file(
-        httpx_mock,
-        site,
-        [{"site": site, "time": date(2020, 1, 1), "value": "1"}],
+        httpx_mock, site, [{"site": site, "time": date(2020, 1, 1), "value": "1"}]
     )
-    calls = []
-
-    def flaky(args, collection, **kwargs):
-        calls.append(args)
-        if len(calls) == 1:
-            raise ServiceInterrupted(completed_chunks=0, total_chunks=1)
-        return _api_frame(
-            [{"site": site, "time": "2020-01-02", "value": "2"}]
-        ), BaseMetadata(_response())
-
-    monkeypatch.setattr(_changes, "get_ogc_data", flaky)
+    httpx_mock.add_response(url=ITEMS_RE, status_code=503)
 
     with pytest.raises(ServiceInterrupted) as excinfo:
         bulk.get_daily(monitoring_location_id=site, skip_geometry=True)
@@ -1082,9 +1083,95 @@ def test_resuming_an_interrupted_change_query_returns_the_whole_result(
     assert excinfo.value.partial_frame["value"].tolist() == [1.0]
     assert excinfo.value.partial_frame.equals(excinfo.value.call.partial_frame)
     assert excinfo.value.partial_response is not None
+    httpx_mock.add_response(url=ITEMS_RE, json=_changed(site), is_reusable=True)
     df, _ = excinfo.value.call.resume()
 
     assert df["value"].tolist() == [1.0, 2.0]
+
+
+def test_resuming_an_interrupted_catalog_search_returns_the_whole_result(
+    httpx_mock, ogc
+):
+    site = "USGS-01"
+    httpx_mock.add_response(url=SEARCH_RE, status_code=503)
+    _daily_file(httpx_mock, site, [{"time": date(2020, 1, 1), "value": "1"}])
+
+    with pytest.raises(ServiceInterrupted) as excinfo:
+        bulk.get_daily(site, skip_geometry=True)
+    df, _ = excinfo.value.call.resume()
+
+    assert df["value"].tolist() == [1.0]
+    # The file was read once.
+    files = [r for r in httpx_mock.get_requests() if str(r.url).startswith(FILES)]
+    assert len(files) == 1
+
+
+def test_resuming_an_interrupted_metadata_request_returns_the_whole_result(httpx_mock):
+    """A long continuous query asks for its first record before anything else."""
+    _record_from_2010(httpx_mock)
+    metadata = re.compile(ITEMS_RE.pattern.replace("daily", "time-series-metadata"))
+    items = re.compile(ITEMS_RE.pattern.replace("daily", "continuous"))
+    httpx_mock.add_response(url=metadata, status_code=503)
+
+    with pytest.raises(ServiceInterrupted) as excinfo:
+        bulk.get_continuous("USGS-01", skip_geometry=True)
+    nothing = {"type": "FeatureCollection", "features": []}
+    httpx_mock.add_response(url=metadata, json=nothing)
+    changed = _changed("USGS-01")
+    changed["features"][0]["properties"]["time"] = "2020-01-02T00:00:00+00:00"
+    httpx_mock.add_response(url=items, json=changed, is_reusable=True)
+    df, _ = excinfo.value.call.resume()
+
+    assert len(df) == 3
+
+
+def test_a_file_the_catalog_does_not_list_is_left_out(httpx_mock, ogc):
+    """USGS leaves a file at its URL after the API stops serving its records."""
+    site = "USGS-01"
+    base = f"{FILES}/continuous/{site}/{site}"
+    item = _item(site, "continuous", assets=("current",))
+    httpx_mock.add_response(url=SEARCH_RE, json={"features": [item]})
+    for url, day, value in (("", 1, "9"), ("-hot", 2, "1")):
+        row = {"time": datetime(2026, 6, day, tzinfo=UTC), "value": value}
+        content = _parquet([row], "continuous")
+        httpx_mock.add_response(url=f"{base}{url}.parquet", content=content)
+
+    df, _ = bulk.get_continuous(site, time="2026-01-01/2026-08-01")
+
+    assert df["value"].tolist() == [1.0]
+    # Nor does it leave a gap before the file that is listed.
+    assert len(ogc.requests) == 1
+
+
+def test_a_file_the_catalog_lists_elsewhere_is_read(httpx_mock, ogc):
+    """The URLs are a guess, and the catalog's take precedence."""
+    site, moved = "USGS-01", f"{FILES}/v2/USGS-01.parquet"
+    item = _item(site)
+    item["assets"]["data"]["href"] = moved
+    httpx_mock.add_response(url=SEARCH_RE, json={"features": [item]})
+    _no_file(httpx_mock, f"daily/{site}/{site}")
+    httpx_mock.add_response(url=moved, status_code=503)
+
+    with pytest.raises(ServiceInterrupted) as excinfo:
+        bulk.get_daily(site, skip_geometry=True)
+    content = _parquet([{"time": date(2020, 1, 1), "value": "1"}])
+    httpx_mock.add_response(url=moved, content=content)
+    df, _ = excinfo.value.call.resume()
+
+    assert df["value"].tolist() == [1.0]
+    assert ogc.requests == [_changes_of(site)]
+
+
+def test_a_file_newer_than_the_guess_needs_no_second_query(httpx_mock, ogc):
+    now = datetime.now(tz=UTC)
+    row = {"time": date(2020, 1, 1), "value": "1", "modified": now}
+    _daily_file(httpx_mock, "USGS-01", [row])
+
+    bulk.get_daily("USGS-01", skip_geometry=True)
+
+    day = (now - timedelta(days=2)).strftime("%Y-%m-%d")
+    assert ogc.guessed == [_changes_of("USGS-01", day=day)]
+    assert ogc.requests == []
 
 
 def test_without_geopandas_file_rows_get_the_coordinate_list(monkeypatch):
@@ -1174,6 +1261,7 @@ def test_md_reports_the_catalog_search_url(httpx_mock):
         url=ITEMS_RE,
         json=_changed("USGS-02"),
         headers={"x-ratelimit-remaining": "950"},
+        is_reusable=True,
     )
     kwargs = {
         "monitoring_location_id": [site, "USGS-02"],
@@ -1181,6 +1269,8 @@ def test_md_reports_the_catalog_search_url(httpx_mock):
         "time": "2020-01-01/2020-12-31",
         "skip_geometry": True,
     }
+
+    _no_file(httpx_mock, "daily/USGS-02/USGS-02")
 
     _, md = bulk.get_daily(**kwargs)
 

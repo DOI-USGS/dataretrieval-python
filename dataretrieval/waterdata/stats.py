@@ -26,7 +26,7 @@ from dataretrieval.ogc.shaping import (
     _geo_feature_frame,
 )
 from dataretrieval.transport.http import default_headers
-from dataretrieval.transport.pagination import run_paginated
+from dataretrieval.transport.pagination import paginated_call
 from dataretrieval.waterdata.endpoints import statistics_api_url
 
 __all__ = ["get_data"]
@@ -276,7 +276,7 @@ def get_data(
             method, url=url, params={**args, "next_token": cursor}, headers=headers
         )
 
-    df, response = run_paginated(
+    df, response = paginated_call(
         [req],
         parse_response=parse_response,
         follow_up=follow_up,
@@ -284,7 +284,7 @@ def get_data(
         client=client,
         service=service,
         adapter="waterdata",
-    )
+    ).resume()
 
     if expand_percentiles:
         df = _expand_percentiles(df)

@@ -1,7 +1,7 @@
 """Bulk retrieval of the Water Data ``daily`` and ``continuous`` collections.
 
 USGS publishes both collections a second way: as Parquet files, one set per
-monitoring location, written every night and indexed by the Water Data STAC
+monitoring location, written at night and indexed by the Water Data STAC
 catalog (https://waterdata.usgs.gov/blog/api-faster-access/).
 :func:`get_daily` and :func:`get_continuous` return the full period of record
 when ``time`` is omitted. They read a query's history from

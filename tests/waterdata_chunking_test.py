@@ -59,6 +59,7 @@ from dataretrieval.ogc import engine as _engine
 from dataretrieval.ogc.chunking import (
     ChunkedCall,
     _chunked_client,
+    chunked_call,
     get_active_client,
     multi_value_chunked,
     parallel_chunks,
@@ -2590,27 +2591,31 @@ def test_parallel_chunks_supports_arbitrary_n(n):
     assert sum(calls) == 8
 
 
-@pytest.mark.parametrize(
-    ("max_chunks", "setting", "expected"),
-    [(4, 1, 4), (2, 4, 2), (None, 4, 4)],
-)
-def test_a_call_chunk_cap_takes_the_place_of_the_setting(max_chunks, setting, expected):
-    """A library function sets the chunk cap of its own call as an argument,
-    without entering the caller's configuration. ``None`` is the setting."""
-    calls: list[int] = []
+def test_a_divided_query_is_split_further_only_to_fit_the_limit():
+    """``requests`` are sent as they are, whatever ``parallel_chunks`` says,
+    except one that is over the byte limit."""
+    sent: list[tuple[str, int]] = []
 
-    @multi_value_chunked(build_request=_fake_build, url_limit=8000)
     async def fetch(args):
-        calls.append(len(args["monitoring_location_id"]))
+        sent.append((args["time"], len(args["monitoring_location_id"])))
         return pd.DataFrame(), _ok_response()
 
-    with parallel_chunks(setting):
-        fetch(
-            {"monitoring_location_id": [f"S{i:02d}" for i in range(8)]},
-            max_chunks=max_chunks,
-        )
-    assert len(calls) == expected
-    assert sum(calls) == 8
+    many = [f"USGS-{i:08d}" for i in range(20)]
+    with parallel_chunks(8):
+        chunked_call(
+            {"parameter_code": "00060"},
+            fetch,
+            build_request=_fake_build,
+            url_limit=250,
+            requests=[
+                {"monitoring_location_id": many[:2], "time": "a"},
+                {"monitoring_location_id": many, "time": "b"},
+            ],
+        ).resume()
+    assert [n for time, n in sent if time == "a"] == [2]
+    split = [n for time, n in sent if time == "b"]
+    assert len(split) > 1
+    assert sum(split) == 20
 
 
 class TestSetResponseUrl:

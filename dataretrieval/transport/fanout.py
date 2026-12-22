@@ -46,7 +46,14 @@ from __future__ import annotations
 
 import asyncio
 import functools
-from collections.abc import Awaitable, Callable, Iterator
+from collections.abc import (
+    Awaitable,
+    Callable,
+    Collection,
+    Iterable,
+    Iterator,
+    Sequence,
+)
 from datetime import timedelta
 from typing import Any, Generic, Protocol, TypeVar, cast
 
@@ -247,7 +254,7 @@ class FanOut(Generic[_Chunk]):
     Attributes
     ----------
     plan : FanOutPlan
-        The plan being run (read-only after construction).
+        The plan being run. It only grows, through :meth:`add`.
     fetch : Callable
         The async per-chunk fetch function.
     finalize : Callable
@@ -317,6 +324,19 @@ class FanOut(Generic[_Chunk]):
         # ``_run``'s ``track`` closure is the only writer, so ``dict`` insertion
         # order is completion order (relied on by :meth:`_combine_raw`).
         self._chunks: dict[int, tuple[pd.DataFrame, httpx2.Response]] = {}
+
+    def add(self, items: Iterable[_Chunk]) -> None:
+        """Append chunks to the plan, for the next :meth:`resume` to run.
+
+        Completed work is keyed by position, so what is already done is kept.
+        """
+        self.plan = [*self.plan, *items]
+
+    def discard(self, items: Collection[_Chunk]) -> None:
+        """Empty the kept frames of ``items``, whose rows the result must omit."""
+        for index, item in enumerate(self.plan):
+            if index in self._chunks and item in items:
+                self._chunks[index] = (pd.DataFrame(), self._chunks[index][1])
 
     def wrap_failure(self, exc: BaseException) -> FanOutInterrupted | None:
         """
@@ -661,9 +681,56 @@ class FanOut(Generic[_Chunk]):
             raise
 
 
+class JointFanOut(FanOut[tuple[FanOut[Any], int, Any]]):
+    """The pending chunks of several calls, under one concurrency cap.
+
+    For calls that do not depend on each other. Each chunk is fetched by the call
+    it belongs to, which keeps the result, so afterwards every call is complete
+    and its own :meth:`~FanOut.resume` returns its finished shape without a
+    request. ``finalize`` runs once all of them are.
+
+    Parameters
+    ----------
+    calls : sequence of FanOut
+        The calls, in the order their chunks start.
+    rows : FanOut
+        The call whose rows are this one's frame. It need not be in ``calls``.
+        Its settings and labels are used too.
+    finalize : Callable
+        As for :class:`FanOut`; the frame it receives is ``rows``'s.
+    """
+
+    def __init__(
+        self, calls: Sequence[FanOut[Any]], *, rows: FanOut[Any], finalize: _Finalize
+    ) -> None:
+        self.rows = rows
+        super().__init__(
+            [(call, index, item) for call in calls for index, item in call._pending()],
+            self._fetch_for_call,
+            rows.retry_policy,
+            finalize,
+            rows.client_options,
+            rows.default_concurrent,
+            canonical_url=rows.canonical_url,
+            service=rows.service,
+            adapter=rows.adapter,
+        )
+
+    async def _fetch_for_call(
+        self, chunk: tuple[FanOut[Any], int, Any]
+    ) -> tuple[pd.DataFrame, httpx2.Response]:
+        call, index, item = chunk
+        call._chunks[index] = result = await call.fetch(item)
+        return result
+
+    def _combine_frames(self) -> pd.DataFrame:
+        return self.rows._combine_frames()
+
+
 __all__ = [
     "FanOut",
     "FanOutPlan",
+    "JointFanOut",
     "active_client",
     "empty_response",
 ]

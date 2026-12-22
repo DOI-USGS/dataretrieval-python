@@ -131,46 +131,52 @@ so with ``stac_api_key`` it reports the ``api_key`` quota.
    being rewritten the night after one of its records changes: on
    2026-11-23, no record in the range of five older ``historical`` files had
    changed in the API since the file was written.
-4. Send one OGC query whose CQL-text filter has a top-level ``OR`` clause
-   per cutoff day and group of locations,
-   ``monitoring_location_id IN (...) AND last_modified >= T``,
-   plus one clause asking for the whole query for any location without a
-   usable file. Where a location's ``current`` file starts more than 12
-   hours after its ``historical`` file ends, one more clause requests every
-   record between them. Two files written on different nights leave that
-   span in neither, and its records have not changed, so no change clause
-   returns them. A gage that recorded nothing there costs an empty answer.
-   The OGC chunker splits a filter at top-level ``OR`` and fans the pieces
-   out under the concurrency cap, so the path asks it for one request per
-   clause and needs no second fan-out mechanism. It asks with a per-call
-   chunk cap (``max_chunks``), which replaces the caller's
-   ``parallel_chunks`` for that query; the library does not enter the
-   caller's configuration to route its own request. The API's time to answer a
-   change clause grows with the locations it names (cold, 2026-11-24: 100
-   gages took 12.1 s as one request and 1.2 s as ten), so the change clauses
-   are sized for up to 8 requests, then 10 locations each, but no more
+4. Send one OGC query, the *change query*, divided into requests. Some select
+   the records with ``last_modified >= T`` at a group of locations. One, where a
+   location's ``current`` file starts more than 12 hours after its
+   ``historical`` file ends, requests every record between them. Two files
+   written on different nights leave that span in neither, and its records have
+   not changed, so no change request returns them. A gage that recorded
+   nothing there costs an empty answer. The rest ask for the whole query at
+   locations without a usable file.
+   ``ogc_call`` takes the list (``requests``) and splits one further only to fit
+   the byte limit, so the caller's ``parallel_chunks`` does not apply to it. The
+   API's time to answer a
+   change request grows with the locations it names (cold, 2026-11-24: 100
+   gages took 12.1 s as one request and 1.2 s as ten), so the change requests
+   are sized for up to 8, then 10 locations each, but no more
    requests than the concurrency cap, since the rest would wait their turn
-   and add only quota. A clause names at most 100 locations.
+   and add only quota. A request names at most 100 locations.
 5. Concatenate, and keep the API's version of every ``(time_series_id,
    time)`` present in both.
+
+**The steps overlap.** Steps 1 and 2 and most of step 4 run side by side, as one
+fan-out (``JointFanOut``, ADR 0008). The file URLs follow from the location ids,
+so the downloads do not wait for the catalog, and an active location's file is at
+most two days old, so the change query first asks for two days of changes at
+every location. Once the files are read, the catalog decides which of them count:
+a file it no longer lists can remain at its URL, and is left out. The change
+query then gains the requests the guess could not make: the changes at a location
+whose ``T`` is older, the gaps, and the locations without a file. A file can miss
+revisions for weeks (three Idaho ``daily`` files written on 2026-10-27 still
+lacked revisions of 2026-11-04 on 2026-12-21), so an old file is never taken to
+mean that nothing changed. The cost is requests: one for each guessed file that
+does not exist, and a second set of change requests where files are old.
 
 The ``continuous`` collection rejects a ``time`` with an open start or a span
 over 1,100 days (HTTP 400), as the argument or, since some day after
 2026-11-23, in a filter. Without a ``time`` it searches only the last year, even
 with a filter. So when one request cannot cover the query's ``time``, step 4
-repeats its clauses for each window of at most 1,100 days, newest first. The API
-measures clauses joined by ``OR`` from the earliest time to the latest, so a
-request holds one window: each clause is a request of its own, and includes the
-query's filters, which would otherwise take chunks from the same cap. A window
-names only the locations whose records reach it: back to the first record in a
-location's files, or, for a location without a file and a query with an open
-start, in ``time-series-metadata``. A clause names at most 10 locations, because
+repeats its requests for each window of at most 1,100 days, newest first. A window
+names only the locations whose records reach it: back to the first record
+``time-series-metadata`` has for them, which is asked for beside the catalog
+search, before the other steps. A request names at most 10 locations, because
 over an old window the API took 3 s for 1 location, 16 s for 20, and over 58 s
 for 100 (cold, 2026-12-21). The cost is requests: a 20-year record needs 7
 windows for each group of up to 10 locations.
 
-A ``daily`` change query sends no ``time`` at all, and only the clause for
-locations without a file includes the bounds. With the query's window, the API
+A ``daily`` change request sends no ``time`` at all, and only the request for
+locations without a file does. With the query's window, the API
 took up to 9 s cold to answer a change query that returned few rows; without
 it, 2 to 6 s. The rows outside the window are dropped before step 5, which
 would otherwise keep them. Measured cold on 2026-11-24, each run on
@@ -180,9 +186,9 @@ instead of 10.3 s), the same in 1, and 2 s slower in 1 (30 gages over 10
 years). ``continuous`` keeps its window: without one, its change query took
 11 to 14 s or timed out, against 2 to 7 s with it.
 
-Steps 4 and 5 are the downloads' ``finalize`` hook, so resuming an
+What remains after the shared fan-out is its ``finalize`` hook, so resuming an
 interruption (``exc.call.resume()``) returns the whole result. Whichever step
-was interrupted, ``exc.call`` is the downloads, and ``exc.partial_frame``
+was interrupted, ``exc.partial_frame``
 contains the rows of the files read so far, raw as on the API path: the
 snapshot's values, before the merge and the ``approval_status`` and
 ``method_category`` filters. A file that
@@ -324,8 +330,8 @@ Consequences
 - Each file and each catalog page counts as one request against the API
   key's hourly count. The OGC API, the catalog, and the files share one
   count, with different ceilings: 1,000, 4,000, and 10,000 requests an hour
-  on 2026-11-23. The change query runs after every download, so a pull of
-  about 1,000 files under one key leaves it no OGC requests for the rest of
+  on 2026-11-23. The last change requests run after every download, so a pull of
+  about 1,000 files under one key leaves them no OGC requests for the rest of
   the hour. WDFN recommends a separate key for the files, so the package
   gains a second credential, ``stac_api_key`` (``STAC_USGS_PAT``, the
   variable R ``dataRetrieval`` reads). The ``credentials`` leaf sends it in
@@ -396,12 +402,13 @@ Compliance
 
 - ``tests/waterdata_bulk_test.py`` (offline) calls the bulk getters and pins
   the merge rule (the API wins), the classification of filters, the
-  OR-clause change query and its split into requests, the whole-query clause
+  change query and its division into requests, the whole-query request
   for locations without a file, the cutoff from the ``current`` file, the
-  clause for a gap between the two files, a ``time`` over the API's limit
+  request for a gap between the two files, a ``time`` over the API's limit
   left out of the change query, the daily change query without ``time`` and
   the rows outside it dropped, the ``historical`` skip, column types when no
-  record changed, chunked catalog searches and change clauses, the 404-only
+  record changed, chunked catalog searches, a file the catalog does not list or
+  lists elsewhere, the 404-only
   fallback, resume returning the whole result, every rejection, the
   ``ImportError`` without pyarrow, and each getter's signature against the
   arguments the files route accepts.

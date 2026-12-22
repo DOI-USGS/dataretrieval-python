@@ -30,7 +30,7 @@ def get_daily(
     """Get daily values from the published files, and the changes since.
 
     Reads each monitoring location's history from the Parquet file USGS
-    writes every night, and asks the API only for the records changed since
+    publishes for it, and asks the API only for the records changed since
     that file was written, and for the whole query at a location without a
     file. Without ``time``, the whole period of record is returned. Returns
     the columns and types of :func:`dataretrieval.waterdata.get_daily`, less
@@ -40,10 +40,9 @@ def get_daily(
     For a few locations over a short ``time``,
     :func:`dataretrieval.waterdata.get_daily` is faster.
 
-    A record deleted from the API since its file was written is still
-    returned until that file is next written, usually the next night.
-    A point comes from the STAC catalog and agrees with the API's to 9 decimal
-    places.
+    A record deleted from the API since a location's file was written is still
+    returned until that file is next written, which can be weeks later. A point
+    comes from the STAC catalog and agrees with the API's to 9 decimal places.
 
     Parameters
     ----------
@@ -150,18 +149,17 @@ def get_continuous(
     ``historical`` is not downloaded when ``time`` starts within the
     last 120 days, and ``time`` may span more than the 1,100 days the API
     accepts, or have an open start. The query for changes is then sent for each
-    1,100 days of the record, 10 or fewer locations at a time, so a long record
-    at many locations can use much of the API key's hourly quota.
+    1,100 days of the record, 10 or fewer locations at a time, and again for
+    locations whose files are over 2 days old, so a long record at many
+    locations can use much of the API key's hourly quota.
 
     A large query finishes sooner this way than by paging the API.
     For one location over a few days,
     :func:`dataretrieval.waterdata.get_continuous` is faster.
 
-    A record deleted from the API since its file was written is still
-    returned until that file is next written. The file of recent values is
-    written every night, but the file of older ones may not be for weeks.
-    A point comes from the STAC catalog and agrees with the API's to 9 decimal
-    places.
+    A record deleted from the API since a location's file was written is still
+    returned until that file is next written, which can be weeks later. A point
+    comes from the STAC catalog and agrees with the API's to 9 decimal places.
 
     Parameters
     ----------

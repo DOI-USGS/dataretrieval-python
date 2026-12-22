@@ -21,7 +21,7 @@ files and its ``daily`` and ``continuous`` items together.
 from __future__ import annotations
 
 from collections.abc import Iterable, Iterator, Sequence
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import quote_plus
 
 import httpx2
@@ -37,16 +37,21 @@ from dataretrieval.ogc import (
 )
 from dataretrieval.transport.http import _try_build, default_headers
 from dataretrieval.transport.links import resolve_next_url
-from dataretrieval.transport.pagination import run_paginated
+from dataretrieval.transport.pagination import paginated_call
 from dataretrieval.waterdata.endpoints import ratings_catalog_url
+
+if TYPE_CHECKING:
+    from dataretrieval.transport.fanout import FanOut
 
 __all__ = [
     "FIREWALL_URL_LIMIT",
     "MAX_PAGE_SIZE",
     "data_assets",
     "format_time",
+    "found_items",
     "location_of",
     "search",
+    "search_call",
 ]
 
 #: The largest page ``/search`` serves.
@@ -142,21 +147,18 @@ def _search_request(params: dict[str, Any]) -> httpx2.Request:
     return httpx2.Request("GET", url, params=params, headers=default_headers(url))
 
 
-def _run_search(
+def _searches(
     params: list[dict[str, Any]], *, ssl_check: bool, service: str
-) -> tuple[list[dict[str, Any]], httpx2.Response]:
-    """Run one ``/search`` per entry of *params*, as chunks of one fan-out.
+) -> FanOut[httpx2.Request]:
+    """One ``/search`` per entry of *params*, as chunks of one fan-out.
 
     Every request goes to a single
-    :func:`~dataretrieval.transport.pagination.run_paginated` call, so the
+    :func:`~dataretrieval.transport.pagination.paginated_call` call, so the
     searches run concurrently, and each follows its own ``next`` links until
     they run out. That pagination retries, reports progress, and raises a resumable
     interruption like every other multi-request path. Pages contain items rather
     than rows, so each page frame wraps the raw item dicts in a single
     ``feature`` column.
-
-    Returns the items of every search, in request order, and the aggregate
-    response, from which a getter builds its metadata.
     """
 
     def parse_response(resp: httpx2.Response) -> tuple[pd.DataFrame, str | None]:
@@ -179,7 +181,7 @@ def _run_search(
     async def follow_up(cursor: str, sess: httpx2.AsyncClient) -> httpx2.Response:
         return await sess.get(cursor, headers=default_headers(cursor))
 
-    df, response = run_paginated(
+    return paginated_call(
         [_search_request(p) for p in params],
         parse_response=parse_response,
         follow_up=follow_up,
@@ -188,9 +190,6 @@ def _run_search(
         service=service,
         adapter="waterdata",
     )
-    # Every page frame is built with a ``feature`` column, and the combine
-    # helpers preserve it, so the empty case needs no special branch.
-    return list(df["feature"]), response
 
 
 def search(
@@ -213,7 +212,7 @@ def search(
 
     ``limit`` is the page size, clamped to the service maximum. Each search
     follows its ``next`` link until it runs out, so a result larger than one
-    page is not truncated (see :func:`_run_search`). An identifier list too
+    page is not truncated (see :func:`_searches`). An identifier list too
     long for one URL is split across searches that run concurrently, and an
     item that more than one of them returned is kept once.
 
@@ -228,6 +227,37 @@ def search(
         CQL-text literal. ``remedy`` ends the first message with the action
         the getter's caller can take.
     """
+    call = search_call(
+        collection,
+        monitoring_location_id,
+        condition=condition,
+        time_str=time_str,
+        bbox=bbox,
+        limit=limit,
+        ssl_check=ssl_check,
+        service=service,
+        remedy=remedy,
+    )
+    features, response = call.resume()
+    return found_items(features), response
+
+
+def search_call(
+    collection: str,
+    monitoring_location_id: str | Iterable[str] | None = None,
+    *,
+    condition: str | None = None,
+    time_str: str | None = None,
+    bbox: list[float] | None = None,
+    limit: int,
+    ssl_check: bool,
+    service: str,
+    remedy: str,
+) -> FanOut[httpx2.Request]:
+    """The call :func:`search` runs, for a caller that runs it with others.
+
+    The parameters are the same. :func:`found_items` reads its frame.
+    """
     base = _search_params(collection, limit, time_str=time_str, bbox=bbox)
     if monitoring_location_id is None:
         _require_url_fits(base, condition, remedy=remedy)
@@ -238,11 +268,19 @@ def search(
             _with_filter(base, f)
             for f in _chunk_in_filters(ids, base, condition=condition, remedy=remedy)
         ]
-    items, response = _run_search(params, ssl_check=ssl_check, service=service)
-    if len(params) > 1:
-        unique = {(item.get("collection"), item.get("id")): item for item in items}
-        items = list(unique.values())
-    return items, response
+    return _searches(params, ssl_check=ssl_check, service=service)
+
+
+def found_items(features: pd.DataFrame) -> list[dict[str, Any]]:
+    """The items in a search's frame, in request order.
+
+    One that several of its searches returned is kept once.
+    """
+    # Every page frame is built with a ``feature`` column, and the combine
+    # helpers preserve it, so the empty case needs no special branch.
+    items = list(features["feature"])
+    unique = {(item.get("collection"), item.get("id")): item for item in items}
+    return list(unique.values())
 
 
 def _as_list(value: str | Iterable[str]) -> list[str]:

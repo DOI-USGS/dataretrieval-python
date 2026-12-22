@@ -24,6 +24,7 @@ _OGC_API_PATH = "/ogcapi"
 _SAMPLES_PATH = "/samples-data"
 _STATISTICS_API_PATH = "/statistics/v0"
 _RATINGS_CATALOG_PATH = "/stac/v0"
+_PUBLISHED_FILES_PATH = "/stac-files"
 
 # Default-value compatibility for the documented ``waterdata.utils`` constants.
 # Production collection-family modules do not import these raw values.
@@ -72,9 +73,15 @@ def ratings_catalog_url() -> str:
     return _endpoint(_RATINGS_CATALOG_PATH)
 
 
+def published_files_url() -> str:
+    """Return the root of the published files for the effective configuration."""
+    return _endpoint(_PUBLISHED_FILES_PATH)
+
+
 __all__ = [
     "OGC_API_VERSION",
     "ogc_api_url",
+    "published_files_url",
     "ratings_catalog_url",
     "samples_url",
     "statistics_api_url",
