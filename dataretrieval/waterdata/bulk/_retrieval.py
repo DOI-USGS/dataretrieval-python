@@ -12,6 +12,8 @@ A caller turns a getter's request arguments into a :class:`Query` with
 3. Take each location's *cutoff*: the largest ``last_modified`` in its
    ``current`` file, or in its only file, which is the newest change the
    snapshot contains. A record changed later has a larger ``last_modified``.
+   This assumes USGS rewrites a ``historical`` file after one of its records
+   changes: a revision that an older ``historical`` file lacks would be missed.
 4. Add to the change query what its guess left out: the changes at a location
    whose cutoff is older, the gap between a location's two files, and the whole
    query at locations without a file.
