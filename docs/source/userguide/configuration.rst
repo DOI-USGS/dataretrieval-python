@@ -85,6 +85,10 @@ into one.
 Settings
 --------
 
+Each setting can be given in code or in the configuration file by its own name,
+and most also through an environment variable, whose name differs: ``API_USGS_PAT``
+supplies ``api_key``, and ``STAC_USGS_PAT`` supplies ``stac_api_key``.
+
 .. list-table::
    :header-rows: 1
    :widths: 18 12 26 44
