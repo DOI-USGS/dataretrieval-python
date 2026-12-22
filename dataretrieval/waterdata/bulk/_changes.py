@@ -6,6 +6,7 @@ Steps 4 and 5 of :mod:`~dataretrieval.waterdata.bulk._retrieval`.
 from __future__ import annotations
 
 from collections.abc import Iterable
+from datetime import timedelta
 from typing import Any
 
 import httpx2
@@ -26,7 +27,12 @@ from dataretrieval.ogc import (
     sort_rows,
 )
 from dataretrieval.transport.fanout import empty_response
-from dataretrieval.waterdata.bulk._query import MUTABLE_FILTERS, Query, cql_time
+from dataretrieval.waterdata.bulk._query import (
+    IMMUTABLE_FILTERS,
+    MUTABLE_FILTERS,
+    Query,
+    cql_time,
+)
 from dataretrieval.waterdata.catalog import _ID_REMEDY
 from dataretrieval.waterdata.utils import (
     _OUTPUT_ID_BY_COLLECTION,
@@ -34,7 +40,7 @@ from dataretrieval.waterdata.utils import (
     get_ogc_data,
 )
 
-__all__ = ["call_metadata", "merge", "query_api"]
+__all__ = ["api_starts", "call_metadata", "merge", "query_api"]
 
 
 #: The maximum number of monitoring locations in one ``IN`` clause of the change
@@ -54,6 +60,15 @@ _CHANGE_REQUESTS = 8
 _LOCATIONS_PER_CHANGE_REQUEST = 10
 
 
+#: The most values of one filter a windowed clause sends. Each clause must fit
+#: one request, so a longer filter is applied by :func:`merge` instead.
+_VALUES_PER_CLAUSE = 50
+
+
+#: The ``statistic_id`` of an instantaneous value, the ``continuous`` series.
+_INSTANTANEOUS = "00011"
+
+
 def _parts(locations: list[str], step: int = _LOCATIONS_PER_CLAUSE) -> list[list[str]]:
     """``locations`` in lists of at most ``step``."""
     return [locations[i : i + step] for i in range(0, len(locations), step)]
@@ -66,19 +81,25 @@ def _clause(locations: list[str], *conditions: str) -> str:
 
 
 def _change_clauses(
-    cutoffs: dict[str, pd.Timestamp], missing: set[str], bounds: list[str]
+    cutoffs: dict[str, pd.Timestamp],
+    skipped: set[str],
+    bounds: list[str],
+    step: int | None = None,
 ) -> list[str]:
-    """One clause per cutoff day: the records changed since the snapshot."""
+    """One clause per cutoff day: the records changed since the snapshot.
+
+    ``skipped`` locations are asked for elsewhere, or have nothing to ask.
+    """
     changing = {
         location: cutoff
         for location, cutoff in cutoffs.items()
-        if location not in missing
+        if location not in skipped
     }
     days = pd.DatetimeIndex(list(changing.values())).floor("D")
     by_day: dict[pd.Timestamp, list[str]] = {}
     for location, day in zip(changing, days, strict=True):
         by_day.setdefault(day, []).append(location)
-    step = _change_step(len(changing))
+    step = step or _change_step(len(changing))
     return [
         _clause(part, f"last_modified >= '{cql_time(day)}'", *bounds)
         for day, locations in sorted(by_day.items())
@@ -111,11 +132,131 @@ def _gap_clauses(
     ]
 
 
+def api_starts(locations: set[str]) -> dict[str, pd.Timestamp]:
+    """Each location's first continuous ``time`` in the API, if it has one."""
+    if not locations:
+        return {}
+    request = {
+        "monitoring_location_id": sorted(locations),
+        "statistic_id": [_INSTANTANEOUS],
+        "properties": ["monitoring_location_id", "begin"],
+        "skip_geometry": True,
+        "convert_type": True,
+    }
+    df, _ = get_ogc_data(request, "time-series-metadata")
+    if df.empty:
+        return {}
+    begin = pd.to_datetime(df["begin"], utc=True)
+    first = begin.groupby(df["monitoring_location_id"]).min().dropna()
+    return {str(location): time for location, time in first.items()}
+
+
+def _windows(
+    query: Query, starts: dict[str, pd.Timestamp]
+) -> list[tuple[pd.Timestamp, pd.Timestamp]]:
+    """The query's ``time`` in windows one request can cover, newest first.
+
+    An open start is the earliest of ``starts``. There is always one window, so
+    the answer has the API's columns when no location has a record.
+    """
+    width = timedelta(days=query.layout.max_days or 0)
+    # An open end is a day from now, for a record newer than this clock.
+    end = query.end if query.end is not None else _now() + timedelta(days=1)
+    start = (
+        query.start if query.start is not None else min(starts.values(), default=end)
+    )
+    windows = [(max(start, end - width), end)]
+    while windows[-1][0] > start:
+        before = windows[-1][0]
+        windows.append((max(start, before - width), before))
+    return windows
+
+
+def _now() -> pd.Timestamp:
+    return pd.Timestamp.now(tz="UTC")
+
+
+def _gaps_within(
+    gaps: list[tuple[str, pd.Timestamp, pd.Timestamp]],
+    start: pd.Timestamp,
+    end: pd.Timestamp,
+) -> list[tuple[str, pd.Timestamp, pd.Timestamp]]:
+    """The gaps that overlap a window."""
+    return [gap for gap in gaps if gap[1] < end and gap[2] > start]
+
+
+def _missing_clauses(
+    missing: set[str], conditions: list[str], step: int = _LOCATIONS_PER_CLAUSE
+) -> list[str]:
+    """The whole query, for the locations without a usable file."""
+    return [_clause(part, *conditions) for part in _parts(sorted(missing), step)]
+
+
+def _windowed_clauses(
+    query: Query,
+    cutoffs: dict[str, pd.Timestamp],
+    missing: set[str],
+    gaps: list[tuple[str, pd.Timestamp, pd.Timestamp]],
+    starts: dict[str, pd.Timestamp],
+    mutable: list[str],
+) -> list[str]:
+    """The change query's clauses, repeated for each window of its ``time``.
+
+    The API measures conditions joined by ``OR`` from the earliest time to the
+    latest, so a request can hold only one window. Each clause is therefore a
+    request of its own, and includes every filter: a list left to the chunker
+    would take chunks from the clauses. A window names only the locations whose
+    records reach it.
+    """
+    windows = _windows(query, starts)
+    fixed = _in_clauses(query, IMMUTABLE_FILTERS)
+    step = _windowed_step(len(cutoffs), len(windows))
+    # The windows share a boundary, which only the later one includes.
+    ends = ["<=", *["<"] * (len(windows) - 1)]
+    clauses: list[str] = []
+    for (start, end), op in zip(windows, ends, strict=True):
+        bounds = [f"time >= '{cql_time(start)}'", f"time {op} '{cql_time(end)}'"]
+        bounds += fixed
+        reached = {location for location, first in starts.items() if first <= end}
+        # The newest window names every location without a file, for one the
+        # metadata does not list.
+        unread = missing if op == "<=" else missing & reached
+        unchanged = {location for location in cutoffs if location not in reached}
+        clauses += _change_clauses(cutoffs, missing | unchanged, bounds, step)
+        clauses += _gap_clauses(_gaps_within(gaps, start, end), bounds)
+        clauses += _missing_clauses(
+            unread, [*mutable, *bounds], _LOCATIONS_PER_CHANGE_REQUEST
+        )
+    return clauses
+
+
+def _windowed_step(changing: int, windows: int) -> int:
+    """How many locations each windowed change clause names.
+
+    As few as the concurrency cap allows, and never many: over an old window
+    the API took 3 s for 1 location, 16 s for 20, and over 58 s for 100 (cold,
+    2026-12-21).
+    """
+    cap = configuration.concurrency(adapter="waterdata")
+    step = 1 if cap is None else -(-changing * windows // cap)
+    return max(1, min(step, _LOCATIONS_PER_CHANGE_REQUEST))
+
+
+def _in_clauses(query: Query, names: frozenset[str]) -> list[str]:
+    """The query's filters in ``names`` as CQL, less any too long for a clause."""
+    return [
+        cql_in_clause(column, values, remedy=f"Remove that value from {column}.")
+        for column, values in query.filters(names).items()
+        if 0 < len(values) <= _VALUES_PER_CLAUSE
+    ]
+
+
 def query_api(
     query: Query,
     cutoffs: dict[str, pd.Timestamp],
     missing: set[str],
-    gaps: Iterable[tuple[str, pd.Timestamp, pd.Timestamp]],
+    gaps: list[tuple[str, pd.Timestamp, pd.Timestamp]],
+    starts: dict[str, pd.Timestamp],
 ) -> tuple[pd.DataFrame, BaseMetadata]:
     """The API rows: changes since each snapshot, and what the files lack.
 
@@ -137,23 +278,28 @@ def query_api(
     (:attr:`_Layout.bounds_changes`). A ``daily`` request sends none and its
     change clauses include no bounds, so :func:`merge` keeps the rows to the
     interval; the missing-location clause includes the bounds. A ``continuous``
-    request sends ``time``, or, when the API rejects it, every clause
-    includes the bounds instead.
+    request sends ``time``. When one request cannot cover it, the clauses are
+    repeated for each window of it (:func:`_windowed_clauses`), and ``starts``
+    says how far back each location's records go.
     """
-    sends_time = query.layout.bounds_changes and query.time_fits_api
+    windowed = query.needs_windows
+    sends_time = query.layout.bounds_changes and not windowed
     bounds = [] if sends_time else query.time_clauses
     mutable = [
         cql_in_clause(column, values, remedy=f"Remove that value from {column}.")
         for column, values in query.filters(MUTABLE_FILTERS).items()
     ]
-    clauses = [
-        *_change_clauses(
-            cutoffs, missing, bounds if query.layout.bounds_changes else []
-        ),
-        *_gap_clauses(gaps, bounds),
-        *(_clause(part, *mutable, *bounds) for part in _parts(sorted(missing))),
-    ]
+    if windowed:
+        clauses = _windowed_clauses(query, cutoffs, missing, gaps, starts, mutable)
+    else:
+        clauses = [
+            *_change_clauses(cutoffs, missing, []),
+            *_gap_clauses(gaps, bounds),
+            *_missing_clauses(missing, [*mutable, *bounds]),
+        ]
     dropped = {"monitoring_location_id", *MUTABLE_FILTERS}
+    if windowed:
+        dropped |= IMMUTABLE_FILTERS
     if not sends_time:
         dropped.add("time")
     request = {k: v for k, v in query.args.items() if k not in dropped}
@@ -167,12 +313,18 @@ def query_api(
 
 
 def _within(api: pd.DataFrame, query: Query) -> pd.DataFrame:
-    """The rows inside the query's ``time`` interval.
+    """The rows the query asked for, where the change query asked for more.
 
-    A change clause without bounds also returns records outside it that
-    changed since the snapshot, and the merge would keep them.
+    A change clause without bounds also returns records outside ``time`` that
+    changed since the snapshot, and a windowed one leaves out a filter too long
+    to send. The merge would keep them.
     """
-    if api.empty or (query.start is None and query.end is None):
+    if api.empty:
+        return api
+    for column, values in query.filters(IMMUTABLE_FILTERS).items():
+        if len(values) > _VALUES_PER_CLAUSE:
+            api = api[api[column].isin(values)]
+    if query.start is None and query.end is None:
         return api
     time = pd.to_datetime(api["time"], utc=True)
     inside = pd.Series(True, index=api.index)

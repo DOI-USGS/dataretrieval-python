@@ -63,8 +63,9 @@ class _Layout:
     #: Each location has a second, large file for records older than
     #: ``_CURRENT_WINDOW``.
     has_historical: bool
-    #: The widest ``time`` argument the API accepts, in days. It rejects a
-    #: wider or open-started one with HTTP 400 (measured 2026-11-23).
+    #: The widest ``time`` the API accepts, in days, as the argument or in a
+    #: filter. It rejects a wider or open-started one with HTTP 400, and
+    #: without a ``time`` searches only the last year (measured 2026-12-21).
     max_days: int | None
     #: Whether the change clauses include the query's ``time``. Without it, a
     #: daily change query is faster and a continuous one far slower
@@ -151,6 +152,12 @@ class Query:
             return True
         span = self.span
         return span is not None and bool(span <= timedelta(days=limit - 1))
+
+    @property
+    def needs_windows(self) -> bool:
+        """Whether one API request cannot cover the query's ``time``."""
+        no_time = self.start is None and self.end is None
+        return self.layout.max_days is not None and (no_time or not self.time_fits_api)
 
     @property
     def time_clauses(self) -> list[str]:

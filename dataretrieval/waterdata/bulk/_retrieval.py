@@ -12,8 +12,9 @@ A caller turns a getter's request arguments into a :class:`Query` with
 4. Send one OGC query, the *change query*: a CQL ``OR`` clause per cutoff
    day selecting the changes, one per gap between a location's two files,
    and one for the whole query at locations without a file. The OGC
-   chunker splits it at ``OR`` and fans the chunks out. A ``time`` the API
-   would reject is sent as comparisons in every clause instead.
+   chunker splits it at ``OR`` and fans the chunks out. Where one request
+   cannot cover the query's ``time``, the clauses are repeated for each window
+   of time that one can.
 5. Combine, keeping the API's version of any record in both, then apply the
    filters on mutable columns, which a record can change after it is written.
 
@@ -36,7 +37,12 @@ import pandas as pd
 from dataretrieval.interruptions import FanOutInterrupted
 from dataretrieval.transport.fanout import FanOut
 from dataretrieval.transport.retry import RetryPolicy
-from dataretrieval.waterdata.bulk._changes import call_metadata, merge, query_api
+from dataretrieval.waterdata.bulk._changes import (
+    api_starts,
+    call_metadata,
+    merge,
+    query_api,
+)
 from dataretrieval.waterdata.bulk._files import (
     Downloads,
     catalog_points,
@@ -91,14 +97,19 @@ def read(query: Query) -> tuple[pd.DataFrame, BaseMetadata]:
         result, not only the files.
         """
         nonlocal interrupted
+        # A location whose only file failed has no cutoff; one with two files
+        # and one failure has a cutoff but incomplete rows. Both get the whole
+        # query.
+        cutoffs = downloads.cutoffs()
+        missing = (set(query.locations) - cutoffs.keys()) | downloads.failed
+        starts: dict[str, pd.Timestamp] = {}
+        if interrupted is None and query.needs_windows:
+            # Outside the ``try``: an interruption here is not the change query's,
+            # so a resume starts from this request again.
+            starts = {**downloads.starts(), **api_starts(missing)}
         try:
             if interrupted is None:
-                # A location whose only file failed has no cutoff; one with two
-                # files and one failure has a cutoff but incomplete rows. Both
-                # get the whole query.
-                cutoffs = downloads.cutoffs()
-                missing = (set(query.locations) - cutoffs.keys()) | downloads.failed
-                api, md = query_api(query, cutoffs, missing, downloads.gaps())
+                api, md = query_api(query, cutoffs, missing, downloads.gaps(), starts)
             else:
                 # Sends only the requests that did not complete.
                 api, md = interrupted.resume()

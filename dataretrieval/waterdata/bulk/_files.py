@@ -81,6 +81,13 @@ class Downloads:
             for location, by_asset in self.files.items()
         }
 
+    def starts(self) -> dict[str, pd.Timestamp]:
+        """Each location's first ``time`` in any of its files."""
+        return {
+            location: min(metadata.first for metadata in by_asset.values())
+            for location, by_asset in self.files.items()
+        }
+
     def gaps(self) -> list[tuple[str, pd.Timestamp, pd.Timestamp]]:
         """``(location, after, before)`` where its two files leave a gap."""
         found: list[tuple[str, pd.Timestamp, pd.Timestamp]] = []

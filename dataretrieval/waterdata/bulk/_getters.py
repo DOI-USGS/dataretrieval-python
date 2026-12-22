@@ -148,7 +148,9 @@ def get_continuous(
     the API's 1,100-day limit on ``time`` does not allow in one call.
     ``historical`` is not downloaded when ``time`` starts within the
     last 120 days, and ``time`` may span more than the 1,100 days the API
-    accepts, or have an open start.
+    accepts, or have an open start. The query for changes is then sent for each
+    1,100 days of the record, 10 or fewer locations at a time, so a long record
+    at many locations can use much of the API key's hourly quota.
 
     A large query finishes sooner this way than by paging the API.
     For one location over a few days,
