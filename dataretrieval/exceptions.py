@@ -42,6 +42,7 @@ __all__ = [
     "URLTooLong",
     "Unchunkable",
     "NetworkError",
+    "ResultTooLarge",
     "ConfigurationError",
     "DataCurrencyWarning",
     "SkippedItemWarning",
@@ -242,6 +243,19 @@ class Unchunkable(RequestTooLarge):
     chunk) still exceeds the server's byte limit. Unlike
     :class:`URLTooLong`, automatic splitting has already been tried. Shrink the
     input lists, simplify the filter, or split the call manually.
+    """
+
+
+# --- Result over the caller's limit --------------------------------------
+
+
+class ResultTooLarge(DataRetrievalError):
+    """The rows a call read take more memory than ``memory_limit`` allows.
+
+    Raised by the :mod:`dataretrieval.waterdata.bulk` getters, which stop
+    downloading. Nothing is returned. Request less per call, or set a larger
+    ``memory_limit`` on
+    :class:`~dataretrieval.waterdata.WaterdataConfiguration`.
     """
 
 

@@ -27,11 +27,12 @@ from dataretrieval.exceptions import ConfigurationError
 
 #: Settings only an adapter's configuration can include, because they name one
 #: service. No package-wide value could mean anything for them: there is no one
-#: base URL, and a version is a segment of one service's paths.
+#: base URL, a version is a segment of one service's paths, and only one service's
+#: getters read whole files.
 #:
 #: The package-wide roster is :data:`SETTINGS`, declared below the class it is
 #: derived from.
-ADAPTER_ONLY_SETTINGS: tuple[str, ...] = ("base_url", "api_version")
+ADAPTER_ONLY_SETTINGS: tuple[str, ...] = ("base_url", "api_version", "memory_limit")
 
 #: Adapter-only settings that only a ``configure()`` block can set: writing one in
 #: the configuration file raises ``ConfigurationError`` (ADR 0011).
@@ -103,7 +104,9 @@ DEFAULT_CONCURRENCY = 32
 DEFAULT_RETRIES = 4
 DEFAULT_PARALLEL_CHUNKS = 1
 DEFAULT_STALL_TIMEOUT = 60.0
+DEFAULT_MEMORY_LIMIT = 2_000_000_000
 CONCURRENCY_UNBOUNDED = "unbounded"
+MEMORY_UNBOUNDED = "unbounded"
 
 
 # Values that turn the progress line off. Blank counts: ``API_USGS_PROGRESS=``
@@ -408,6 +411,13 @@ class _Versioned:
     """An adapter whose service publishes its API under a version path segment."""
 
     api_version: str | None = _UNSET
+
+
+@dataclass(frozen=True)
+class _MemoryLimited:
+    """An adapter with getters that read whole files into memory."""
+
+    memory_limit: int | str | None = _UNSET
 
 
 @dataclass(frozen=True)
@@ -736,6 +746,12 @@ def _coerce_concurrency(value: object, label: str, optional: str) -> str:
     return str(value)
 
 
+def _coerce_size(value: object, label: str, optional: str) -> str:
+    if isinstance(value, bool) or not isinstance(value, (Integral, str)):
+        raise _type_error(label, "a number of bytes or a string" + optional, value)
+    return str(value)
+
+
 def _coerce_seconds(value: object, label: str, optional: str) -> str:
     # Seconds, so a fractional value is meaningful. The counts are integers.
     if isinstance(value, bool) or not isinstance(value, (Integral, float)):
@@ -767,6 +783,7 @@ _TYPES: dict[str, Callable[[object, str, str], str]] = {
     "retries": _coerce_count,
     "parallel_chunks": _coerce_count,
     "stall_timeout": _coerce_seconds,
+    "memory_limit": _coerce_size,
 }
 
 if set(_TYPES) != set(_ALL_SETTINGS):  # pragma: no cover - guards a coding error
@@ -907,6 +924,45 @@ def _parse_api_version(raw: str, label: str) -> str:
     return value
 
 
+#: Bytes in each unit a size can be written with, largest first within each family.
+_SIZE_UNITS = {
+    "TB": 10**12,
+    "GB": 10**9,
+    "MB": 10**6,
+    "kB": 10**3,
+    "TiB": 2**40,
+    "GiB": 2**30,
+    "MiB": 2**20,
+    "KiB": 2**10,
+    "B": 1,
+}
+_SIZE_RE = re.compile(r"(\d+(?:\.\d+)?)\s*([a-z]*)")
+
+
+def _parse_memory_limit(raw: str, label: str) -> int | None:
+    """Parse a size in bytes, such as ``4 GB``, or ``unbounded`` -> ``None``."""
+    value = raw.strip().lower()
+    if value == MEMORY_UNBOUNDED:
+        return None
+    units = {"": 1, **{unit.lower(): size for unit, size in _SIZE_UNITS.items()}}
+    match = _SIZE_RE.fullmatch(value)
+    size = int(float(match[1]) * units.get(match[2], 0)) if match else 0
+    if size < 1:
+        raise ConfigurationError(
+            f"{label} must be a positive size, such as '4 GB', '512 MiB' or a number "
+            f"of bytes (got {raw!r}). Use '{MEMORY_UNBOUNDED}' to disable the limit."
+        )
+    return size
+
+
+def format_size(size: int) -> str:
+    """``size`` bytes as :func:`_parse_memory_limit` reads it, such as ``4 GB``."""
+    for unit in ("TB", "GB", "MB", "kB"):
+        if size >= _SIZE_UNITS[unit]:
+            return f"{size / _SIZE_UNITS[unit]:.3g} {unit}"
+    return f"{size} B"
+
+
 def _parse_progress(raw: str, label: str, *, strict: bool) -> bool:
     """Parse a progress toggle, optionally preserving legacy env truthiness."""
     value = raw.strip().lower()
@@ -940,6 +996,7 @@ _VALIDATORS: dict[str, Callable[[str, str], object]] = {
     "stall_timeout": _parse_seconds,
     "base_url": _parse_base_url,
     "api_version": _parse_api_version,
+    "memory_limit": _parse_memory_limit,
 }
 
 

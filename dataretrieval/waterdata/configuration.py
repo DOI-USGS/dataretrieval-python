@@ -15,6 +15,7 @@ from dataretrieval.configuration import (
     BaseConfiguration,
     _Chunked,
     _Concurrent,
+    _MemoryLimited,
     _Redirectable,
     _register,
     _Retrying,
@@ -26,7 +27,13 @@ __all__ = ["WaterdataConfiguration"]
 
 @dataclass(frozen=True)
 class WaterdataConfiguration(
-    _Chunked, _Concurrent, _Redirectable, _Retrying, _Versioned, BaseConfiguration
+    _Chunked,
+    _Concurrent,
+    _MemoryLimited,
+    _Redirectable,
+    _Retrying,
+    _Versioned,
+    BaseConfiguration,
 ):
     """Settings for Water Data calls alone.
 
@@ -63,10 +70,20 @@ class WaterdataConfiguration(
     parallel_chunks : int, optional
         The maximum number of chunks to split a multi-value query into. Each
         chunk counts against the rate limit, so raise it only for large queries.
+    memory_limit : int or str, optional
+        The most memory the rows a :mod:`dataretrieval.waterdata.bulk` getter
+        reads from the files may take: a number of bytes, a size such as
+        ``"4 GB"`` or ``"512 MiB"``, or ``"unbounded"``. The default is 2 GB,
+        about 12 million rows. The getter raises
+        :class:`~dataretrieval.exceptions.ResultTooLarge` once it has read more,
+        and starts no further downloads. A call uses several
+        times the memory of its rows while it reads and combines the files, so set
+        this well below what the computer has.
     """
 
     # The settings this service reads, named by the groups they come from:
-    # every adapter's retry settings, a redirectable base, a versioned API, and,
+    # every adapter's retry settings, a redirectable base, a versioned API,
+    # a memory limit for the getters that read whole files, and,
     # because Water Data queries divide along a URL byte budget and run
     # concurrently, both fan-out settings. Each group declares the
     # setting itself once, in :mod:`dataretrieval.configuration`, which also

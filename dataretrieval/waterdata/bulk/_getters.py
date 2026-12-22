@@ -93,6 +93,10 @@ def get_daily(
     ValueError
         For no ``monitoring_location_id``, or an ISO 8601 duration in
         ``time``.
+    ResultTooLarge
+        The rows read from the files take more memory than the
+        ``memory_limit`` setting allows, 2 GB by default. See
+        :class:`~dataretrieval.waterdata.WaterdataConfiguration`.
     DataRetrievalError
         The typed subclass for an HTTP error response from the catalog, a
         file, or the API.
@@ -215,6 +219,10 @@ def get_continuous(
     ValueError
         For no ``monitoring_location_id``, or an ISO 8601 duration in
         ``time``.
+    ResultTooLarge
+        The rows read from the files take more memory than the
+        ``memory_limit`` setting allows, 2 GB by default. See
+        :class:`~dataretrieval.waterdata.WaterdataConfiguration`.
     DataRetrievalError
         The typed subclass for an HTTP error response from the catalog, a
         file, or the API.

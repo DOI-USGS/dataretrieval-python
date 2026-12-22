@@ -403,6 +403,9 @@ def _resolved_settings() -> dict[object, object]:
         )
         snapshot[(adapter, "base_url")] = configuration.base_url(adapter=adapter)
         snapshot[(adapter, "api_version")] = configuration.api_version(adapter=adapter)
+        snapshot[(adapter, "memory_limit")] = configuration.memory_limit(
+            adapter=adapter
+        )
     return snapshot
 
 
@@ -1582,6 +1585,45 @@ def test_show_configuration_reports_a_pinned_api_version(config_file):
     override_section = out.getvalue().split("adapter overrides", 1)[1]
     assert "api_version" in override_section
     assert "v0" in override_section
+
+
+@pytest.mark.parametrize(
+    ("written", "size"),
+    [
+        (1_000, 1_000),
+        ("1000", 1_000),
+        ("4 GB", 4 * 10**9),
+        ("1.5gb", 1_500_000_000),
+        ("512 MiB", 512 * 2**20),
+        ("unbounded", None),
+    ],
+)
+def test_memory_limit_is_a_size(written, size):
+    with dataretrieval.configure(WaterdataConfiguration(memory_limit=written)):
+        assert configuration.memory_limit(adapter="waterdata") == size
+
+
+@pytest.mark.parametrize("bad", ["0", "-1", "4 G", "GB", "lots", "", 0, 1.5, True])
+def test_memory_limit_must_be_a_positive_size(bad):
+    with pytest.raises(configuration.ConfigurationError, match="memory_limit"):
+        WaterdataConfiguration(memory_limit=bad)
+
+
+def test_memory_limit_resolves_from_the_adapters_table_then_the_default(config_file):
+    assert configuration.memory_limit(adapter="waterdata") == 2 * 10**9
+    config_file('[waterdata]\nmemory_limit = "1 GB"\n')
+    assert configuration.memory_limit(adapter="waterdata") == 10**9
+
+
+@pytest.mark.parametrize("written", ["3 GB", "250 kB", "12 B", "unbounded"])
+def test_show_configuration_reports_the_memory_limit_as_it_is_written(
+    config_file, written
+):
+    config_file(f'[waterdata]\nmemory_limit = "{written}"\n')
+    out = io.StringIO()
+    dataretrieval.show_configuration(stream=out)
+    overrides = out.getvalue().split("adapter overrides", 1)[1]
+    assert re.search(rf"memory_limit\s+{written}", overrides)
 
 
 def test_a_code_base_url_redirects_the_adapters_requests(httpx_mock):

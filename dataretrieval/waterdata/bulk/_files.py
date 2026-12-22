@@ -15,8 +15,9 @@ import httpx2
 import numpy as np
 import pandas as pd
 
+from dataretrieval import configuration as _configuration
 from dataretrieval.combining import _combine_chunk_frames
-from dataretrieval.exceptions import HTTPError, TransientError
+from dataretrieval.exceptions import HTTPError, ResultTooLarge, TransientError
 from dataretrieval.ogc import raise_for_non_200
 from dataretrieval.transport.fanout import FanOut, active_client, empty_response
 from dataretrieval.transport.http import default_headers
@@ -156,11 +157,33 @@ class Downloads(FanOut[_File]):
         self.listed = frozenset(guessed)
         #: ``None`` for a file that was not there.
         self.contents: dict[_File, _Contents | None] = {}
+        self.memory_limit = _configuration.memory_limit(adapter="waterdata")
+        #: The memory the rows in ``contents`` take, in bytes.
+        self.size = 0
+
+    def _check_size(self) -> None:
+        """Raise if the rows read so far are over the memory limit."""
+        limit = self.memory_limit
+        if limit is None or self.size <= limit:
+            return
+        raise ResultTooLarge(
+            f"The rows read from {len(self.contents)} of {len(self.plan)} files "
+            f"take {_configuration.format_size(self.size)} of memory, over the "
+            f"memory_limit of {_configuration.format_size(limit)}. To recover: pass "
+            "fewer monitoring_location_id values, a shorter time, or a "
+            "parameter_code; or, if the computer has the memory, repeat the call "
+            "inside `with dataretrieval.configure(dataretrieval.waterdata."
+            "WaterdataConfiguration(memory_limit="
+            f"'{_configuration.format_size(2 * limit)}')):`."
+        )
 
     async def _read(self, item: _File) -> tuple[pd.DataFrame, httpx2.Response]:
         client = active_client()
         if client is None:
             raise RuntimeError("fetch must run inside a FanOut run.")
+        # A chunk that fails does not stop the others, so each checks for itself:
+        # before its download, before decoding it, and once its rows are counted.
+        self._check_size()
         response = await client.get(item.url, headers=default_headers(item.url))
         # The run keeps every response; an empty one keeps it from
         # holding every file in memory.
@@ -170,12 +193,15 @@ class Downloads(FanOut[_File]):
         if not _file_exists(response, self.query.collection):
             self.contents[item] = None
             return pd.DataFrame(), empty
+        self._check_size()
         content = response.content
         del response  # only ``empty`` is kept; the body is released with ``content``
         read = await anyio.to_thread.run_sync(
             _read_file, content, _arrow_filters(self.query), self.query.layout.dated
         )
         self.contents[item] = read
+        self.size += int(read.rows.memory_usage().sum())
+        self._check_size()
         return read.rows, empty
 
     def _combine_frames(self) -> pd.DataFrame:

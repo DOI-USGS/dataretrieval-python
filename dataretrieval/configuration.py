@@ -75,10 +75,12 @@ from dataretrieval._configuration_core import (
     CONFIG_PATH_ENV as CONFIG_PATH_ENV,
     CONCURRENCY_UNBOUNDED as CONCURRENCY_UNBOUNDED,
     DEFAULT_CONCURRENCY as DEFAULT_CONCURRENCY,
+    DEFAULT_MEMORY_LIMIT as DEFAULT_MEMORY_LIMIT,
     DEFAULT_PARALLEL_CHUNKS as DEFAULT_PARALLEL_CHUNKS,
     DEFAULT_RETRIES as DEFAULT_RETRIES,
     DEFAULT_STALL_TIMEOUT as DEFAULT_STALL_TIMEOUT,
     ENV_VARS as ENV_VARS,
+    MEMORY_UNBOUNDED as MEMORY_UNBOUNDED,
     SETTINGS as SETTINGS,
     BaseConfiguration as BaseConfiguration,
     Configuration as Configuration,
@@ -92,11 +94,13 @@ from dataretrieval._configuration_core import (
     _current_file as _current_file,
     _env_label as _env_label,
     _Frame as _Frame,
+    _MemoryLimited as _MemoryLimited,
     _named_profiles as _named_profiles,
     _NO_FILE as _NO_FILE,
     _parse_api_version as _parse_api_version,
     _parse_base_url as _parse_base_url,
     _parse_concurrency as _parse_concurrency,
+    _parse_memory_limit as _parse_memory_limit,
     _parse_parallel_chunks as _parse_parallel_chunks,
     _parse_progress as _parse_progress,
     _parse_retries as _parse_retries,
@@ -115,6 +119,7 @@ from dataretrieval._configuration_core import (
     _validated_raw as _validated_raw,
     _Versioned as _Versioned,
     config_path as config_path,
+    format_size as format_size,
     settings_for as settings_for,
 )
 
@@ -703,6 +708,21 @@ def api_version(
     return _parse_api_version(raw, label)
 
 
+def memory_limit(*, adapter: str | None = None) -> int | None:
+    """The most memory, in bytes, the rows one call reads from files may take.
+
+    ``None`` means no limit. Like :func:`api_version`, it is settable from code or
+    from the adapter's table in the file, and has no environment variable.
+
+    Parameters
+    ----------
+    adapter : str, optional
+        Whose limit to resolve.
+    """
+    raw, label, _source = _resolve("memory_limit", adapter)
+    return DEFAULT_MEMORY_LIMIT if raw is None else _parse_memory_limit(raw, label)
+
+
 # --- resolution ----------------------------------------------------------
 
 #: Which source of the chain supplied a resolution. Machine-readable so a
@@ -871,6 +891,11 @@ def _display_concurrency(adapter: str | None = None) -> str:
     return CONCURRENCY_UNBOUNDED if value is None else str(value)
 
 
+def _display_memory_limit(adapter: str | None = None) -> str:
+    value = memory_limit(adapter=adapter)
+    return MEMORY_UNBOUNDED if value is None else format_size(value)
+
+
 def _display_progress(_adapter: str | None = None) -> str:
     setting = progress()
     return "auto" if setting is None else ("on" if setting else "off")
@@ -895,6 +920,7 @@ _DISPLAYS: dict[str, Callable[[str | None], str]] = {
     "stall_timeout": lambda adapter: f"{stall_timeout(adapter=adapter):g}s",
     "base_url": lambda adapter: base_url(adapter=adapter) or "<service default>",
     "api_version": lambda adapter: api_version(adapter=adapter) or "<service default>",
+    "memory_limit": _display_memory_limit,
 }
 
 if set(_DISPLAYS) != set(_ALL_SETTINGS):  # pragma: no cover - guards a coding error

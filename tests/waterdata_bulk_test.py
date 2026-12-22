@@ -22,11 +22,11 @@ import dataretrieval
 from dataretrieval import waterdata
 from dataretrieval._response_metadata import BaseMetadata
 from dataretrieval.configuration import Configuration
-from dataretrieval.exceptions import HTTPError
+from dataretrieval.exceptions import HTTPError, ResultTooLarge
 from dataretrieval.interruptions import FanOutInterrupted, ServiceInterrupted
 from dataretrieval.ogc.filters import _split_top_level_or
 from dataretrieval.transport.fanout import FanOut, empty_response
-from dataretrieval.waterdata import bulk
+from dataretrieval.waterdata import WaterdataConfiguration, bulk
 from dataretrieval.waterdata.bulk import _changes, _retrieval
 
 SEARCH_RE = re.compile(r"^https://api\.waterdata\.usgs\.gov/stac/v0/search(\?.*)?$")
@@ -991,6 +991,38 @@ def test_a_location_whose_file_is_empty_gets_the_whole_query(httpx_mock, ogc):
     bulk.get_daily(monitoring_location_id=site, skip_geometry=True)
 
     assert ogc.requests == [{"monitoring_location_id": [site], "time": None}]
+
+
+def test_rows_over_the_memory_limit_raise_and_stop_the_downloads(httpx_mock, ogc):
+    sites = [f"USGS-{n:02}" for n in range(1, 6)]
+    httpx_mock.add_response(
+        url=SEARCH_RE, json={"features": [_item(site) for site in sites]}
+    )
+    rows = [{"time": date(2020, 1, day), "value": "1"} for day in range(1, 29)]
+    for site in sites:
+        httpx_mock.add_response(
+            url=f"{FILES}/daily/{site}/{site}.parquet",
+            content=_parquet([{**row, "site": site} for row in rows]),
+        )
+    # Each file's rows take a few kilobytes, so the first is under the limit.
+    with pytest.raises(ResultTooLarge, match="read from 2 of 5 files") as excinfo:
+        with dataretrieval.configure(WaterdataConfiguration(memory_limit="5 kB")):
+            bulk.get_daily(sites)
+
+    downloads = [r for r in httpx_mock.get_requests() if "stac-files" in str(r.url)]
+    assert len(downloads) == 2
+    # The remedy works as it is written.
+    remedy = re.search(r"`with (.*):`", str(excinfo.value))[1]
+    assert "memory_limit='10 kB'" in remedy
+    with eval(remedy):
+        assert dataretrieval.configuration.memory_limit(adapter="waterdata") == 10_000
+
+
+def test_an_unbounded_memory_limit_reads_every_file(httpx_mock, ogc):
+    _daily_file(httpx_mock, "USGS-01", [{"time": date(2020, 1, 1), "value": "1"}])
+    with dataretrieval.configure(WaterdataConfiguration(memory_limit="unbounded")):
+        df, _ = bulk.get_daily("USGS-01")
+    assert len(df) == 1
 
 
 def test_a_refused_catalog_search_names_the_call_that_avoids_it(httpx_mock, ogc):
