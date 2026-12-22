@@ -564,12 +564,12 @@ def test_a_time_before_every_record_still_sends_a_request(httpx_mock, ogc):
 
 def test_locations_with_different_cutoffs_share_a_windowed_request():
     """One per cutoff day would send a request for nearly every location."""
-    cutoffs = {
+    days = {
         "A": pd.Timestamp("2026-12-20", tz="UTC"),
         "B": pd.Timestamp("2025-03-01", tz="UTC"),
     }
 
-    request = _changes._changed_since(cutoffs, ["A", "B"])
+    request = _changes._changed_since(days, ["A", "B"])
 
     assert request["monitoring_location_id"] == ["A", "B"]
     assert request["filter"] == (
@@ -837,11 +837,11 @@ def test_catalog_searches_for_many_locations_are_chunked(httpx_mock, ogc):
 
 def _change_sizes(n_changing, n_missing=0):
     """How many locations each request of the change query names."""
-    day = pd.Timestamp("2026-11-21 04:00", tz="UTC")
-    cutoffs = {f"USGS-{i:08d}": day for i in range(n_changing)}
+    day = pd.Timestamp("2026-11-21", tz="UTC")
+    days = {f"USGS-{i:08d}": day for i in range(n_changing)}
     missing = {f"USGS-9{i:07d}" for i in range(n_missing)}
-    query = _retrieval.parse("daily", {"monitoring_location_id": [*cutoffs]})
-    sent = _changes.change_requests(query, cutoffs, {}, missing=missing)
+    query = _retrieval.parse("daily", {"monitoring_location_id": [*days]})
+    sent = _changes.change_requests(query, days, {}, missing=missing)
     return [len(request["monitoring_location_id"]) for request in sent]
 
 
