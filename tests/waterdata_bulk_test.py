@@ -10,6 +10,7 @@ import io
 import os
 import re
 import sys
+import traceback
 import urllib.parse
 from datetime import UTC, date, datetime, timedelta
 
@@ -1031,11 +1032,39 @@ def test_files_that_arrive_together_are_decoded_only_up_to_the_limit(monkeypatch
         _files, "_read_file", lambda *args: decoded.append(1) or read(*args)
     )
     files._decode(files.plan[0], content)
+    files._decode(files.plan[1], content)
     with pytest.raises(ResultTooLarge, match="read from 1 of 2 files"):
-        files._decode(files.plan[1], content)
+        files._check_size()
     assert len(decoded) == 1
     # An exception a notebook keeps refers to the call, so the call keeps no rows.
     assert not files.contents
+
+
+def test_the_error_for_rows_over_the_limit_keeps_no_downloaded_file(
+    httpx_mock, ogc, monkeypatch
+):
+    """Every download that was in flight fails, and a notebook keeps the exception."""
+    monkeypatch.setenv("API_USGS_CONCURRENT", "8")
+    sites = [f"USGS-{n:02}" for n in range(1, 6)]
+    _many_daily_files(httpx_mock, {site: _days(29, ts=site) for site in sites})
+    with dataretrieval.configure(WaterdataConfiguration(memory_limit=1)):
+        with pytest.raises(ResultTooLarge) as excinfo:
+            bulk.get_daily(sites)
+
+    # The outer frames refer to the exception of each chunk.
+    errors, values = [excinfo.value], []
+    for error in errors:
+        for frame, _ in traceback.walk_tb(error.__traceback__):
+            for value in frame.f_locals.values():
+                members = value if isinstance(value, list) else [value]
+                values += members
+                errors += [
+                    e
+                    for e in members
+                    if isinstance(e, ResultTooLarge) and all(e is not x for x in errors)
+                ]
+    assert len(errors) == len(sites)
+    assert not [v for v in values if isinstance(v, bytes) and v.startswith(b"PAR1")]
 
 
 def test_the_memory_of_qualifier_lists_is_counted():

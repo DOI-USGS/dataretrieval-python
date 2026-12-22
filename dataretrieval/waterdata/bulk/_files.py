@@ -179,10 +179,12 @@ class Downloads(FanOut[_File]):
     def _decode(self, item: _File, content: bytes) -> None:
         """Keep a file's rows, or drop every row if they are over the limit.
 
-        Runs in a worker thread.
+        Runs in a worker thread. Does not raise over the limit, because the
+        traceback would keep ``content`` in memory; the caller checks.
         """
         with self._decoding:
-            self._check_size()
+            if self.too_large is not None:
+                return
             contents = _read_file(
                 content, _arrow_filters(self.query), self.query.layout.dated
             )
@@ -228,6 +230,7 @@ class Downloads(FanOut[_File]):
         content = response.content
         del response  # only ``empty`` is kept; the body is released with ``content``
         await anyio.to_thread.run_sync(self._decode, item, content)
+        del content  # else the traceback of an error raised below keeps the file
         self._check_size()
         # The rows are in ``contents``.
         return pd.DataFrame(), empty
