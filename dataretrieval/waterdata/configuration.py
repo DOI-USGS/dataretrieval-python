@@ -15,9 +15,9 @@ from dataretrieval.configuration import (
     BaseConfiguration,
     _Chunked,
     _Concurrent,
-    _MemoryLimited,
     _Redirectable,
     _register,
+    _ResultLimited,
     _Retrying,
     _Versioned,
 )
@@ -29,7 +29,7 @@ __all__ = ["WaterdataConfiguration"]
 class WaterdataConfiguration(
     _Chunked,
     _Concurrent,
-    _MemoryLimited,
+    _ResultLimited,
     _Redirectable,
     _Retrying,
     _Versioned,
@@ -70,7 +70,7 @@ class WaterdataConfiguration(
     parallel_chunks : int, optional
         The maximum number of chunks to split a multi-value query into. Each
         chunk counts against the rate limit, so raise it only for large queries.
-    memory_limit : int or str, optional
+    max_result_size : int or str, optional
         The most memory the rows a :mod:`dataretrieval.waterdata.bulk` getter
         reads from the files may take: a number of bytes, a size such as
         ``"4 GB"``, or ``"unbounded"``. The default is 1 GB,
@@ -83,7 +83,7 @@ class WaterdataConfiguration(
 
     # The settings this service reads, named by the groups they come from:
     # every adapter's retry settings, a redirectable base, a versioned API,
-    # a memory limit for the getters that read whole files, and,
+    # a size limit for the getters that read whole files, and,
     # because Water Data queries divide along a URL byte budget and run
     # concurrently, both fan-out settings. Each group declares the
     # setting itself once, in :mod:`dataretrieval.configuration`, which also

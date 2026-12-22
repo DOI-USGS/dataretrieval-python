@@ -250,11 +250,11 @@ class Unchunkable(RequestTooLarge):
 
 
 class ResultTooLarge(DataRetrievalError):
-    """The rows a call read take more memory than ``memory_limit`` allows.
+    """The rows a call read take more memory than ``max_result_size`` allows.
 
     Raised by the :mod:`dataretrieval.waterdata.bulk` getters, which stop
     downloading. Nothing is returned. Request less per call, or set a larger
-    ``memory_limit`` on
+    ``max_result_size`` on
     :class:`~dataretrieval.waterdata.WaterdataConfiguration`.
     """
 

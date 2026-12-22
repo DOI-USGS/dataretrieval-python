@@ -1004,12 +1004,12 @@ def _days(count, **values):
     return [{"time": date(2020, 1, d), "value": "1", **values} for d in range(1, count)]
 
 
-def test_rows_over_the_memory_limit_raise_and_stop_the_downloads(httpx_mock, ogc):
+def test_rows_over_the_max_result_size_raise_and_stop_the_downloads(httpx_mock, ogc):
     sites = [f"USGS-{n:02}" for n in range(1, 6)]
     _many_daily_files(httpx_mock, {site: _days(29, ts=site) for site in sites})
     # Each file's rows take a few kilobytes, so the first is under the limit.
     with pytest.raises(ResultTooLarge, match="read from 2 of 5 files") as excinfo:
-        with dataretrieval.configure(WaterdataConfiguration(memory_limit="6 KB")):
+        with dataretrieval.configure(WaterdataConfiguration(max_result_size="6 KB")):
             bulk.get_daily(sites)
 
     downloads = [r for r in httpx_mock.get_requests() if str(r.url).startswith(FILES)]
@@ -1024,7 +1024,7 @@ def test_rows_over_the_memory_limit_raise_and_stop_the_downloads(httpx_mock, ogc
 def test_files_that_arrive_together_are_decoded_only_up_to_the_limit(monkeypatch):
     query = _query.parse("daily", {"monitoring_location_id": ["USGS-01", "USGS-02"]})
     content = _parquet(_days(29))
-    with dataretrieval.configure(WaterdataConfiguration(memory_limit=1)):
+    with dataretrieval.configure(WaterdataConfiguration(max_result_size=1)):
         files = _files.Downloads(query)
     decoded = []
     read = _files._read_file
@@ -1047,7 +1047,7 @@ def test_the_error_for_rows_over_the_limit_keeps_no_downloaded_file(
     monkeypatch.setenv("API_USGS_CONCURRENT", "8")
     sites = [f"USGS-{n:02}" for n in range(1, 6)]
     _many_daily_files(httpx_mock, {site: _days(29, ts=site) for site in sites})
-    with dataretrieval.configure(WaterdataConfiguration(memory_limit=1)):
+    with dataretrieval.configure(WaterdataConfiguration(max_result_size=1)):
         with pytest.raises(ResultTooLarge) as excinfo:
             bulk.get_daily(sites)
 
@@ -1076,9 +1076,9 @@ def test_the_memory_of_qualifier_lists_is_counted():
     assert _files._memory_size(qualified) >= _files._memory_size(plain) + lists
 
 
-def test_an_unbounded_memory_limit_reads_every_file(httpx_mock, ogc):
+def test_an_unbounded_max_result_size_reads_every_file(httpx_mock, ogc):
     _daily_file(httpx_mock, "USGS-01", [{"time": date(2020, 1, 1), "value": "1"}])
-    with dataretrieval.configure(WaterdataConfiguration(memory_limit="unbounded")):
+    with dataretrieval.configure(WaterdataConfiguration(max_result_size="unbounded")):
         df, _ = bulk.get_daily("USGS-01")
     assert len(df) == 1
 

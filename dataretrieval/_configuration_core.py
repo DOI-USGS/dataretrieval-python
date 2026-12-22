@@ -27,12 +27,12 @@ from dataretrieval.exceptions import ConfigurationError
 
 #: Settings only an adapter's configuration can include, because they name one
 #: service. No package-wide value could mean anything for them: there is no one
-#: base URL, and a version is a segment of one service's paths. ``memory_limit`` is
+#: base URL, and a version is a segment of one service's paths. ``max_result_size`` is
 #: here because only one service's getters read whole files.
 #:
 #: The package-wide roster is :data:`SETTINGS`, declared below the class it is
 #: derived from.
-ADAPTER_ONLY_SETTINGS: tuple[str, ...] = ("base_url", "api_version", "memory_limit")
+ADAPTER_ONLY_SETTINGS: tuple[str, ...] = ("base_url", "api_version", "max_result_size")
 
 #: Adapter-only settings that only a ``configure()`` block can set: writing one in
 #: the configuration file raises ``ConfigurationError`` (ADR 0011).
@@ -104,7 +104,7 @@ DEFAULT_CONCURRENCY = 32
 DEFAULT_RETRIES = 4
 DEFAULT_PARALLEL_CHUNKS = 1
 DEFAULT_STALL_TIMEOUT = 60.0
-DEFAULT_MEMORY_LIMIT = 1_000_000_000
+DEFAULT_MAX_RESULT_SIZE = 1_000_000_000
 UNBOUNDED = "unbounded"
 CONCURRENCY_UNBOUNDED = UNBOUNDED
 
@@ -414,10 +414,10 @@ class _Versioned:
 
 
 @dataclass(frozen=True)
-class _MemoryLimited:
+class _ResultLimited:
     """An adapter with getters that read whole files into memory."""
 
-    memory_limit: int | str | None = _UNSET
+    max_result_size: int | str | None = _UNSET
 
 
 @dataclass(frozen=True)
@@ -783,7 +783,7 @@ _TYPES: dict[str, Callable[[object, str, str], str]] = {
     "retries": _coerce_count,
     "parallel_chunks": _coerce_count,
     "stall_timeout": _coerce_seconds,
-    "memory_limit": _coerce_size,
+    "max_result_size": _coerce_size,
 }
 
 if set(_TYPES) != set(_ALL_SETTINGS):  # pragma: no cover - guards a coding error
@@ -929,7 +929,7 @@ _SIZE_UNITS = {"TB": 10**12, "GB": 10**9, "MB": 10**6, "KB": 10**3, "B": 1}
 _SIZE_RE = re.compile(r"(\d+(?:\.\d+)?)\s*([A-Z]*)")
 
 
-def _parse_memory_limit(raw: str, label: str) -> int | None:
+def _parse_max_result_size(raw: str, label: str) -> int | None:
     """Parse a size in bytes, such as ``4 GB``, or ``unbounded`` -> ``None``."""
     value = raw.strip()
     if value.lower() == UNBOUNDED:
@@ -945,7 +945,7 @@ def _parse_memory_limit(raw: str, label: str) -> int | None:
 
 
 def format_size(size: float) -> str:
-    """``size`` bytes, to three digits, as :func:`_parse_memory_limit` reads it."""
+    """``size`` bytes, to three digits, as :func:`_parse_max_result_size` reads it."""
     # Rounded first, so that 999.9 MB is written "1 GB".
     rounded = float(f"{size:.3g}")
     unit = next((u for u, factor in _SIZE_UNITS.items() if rounded >= factor), "B")
@@ -985,7 +985,7 @@ _VALIDATORS: dict[str, Callable[[str, str], object]] = {
     "stall_timeout": _parse_seconds,
     "base_url": _parse_base_url,
     "api_version": _parse_api_version,
-    "memory_limit": _parse_memory_limit,
+    "max_result_size": _parse_max_result_size,
 }
 
 

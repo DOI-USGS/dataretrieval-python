@@ -158,10 +158,10 @@ class Downloads(FanOut[_File]):
         self.listed = frozenset(guessed)
         #: ``None`` for a file that was not there.
         self.contents: dict[_File, _Contents | None] = {}
-        self.memory_limit = _configuration.memory_limit(adapter="waterdata")
+        self.max_result_size = _configuration.max_result_size(adapter="waterdata")
         #: The memory the rows in ``contents`` take, in bytes.
         self.size = 0
-        #: Why the call must stop, once the rows are over ``memory_limit``.
+        #: Why the call must stop, once the rows are over ``max_result_size``.
         self.too_large: str | None = None
         #: Held while a file is decoded, so that its rows are counted before the
         #: next is. A file downloads far more slowly than it decodes.
@@ -190,8 +190,8 @@ class Downloads(FanOut[_File]):
             )
             self.contents[item] = contents
             self.size += _memory_size(contents.rows)
-            if self.memory_limit is not None and self.size > self.memory_limit:
-                self.too_large = self._explain_size(self.memory_limit)
+            if self.max_result_size is not None and self.size > self.max_result_size:
+                self.too_large = self._explain_size(self.max_result_size)
                 # The traceback of the exception refers to this call, and would
                 # keep the rows in memory.
                 self.contents.clear()
@@ -206,11 +206,12 @@ class Downloads(FanOut[_File]):
         )
         return (
             f"The rows read from {done} of {total} files take {size} of memory, over "
-            f"the memory_limit of {over}. All {total} files may take {every} or more."
-            " To recover: pass fewer monitoring_location_id values, a shorter time, or "
-            "a parameter_code; or, if the computer has several times that memory, "
-            "repeat the call inside `with dataretrieval.configure(dataretrieval."
-            f"waterdata.WaterdataConfiguration(memory_limit='{enough}')):`."
+            f"the max_result_size of {over}. All {total} files may take {every} or "
+            "more. To recover: pass fewer monitoring_location_id values, a shorter "
+            "time, or a parameter_code; or, if the computer has several times that "
+            "memory, repeat the call inside `with dataretrieval.configure("
+            "dataretrieval.waterdata.WaterdataConfiguration("
+            f"max_result_size='{enough}')):`."
         )
 
     async def _read(self, item: _File) -> tuple[pd.DataFrame, httpx2.Response]:

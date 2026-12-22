@@ -145,7 +145,7 @@ Settings
      - Which version of one service's API to request, as the segment of its
        path (``"v1"``). Per adapter; Water Data reads it for its OGC
        collections. See :ref:`configuration-api-version`.
-   * - ``memory_limit``
+   * - ``max_result_size``
      - ``1 GB``
      - *(none; code or file)*
      - The most memory the rows a Water Data bulk getter reads may take: bytes,
@@ -300,8 +300,8 @@ Adapter                               Configuration                           Ac
 ``waterdata``                         ``waterdata.WaterdataConfiguration``    ``concurrency``, ``parallel_chunks``,
                                                                               ``retries``, ``stall_timeout``,
                                                                               ``base_url``, ``api_version``,
-                                                                              ``memory_limit``
-``ngwmn``                             ``ngwmn.NgwmnConfiguration``            the same, without ``api_version``, ``memory_limit``
+                                                                              ``max_result_size``
+``ngwmn``                             ``ngwmn.NgwmnConfiguration``            the same, without ``api_version``, ``max_result_size``
 ``nwdc``                              ``nwdc.NwdcConfiguration``              ``concurrency``, ``retries``,
                                                                               ``stall_timeout``, ``base_url``
 ``wqp``, ``nldi``, ``streamstats``    ``wqp.WqpConfiguration`` and so on      ``retries``, ``stall_timeout``,
@@ -642,20 +642,20 @@ later at one without new records. Reading the files needs ``pyarrow``
 reader of your own.
 
 A bulk query can return more rows than fit in memory. The getters add up the memory
-the rows take as each file is read, and once the total is over ``memory_limit``
+the rows take as each file is read, and once the total is over ``max_result_size``
 (1 GB by default, about 6 million rows) they raise ``ResultTooLarge`` and
 start no further downloads. Pass fewer monitoring locations or a shorter ``time``, or
 set a larger limit:
 
 .. code-block:: python
 
-   with dataretrieval.configure(WaterdataConfiguration(memory_limit="8 GB")):
+   with dataretrieval.configure(WaterdataConfiguration(max_result_size="8 GB")):
        df, md = bulk.get_continuous(sites)
 
 .. code-block:: toml
 
    [waterdata]
-   memory_limit = "8 GB"
+   max_result_size = "8 GB"
 
 A call uses several times the memory of its rows while it reads and combines the
 files, so set the limit well below what the computer has. Rows that come from the API are not counted.

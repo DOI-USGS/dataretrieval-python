@@ -95,7 +95,7 @@ def get_daily(
         ``time``.
     ResultTooLarge
         The rows read from the files take more memory than the
-        ``memory_limit`` setting allows. See
+        ``max_result_size`` setting allows. See
         :class:`~dataretrieval.waterdata.WaterdataConfiguration`.
     DataRetrievalError
         The typed subclass for an HTTP error response from the catalog, a
@@ -221,7 +221,7 @@ def get_continuous(
         ``time``.
     ResultTooLarge
         The rows read from the files take more memory than the
-        ``memory_limit`` setting allows. See
+        ``max_result_size`` setting allows. See
         :class:`~dataretrieval.waterdata.WaterdataConfiguration`.
     DataRetrievalError
         The typed subclass for an HTTP error response from the catalog, a

@@ -403,7 +403,7 @@ def _resolved_settings() -> dict[object, object]:
         )
         snapshot[(adapter, "base_url")] = configuration.base_url(adapter=adapter)
         snapshot[(adapter, "api_version")] = configuration.api_version(adapter=adapter)
-        snapshot[(adapter, "memory_limit")] = configuration.memory_limit(
+        snapshot[(adapter, "max_result_size")] = configuration.max_result_size(
             adapter=adapter
         )
     return snapshot
@@ -1596,39 +1596,39 @@ def test_show_configuration_reports_a_pinned_api_version(config_file):
         ("unbounded", None),
     ],
 )
-def test_memory_limit_is_a_size(written, size):
-    with dataretrieval.configure(WaterdataConfiguration(memory_limit=written)):
-        assert configuration.memory_limit(adapter="waterdata") == size
+def test_max_result_size_is_a_size(written, size):
+    with dataretrieval.configure(WaterdataConfiguration(max_result_size=written)):
+        assert configuration.max_result_size(adapter="waterdata") == size
 
 
 @pytest.mark.parametrize("bad", ["0", "-1", "4 GiB", "GB", "", 1.5, True])
-def test_memory_limit_must_be_a_positive_size(bad):
-    with pytest.raises(configuration.ConfigurationError, match="memory_limit"):
-        WaterdataConfiguration(memory_limit=bad)
+def test_max_result_size_must_be_a_positive_size(bad):
+    with pytest.raises(configuration.ConfigurationError, match="max_result_size"):
+        WaterdataConfiguration(max_result_size=bad)
 
 
 @pytest.mark.parametrize("size", [1, 999, 1_000, 999_800_000, 2_004_000_000, 7e13])
 def test_a_formatted_size_parses_to_nearly_the_same_size(size):
     written = configuration.format_size(size)
-    parsed = configuration._parse_memory_limit(written, "memory_limit")
+    parsed = configuration._parse_max_result_size(written, "max_result_size")
     assert parsed == pytest.approx(size, rel=0.005)
 
 
-def test_memory_limit_resolves_from_the_adapters_table_then_the_default(config_file):
-    assert configuration.memory_limit(adapter="waterdata") == 10**9
-    config_file('[waterdata]\nmemory_limit = "3 GB"\n')
-    assert configuration.memory_limit(adapter="waterdata") == 3 * 10**9
+def test_max_result_size_resolves_from_the_adapters_table_then_the_default(config_file):
+    assert configuration.max_result_size(adapter="waterdata") == 10**9
+    config_file('[waterdata]\nmax_result_size = "3 GB"\n')
+    assert configuration.max_result_size(adapter="waterdata") == 3 * 10**9
 
 
 @pytest.mark.parametrize("written", ["3 GB", "250 KB", "12 B", "unbounded"])
-def test_show_configuration_reports_the_memory_limit_as_it_is_written(
+def test_show_configuration_reports_the_max_result_size_as_it_is_written(
     config_file, written
 ):
-    config_file(f'[waterdata]\nmemory_limit = "{written}"\n')
+    config_file(f'[waterdata]\nmax_result_size = "{written}"\n')
     out = io.StringIO()
     dataretrieval.show_configuration(stream=out)
     overrides = out.getvalue().split("adapter overrides", 1)[1]
-    assert re.search(rf"memory_limit\s+{written}", overrides)
+    assert re.search(rf"max_result_size\s+{written}", overrides)
 
 
 def test_a_code_base_url_redirects_the_adapters_requests(httpx_mock):
