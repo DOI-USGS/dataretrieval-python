@@ -210,9 +210,9 @@ other error on a file is raised.
 
    One ``get_continuous`` call for 50 monitoring locations, read from the files
    (``bulk.get_continuous``, or ``auto_routing`` for a query this large). The catalog
-   request goes through the fan-out to the STAC catalog and finishes before
-   any chunk starts; the Parquet URLs it returns are what the chunk plan is
-   built from. Chunks 1 to 100 read the files up to ``T``, and chunks 101 to
+   request goes through the same fan-out to the STAC catalog, beside the
+   chunks, and the Parquet URLs it returns say which of the files read count.
+   Chunks 1 to 100 read the files up to ``T``, and chunks 101 to
    108 ask the OGC API for every record changed since, up to 7 locations each:
    step 4 splits the change query into at most 8 requests. Every request goes
    to the same load balancer, which routes it by path. The plan shows

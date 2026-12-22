@@ -567,12 +567,12 @@ def test_a_time_before_every_record_still_sends_a_request(httpx_mock, ogc):
 
 def test_locations_with_different_cutoffs_share_a_windowed_request():
     """One per cutoff day would send a request for nearly every location."""
-    cutoffs = {
+    days = {
         "A": pd.Timestamp("2026-12-20", tz="UTC"),
         "B": pd.Timestamp("2025-03-01", tz="UTC"),
     }
 
-    request = _changes._changed_since(cutoffs, ["A", "B"])
+    request = _changes._changed_since(days, ["A", "B"])
 
     assert request["monitoring_location_id"] == ["A", "B"]
     assert request["filter"] == (
@@ -867,11 +867,11 @@ def test_catalog_searches_for_many_locations_are_chunked(httpx_mock, ogc):
 
 def _change_sizes(n_changing, n_missing=0):
     """How many locations each request of the change query names."""
-    day = pd.Timestamp("2026-11-21 04:00", tz="UTC")
-    cutoffs = {f"USGS-{i:08d}": day for i in range(n_changing)}
+    day = pd.Timestamp("2026-11-21", tz="UTC")
+    days = {f"USGS-{i:08d}": day for i in range(n_changing)}
     missing = {f"USGS-9{i:07d}" for i in range(n_missing)}
-    query = _retrieval.parse("daily", {"monitoring_location_id": [*cutoffs]})
-    sent = _changes.change_requests(query, cutoffs, {}, missing=missing)
+    query = _retrieval.parse("daily", {"monitoring_location_id": [*days]})
+    sent = _changes.change_requests(query, days, {}, missing=missing)
     return [len(request["monitoring_location_id"]) for request in sent]
 
 
@@ -1160,6 +1160,38 @@ def test_a_file_the_catalog_lists_elsewhere_is_read(httpx_mock, ogc):
 
     assert df["value"].tolist() == [1.0]
     assert ogc.requests == [_changes_of(site)]
+
+
+def test_resuming_an_interrupted_replacement_keeps_the_gaps(httpx_mock, ogc):
+    """A replacement read before the interruption still counts after it."""
+    sites, items = ["USGS-01", "USGS-02"], []
+
+    def file(site, time):
+        row = {"site": site, "ts": site, "time": time, "value": "1"}
+        return _parquet([row], "continuous")
+
+    for site in sites:
+        item = _item(site, "continuous", assets=("current", "historical"))
+        item["assets"]["historical"]["href"] = f"{FILES}/v2/{site}.parquet"
+        items.append(item)
+        _no_file(httpx_mock, f"continuous/{site}/{site}")
+        httpx_mock.add_response(
+            url=f"{FILES}/continuous/{site}/{site}-hot.parquet",
+            content=file(site, datetime(2026, 6, 27, tzinfo=UTC)),
+        )
+    httpx_mock.add_response(url=SEARCH_RE, json={"features": items})
+    old = {site: file(site, datetime(2026, 5, 29, tzinfo=UTC)) for site in sites}
+    httpx_mock.add_response(url=f"{FILES}/v2/USGS-01.parquet", content=old["USGS-01"])
+    httpx_mock.add_response(url=f"{FILES}/v2/USGS-02.parquet", status_code=503)
+
+    with pytest.raises(ServiceInterrupted) as excinfo:
+        bulk.get_continuous(sites, time="2026-01-01/2026-08-01")
+    httpx_mock.add_response(url=f"{FILES}/v2/USGS-02.parquet", content=old["USGS-02"])
+    df, _ = excinfo.value.call.resume()
+
+    assert len(df) == 4
+    gaps = [r["monitoring_location_id"] for r in ogc.requests if "filter" not in r]
+    assert gaps == [["USGS-01"], ["USGS-02"]]
 
 
 def test_a_file_newer_than_the_guess_needs_no_second_query(httpx_mock, ogc):

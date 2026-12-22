@@ -1,12 +1,14 @@
 """The change query, and merging its rows with the files' rows.
 
-Steps 4 and 5 of :mod:`~dataretrieval.waterdata.bulk._retrieval`.
+The change query of steps 1 and 4 of
+:mod:`~dataretrieval.waterdata.bulk._retrieval`, and the merge of step 5.
 """
 
 from __future__ import annotations
 
-from collections.abc import Collection, Sequence
+from collections.abc import Sequence, Set
 from datetime import timedelta
+from functools import cached_property
 from typing import Any
 
 import httpx2
@@ -39,13 +41,16 @@ from dataretrieval.waterdata.utils import (
 )
 
 __all__ = [
+    "ChangeQuery",
     "call_metadata",
-    "change_call",
-    "change_requests",
-    "first_times",
     "merge",
-    "starts_call",
 ]
+
+
+#: How far back the change query asks before the files are read. An active
+#: location's file is at most this old. A longer guess saved the second request at
+#: other locations, but its larger answer took more time (measured 2026-12-21).
+_CHANGES_GUESS = timedelta(days=2)
 
 
 #: The most monitoring locations one request names.
@@ -68,15 +73,15 @@ def _parts(locations: list[str], step: int = _LOCATIONS_PER_REQUEST) -> list[lis
 
 
 def _changed_since(
-    cutoffs: dict[str, pd.Timestamp], locations: list[str]
+    days: dict[str, pd.Timestamp], locations: list[str]
 ) -> dict[str, Any]:
     """The request for the records of ``locations`` changed since their snapshots.
 
-    Cutoffs are floored to the day, for a margin.
+    ``days`` is each location's cutoff, rounded down to the day for a margin.
     """
     by_day: dict[pd.Timestamp, list[str]] = {}
     for location in locations:
-        by_day.setdefault(cutoffs[location].floor("D"), []).append(location)
+        by_day.setdefault(days[location], []).append(location)
     since = [
         (f"last_modified >= '{cql_time(day)}'", locations)
         for day, locations in sorted(by_day.items())
@@ -114,7 +119,7 @@ def _interval(start: pd.Timestamp | None, end: pd.Timestamp | None) -> str:
     return "/".join(sides)
 
 
-def starts_call(query: Query) -> FanOut[Any]:
+def _starts_call(query: Query) -> FanOut[Any]:
     """The call for the first ``time`` of each series the query asks for."""
     request = {
         "monitoring_location_id": query.locations,
@@ -127,8 +132,8 @@ def starts_call(query: Query) -> FanOut[Any]:
     return ogc_call(request, "time-series-metadata")
 
 
-def first_times(series: pd.DataFrame) -> dict[str, pd.Timestamp]:
-    """Each location's first ``time``, from the frame of :func:`starts_call`."""
+def _first_times(series: pd.DataFrame) -> dict[str, pd.Timestamp]:
+    """Each location's first ``time``, from the frame of :func:`_starts_call`."""
     if series.empty:
         return {}
     begin = pd.to_datetime(series["begin"], utc=True)
@@ -174,7 +179,7 @@ def _windowed_step(changing: int, windows: int) -> int:
 
 
 def _whole_query(
-    query: Query, missing: set[str], step: int, **time: Any
+    query: Query, missing: Set[str], step: int, **time: Any
 ) -> list[dict[str, Any]]:
     """The whole query, for the locations without a usable file."""
     mutable = query.filters(MUTABLE_FILTERS)
@@ -202,20 +207,20 @@ def _gap_requests(
 
 def _whole_requests(
     query: Query,
-    cutoffs: dict[str, pd.Timestamp],
-    missing: set[str],
+    days: dict[str, pd.Timestamp],
+    missing: Set[str],
     gaps: Sequence[tuple[str, pd.Timestamp, pd.Timestamp]],
 ) -> list[dict[str, Any]]:
     """The change query's requests, each for the query's whole ``time``."""
     time = {"time": query.args.get("time")}
     by_day: dict[pd.Timestamp, list[str]] = {}
-    for location, cutoff in cutoffs.items():
-        by_day.setdefault(cutoff.floor("D"), []).append(location)
-    step = _change_step(len(cutoffs))
+    for location, day in days.items():
+        by_day.setdefault(day, []).append(location)
+    step = _change_step(len(days))
     return [
         *(
             {
-                **_changed_since(cutoffs, part),
+                **_changed_since(days, part),
                 **(time if query.layout.bounds_changes else {}),
             }
             for _, locations in sorted(by_day.items())
@@ -228,8 +233,8 @@ def _whole_requests(
 
 def _windowed_requests(
     query: Query,
-    cutoffs: dict[str, pd.Timestamp],
-    missing: set[str],
+    days: dict[str, pd.Timestamp],
+    missing: Set[str],
     gaps: Sequence[tuple[str, pd.Timestamp, pd.Timestamp]],
     starts: dict[str, pd.Timestamp],
 ) -> list[dict[str, Any]]:
@@ -239,18 +244,18 @@ def _windowed_requests(
     which names every location, for one with no known record.
     """
     windows = _windows(query, starts)
-    step = _windowed_step(len(cutoffs), len(windows))
+    step = _windowed_step(len(days), len(windows))
     # Locations with different cutoff days share a request: one for each day
     # would be one for nearly every location and window.
-    by_cutoff = sorted(cutoffs, key=lambda location: (cutoffs[location], location))
+    by_day = sorted(days, key=lambda location: (days[location], location))
     newest, *older = windows
     named = [(newest, set(query.locations))]
     named += [(w, {k for k, first in starts.items() if first <= w[1]}) for w in older]
     requests: list[dict[str, Any]] = []
     for (start, end), reached in named:
         time = _interval(start, end)
-        changing = _parts([k for k in by_cutoff if k in reached], step)
-        requests += [{**_changed_since(cutoffs, p), "time": time} for p in changing]
+        changing = _parts([k for k in by_day if k in reached], step)
+        requests += [{**_changed_since(days, p), "time": time} for p in changing]
         requests += _gap_requests(gaps, start, end)
         requests += _whole_query(
             query, missing & reached, _LOCATIONS_PER_CHANGE_REQUEST, time=time
@@ -260,13 +265,13 @@ def _windowed_requests(
 
 def change_requests(
     query: Query,
-    cutoffs: dict[str, pd.Timestamp],
+    days: dict[str, pd.Timestamp],
     starts: dict[str, pd.Timestamp],
     *,
-    missing: Collection[str] = (),
+    missing: Set[str] = frozenset(),
     gaps: Sequence[tuple[str, pd.Timestamp, pd.Timestamp]] = (),
 ) -> list[dict[str, Any]]:
-    """The requests for the changes since each cutoff, and what the files lack.
+    """The requests for the changes since each of ``days``, and what the files lack.
 
     Some are for the changes, one is for each gap between a location's two
     files, and some are for the locations without a usable file.
@@ -281,19 +286,76 @@ def change_requests(
     are repeated for each window of it, and ``starts`` says how far back each
     location's records go.
     """
-    changing = {k: v for k, v in cutoffs.items() if k not in missing}
     if query.needs_windows:
-        return _windowed_requests(query, changing, set(missing), gaps, starts)
-    return _whole_requests(query, changing, set(missing), gaps)
+        return _windowed_requests(query, days, missing, gaps, starts)
+    return _whole_requests(query, days, missing, gaps)
 
 
-def change_call(query: Query, requests: list[dict[str, Any]]) -> FanOut[Any]:
-    """The change query, divided into ``requests``."""
-    divided = {"monitoring_location_id", "time", *MUTABLE_FILTERS}
-    shared = {k: v for k, v in query.args.items() if k not in divided}
-    # The merge needs the API's types; the engine converts only when asked.
-    shared["convert_type"] = True
-    return ogc_call(shared, query.collection, include_id=False, requests=requests)
+class ChangeQuery:
+    """The change query, sent in two rounds.
+
+    ``call`` runs beside the downloads, for the records changed since a guess at
+    the files' age. :meth:`complete` adds what the files turned out to need.
+    Either can run again after an interruption.
+    """
+
+    def __init__(self, query: Query) -> None:
+        self.query = query
+        self.guess = (pd.Timestamp.now(tz="UTC") - _CHANGES_GUESS).floor("D")
+        #: Asks for each location's first record. ``call`` needs the answer, so a
+        #: caller with other requests to send runs it with them first. ``None``
+        #: when one request can cover the query's ``time``.
+        self.first_records = _starts_call(query) if query.needs_windows else None
+        self._completed = False
+
+    @cached_property
+    def _starts(self) -> dict[str, pd.Timestamp]:
+        if self.first_records is None:
+            return {}
+        return _first_times(self.first_records.resume()[0])
+
+    @cached_property
+    def call(self) -> FanOut[Any]:
+        """The first round. Reading this sends ``first_records`` if it has not run."""
+        guess = dict.fromkeys(self.query.locations, self.guess)
+        return self._divided(change_requests(self.query, guess, self._starts))
+
+    def complete(
+        self,
+        cutoffs: dict[str, pd.Timestamp],
+        gaps: Sequence[tuple[str, pd.Timestamp, pd.Timestamp]],
+    ) -> tuple[pd.DataFrame, BaseMetadata]:
+        """The rows and metadata, once the files are read.
+
+        A location without a cutoff has no usable file, and gets the whole query.
+        """
+        if not self._completed:
+            older = {
+                location: day
+                for location, cutoff in cutoffs.items()
+                if (day := cutoff.floor("D")) < self.guess
+            }
+            requests = change_requests(
+                self.query,
+                older,
+                self._starts,
+                missing=set(self.query.locations) - cutoffs.keys(),
+                gaps=gaps,
+            )
+            if requests:
+                self.call.add(self._divided(requests).plan)
+            self._completed = True
+        return self.call.resume()
+
+    def _divided(self, requests: list[dict[str, Any]]) -> FanOut[Any]:
+        """The change query, divided into ``requests``."""
+        divided = {"monitoring_location_id", "time", *MUTABLE_FILTERS}
+        shared = {k: v for k, v in self.query.args.items() if k not in divided}
+        # The merge needs the API's types; the engine converts only when asked.
+        shared["convert_type"] = True
+        return ogc_call(
+            shared, self.query.collection, include_id=False, requests=requests
+        )
 
 
 def _within(api: pd.DataFrame, query: Query) -> pd.DataFrame:

@@ -38,28 +38,22 @@ written is still returned: a deletion has no row for the change query to select.
 from __future__ import annotations
 
 import importlib.util
-from datetime import timedelta
 from functools import cached_property
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 import httpx2
 import pandas as pd
 
-from dataretrieval.transport.fanout import FanOut, JointFanOut
+from dataretrieval.transport.fanout import JointFanOut
 from dataretrieval.waterdata.bulk._changes import (
+    ChangeQuery,
     call_metadata,
-    change_call,
-    change_requests,
-    first_times,
     merge,
-    starts_call,
 )
 from dataretrieval.waterdata.bulk._files import (
     Downloads,
     catalog_call,
     catalog_points,
-    download_call,
-    plan_downloads,
 )
 from dataretrieval.waterdata.bulk._query import Query, accepts, files_query, parse
 from dataretrieval.waterdata.catalog import found_items
@@ -81,12 +75,6 @@ __all__ = [
 
 #: The install command for pyarrow, which reads the files.
 INSTALL_PYARROW = 'pip install "dataretrieval[pyarrow]"'
-
-
-#: How far back the change query asks before the files are read. An active
-#: location's file is at most this old. A longer guess saved the second request at
-#: other locations, but its larger answer took more time (measured 2026-12-21).
-_CHANGES_GUESS = timedelta(days=2)
 
 
 def has_pyarrow() -> bool:
@@ -138,36 +126,25 @@ class _Reading:
 
     def __init__(self, query: Query) -> None:
         self.query = query
-        self.guess = (pd.Timestamp.now(tz="UTC") - _CHANGES_GUESS).floor("D")
-        self.downloads = Downloads()
         self.catalog = catalog_call(query)
-        self.files = download_call(query, self.downloads)
-        self.starts: dict[str, pd.Timestamp] = {}
-        self.completed = False
+        self.files = Downloads(query)
+        self.changes = ChangeQuery(query)
 
     def run(self) -> tuple[pd.DataFrame, BaseMetadata]:
-        if not self.query.needs_windows:
+        first = self.changes.first_records
+        if first is None:
             return self.side_by_side.resume()
-        series = starts_call(self.query)
-
-        def then(*_: Any) -> tuple[pd.DataFrame, BaseMetadata]:
-            self.starts = first_times(series.resume()[0])
-            return self.side_by_side.resume()
-
         return JointFanOut(
-            [self.catalog, series], rows=self.files, finalize=then
+            [self.catalog, first],
+            rows=self.files,
+            finalize=lambda *_: self.side_by_side.resume(),
         ).resume()
-
-    @cached_property
-    def changes(self) -> FanOut[Any]:
-        guess = dict.fromkeys(self.query.locations, self.guess)
-        return change_call(self.query, change_requests(self.query, guess, self.starts))
 
     @cached_property
     def side_by_side(self) -> JointFanOut:
         # The change query starts first: it usually takes the longest.
         return JointFanOut(
-            [self.catalog, self.changes, self.files],
+            [self.catalog, self.changes.call, self.files],
             rows=self.files,
             finalize=self.finish,
         )
@@ -177,49 +154,9 @@ class _Reading:
     ) -> tuple[pd.DataFrame, BaseMetadata]:
         """The rest of the query, once the three calls are done."""
         items = found_items(self.catalog.partial_frame)
-        if self.use_listed_files(items):
-            file_rows = self.files.partial_frame
-        if not self.completed:
-            self.changes.add(self.not_guessed())
-            self.completed = True
-        api, md = self.changes.resume()
+        file_rows = self.files.use_listed(items, file_rows)
+        api, md = self.changes.complete(self.files.cutoffs(), self.files.gaps())
         searched = cast("httpx2.Response", self.catalog.partial_response)
         return merge(file_rows, api, self.query, catalog_points(items)), call_metadata(
             md, searched, self.files.partial_response
         )
-
-    def use_listed_files(self, items: list[dict[str, Any]]) -> bool:
-        """Read the files the catalog lists, and no others.
-
-        Returns whether that changed the rows of the files guessed.
-        """
-        listed = set(
-            plan_downloads(items, skip_historical=not self.query.needs_historical)
-        )
-        planned = set(self.files.plan)
-        unlisted = planned - listed
-        self.files.discard(unlisted)
-        for file in unlisted:
-            self.downloads.discard(file)
-        self.files.add(sorted(listed - planned, key=lambda file: file.url))
-        pending = self.files.completed_chunks < len(self.files.plan)
-        if pending:
-            self.files.resume()
-        return pending or bool(unlisted)
-
-    def not_guessed(self) -> list[dict[str, Any]]:
-        """The chunks of the change query that need the files' cutoffs."""
-        cutoffs = self.downloads.cutoffs()
-        # A location whose only file is absent has no cutoff; one with two files
-        # and one absent has a cutoff but incomplete rows. Both get the whole
-        # query.
-        absent = {file.monitoring_location_id for file in self.downloads.absent}
-        missing = (set(self.query.locations) - cutoffs.keys()) | absent
-        requests = change_requests(
-            self.query,
-            {k: v for k, v in cutoffs.items() if v.floor("D") < self.guess},
-            self.starts,
-            missing=missing,
-            gaps=self.downloads.gaps(),
-        )
-        return list(change_call(self.query, requests).plan) if requests else []
