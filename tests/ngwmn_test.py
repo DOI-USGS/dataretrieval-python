@@ -14,6 +14,7 @@ cannot verify, because the mock is what would need updating.
 import re
 from urllib.parse import parse_qs, urlsplit
 
+import pandas as pd
 import pytest
 from pandas import DataFrame
 
@@ -403,6 +404,33 @@ def test_get_water_level(httpx_mock):
         assert df[col].dtype.kind == "f", col
     # Sorted by the dialect's sort columns (``sample_time`` first).
     assert df["sample_time"].is_monotonic_increasing
+
+
+def test_get_water_level_converts_mixed_utc_offsets_to_utc(httpx_mock):
+    """A well read on both sides of a daylight-saving change has ``sample_time``
+    values with two UTC offsets. The values are copied from the real response
+    for ``CODWR-1``, whose readings switch between ``-06:00`` and ``-07:00``.
+    Every value parses, as UTC, instead of the call raising ``ValueError``."""
+    site = "CODWR-1"
+    observations = [
+        ("1983-09-22T00:00:00-06:00", "38.99"),
+        ("1983-11-11T00:00:00-07:00", "39.78"),
+        ("1992-06-16T00:00:00-06:00", "30.98"),
+    ]
+    features = [
+        _water_level(site, n, time, depth)
+        for n, (time, depth) in enumerate(observations, start=19)
+    ]
+    _mock(httpx_mock, "waterLevelObs", _collection(features))
+
+    df, _ = ngwmn.get_water_level(monitoring_location_id=site)
+
+    assert str(df["sample_time"].dtype) == "datetime64[us, UTC]"
+    assert df["sample_time"].tolist() == [
+        pd.Timestamp("1983-09-22T06:00:00Z"),
+        pd.Timestamp("1983-11-11T07:00:00Z"),
+        pd.Timestamp("1992-06-16T06:00:00Z"),
+    ]
 
 
 def test_get_water_level_sends_a_bounded_datetime_as_an_interval(httpx_mock):
