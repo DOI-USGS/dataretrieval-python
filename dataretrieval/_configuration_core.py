@@ -446,8 +446,8 @@ class Configuration(BaseConfiguration):
         ``api_key`` on requests for the published files and their catalog
         (``/stac-files/`` and ``/stac/``). The service counts requests per
         key, so file downloads and catalog searches under their own key leave
-        the ``api_key`` quota for the OGC API. R ``dataRetrieval`` reads the
-        same ``STAC_USGS_PAT`` variable. Unset, both use ``api_key``.
+        the ``api_key`` quota for the OGC API. When ``stac_api_key`` is not
+        set, both use ``api_key``.
     concurrency : int or str, optional
         Maximum number of chunks fetched concurrently: a positive integer, or
         ``"unbounded"`` to disable the cap.
@@ -1237,11 +1237,11 @@ def _accepted_keys(
     for key, value in table.items():
         if isinstance(value, dict):
             # A named profile: ``[waterdata.large]`` parses as a sub-table of
-            # ``[waterdata]``. Unused until a caller selects it, so it is neither
-            # a setting here nor an error. Only an adapter's table can be passed
-            # here: the top level rejects unknown tables when it parses, and
-            # :func:`_named_profile` rejects a table inside a profile, so a
-            # sub-table here is always a profile.
+            # ``[waterdata]``, and ``large`` is a name the user chose. Unused until
+            # a caller selects it, so it is neither a setting here nor an error.
+            # Only an adapter's table can be passed here: the top level rejects
+            # unknown tables when it parses, and :func:`_named_profile` rejects a
+            # table inside a profile, so a sub-table here is always a profile.
             continue
         if key in BLOCK_ONLY_SETTINGS:
             # Rejected from the file wherever it appears. A file that

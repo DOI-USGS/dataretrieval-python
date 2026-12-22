@@ -27,22 +27,25 @@ def get_daily(
     time: str | Iterable[str] | None = None,
     skip_geometry: bool | None = None,
 ) -> tuple[pd.DataFrame, BaseMetadata]:
-    """Get daily values from the published files, and the changes since.
+    """Get daily values in bulk, from Parquet files updated from the OGC API.
 
-    Reads each monitoring location's history from the Parquet file USGS
-    publishes for it, and asks the API only for the records changed since
-    that file was written, and for the whole query at a location without a
-    file. Without ``time``, the whole period of record is returned. Returns
-    the columns and types of :func:`dataretrieval.waterdata.get_daily`, less
-    ``daily_id``, which the files do not hold; ``(time_series_id, time)``
-    identifies a record. A large query finishes sooner this way than by paging
-    the API.
-    For a few locations over a short ``time``,
-    :func:`dataretrieval.waterdata.get_daily` is faster.
+    Intended for full periods of record and other large downloads. Combines the
+    historical data in the Parquet files USGS publishes with the latest additions and
+    revisions from the OGC API. Without ``time``, the whole period of record of each
+    monitoring location is returned. A location without a file is read from the API.
 
-    A record deleted from the API since a location's file was written is still
-    returned until that file is next written, which can be weeks later. A point
-    comes from the STAC catalog and agrees with the API's to 9 decimal places.
+    Returns the columns and types of :func:`dataretrieval.waterdata.get_daily`, less
+    ``daily_id``; ``(time_series_id, time)`` identifies a unique record. This is much
+    faster than :func:`dataretrieval.waterdata.get_daily` for a large query, and
+    slower for a few locations over a short ``time``.
+
+    When a record has changed since its file was written, for example from
+    ``"Provisional"`` to ``"Approved"``, the API's version is returned. A record
+    deleted from the API is still returned until its location's file is next
+    written, which can take weeks.
+
+    Point geometries come from the STAC catalog and agree with the API's to 9 decimal
+    places. Pass ``skip_geometry=True`` to leave them out.
 
     Parameters
     ----------
@@ -72,7 +75,7 @@ def get_daily(
         an open end, such as ``["2000-01-01", None]``. A naive value is UTC.
         ISO 8601 durations (``"P7D"``) are not supported.
     skip_geometry : boolean, optional
-        If True, return a ``pandas.DataFrame`` without the point of each
+        If True, return a ``pandas.DataFrame`` without the point geometry of each
         record.
 
     Returns
@@ -135,31 +138,33 @@ def get_continuous(
     time: str | Iterable[str] | None = None,
     skip_geometry: bool | None = None,
 ) -> tuple[pd.DataFrame, BaseMetadata]:
-    """Get continuous values from the published files, and the changes since.
+    """Get continuous values in bulk, from Parquet files updated from the OGC API.
 
-    Reads each monitoring location's history from the two Parquet files USGS
-    publishes for it: ``historical``, which ends about 150 days before it was
-    written, and ``current``, written every night. Asks the API only for the
-    records changed since, and for the whole query at a location without a
-    file. Returns the columns and types of
-    :func:`dataretrieval.waterdata.get_continuous`, less ``continuous_id``,
-    which the files do not hold; ``(time_series_id, time)`` identifies a
-    record. Without ``time``, the whole period of record is returned, which
-    the API's 1,100-day limit on ``time`` does not allow in one call.
-    ``historical`` is not downloaded when ``time`` starts within the
-    last 120 days, and ``time`` may span more than the 1,100 days the API
-    accepts, or have an open start. The query for changes is then sent for each
-    1,100 days of the record, 10 or fewer locations at a time, and again for
-    locations whose files are over 2 days old, so a long record at many
-    locations can use much of the API key's hourly quota.
+    Intended for full periods of record and other large downloads. USGS publishes two
+    Parquet files for each monitoring location: ``historical``, which ends about 150
+    days before it was written, and ``current``, which holds the data since. This
+    function combines them, then uses the API to add the records changed since the
+    files were written. A location without a file is read from the API.
 
-    A large query finishes sooner this way than by paging the API.
-    For one location over a few days,
-    :func:`dataretrieval.waterdata.get_continuous` is faster.
+    Returns the columns and types of
+    :func:`dataretrieval.waterdata.get_continuous`, less ``continuous_id``;
+    ``(time_series_id, time)`` identifies a unique record. Without ``time``, the whole
+    period of record is returned. ``time`` may span more than the 1,100 days the API
+    accepts, or have an open start. ``historical`` is not downloaded when ``time``
+    starts within the last 120 days. The query for changes is sent for each 1,100 days
+    of the record, 10 or fewer locations at a time, and again for locations whose
+    files are over 2 days old, so a long record at many locations can use much of the
+    API key's hourly quota. This is much faster than
+    :func:`dataretrieval.waterdata.get_continuous` for a large query, and slower for
+    one location over a few days.
 
-    A record deleted from the API since a location's file was written is still
-    returned until that file is next written, which can be weeks later. A point
-    comes from the STAC catalog and agrees with the API's to 9 decimal places.
+    When a record has changed since its file was written, for example from
+    ``"Provisional"`` to ``"Approved"``, the API's version is returned. A record
+    deleted from the API is still returned until its location's file is next
+    written, which can take weeks.
+
+    Point geometries come from the STAC catalog and agree with the API's to 9 decimal
+    places. Pass ``skip_geometry=True`` to leave them out.
 
     Parameters
     ----------
@@ -194,7 +199,7 @@ def get_continuous(
         an open end, such as ``["2025-07-01", None]``. A naive value is UTC.
         ISO 8601 durations (``"P7D"``) are not supported.
     skip_geometry : boolean, optional
-        If True, return a ``pandas.DataFrame`` without the point of each
+        If True, return a ``pandas.DataFrame`` without the point geometry of each
         record.
 
     Returns

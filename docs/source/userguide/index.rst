@@ -4,7 +4,7 @@
 User Guide
 ==========
 
-These topic guides cover configuration, error handling, time conventions, and
+These topic guides cover bulk downloads, configuration, error handling, time conventions, and
 the data portals ``dataretrieval`` retrieves from.
 
 Contents
@@ -13,6 +13,7 @@ Contents
 .. toctree::
     :maxdepth: 1
 
+    bulk
     configuration
     errors
     timeconventions

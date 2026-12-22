@@ -173,7 +173,7 @@ def key_variables(target_url: str | httpx2.URL | None) -> str:
     For a message that names the key the caller should set or check.
     """
     if _for_stac(target_url):
-        return f"{STAC_API_KEY_ENV}, or {API_KEY_ENV} when it is unset"
+        return f"{STAC_API_KEY_ENV}, or {API_KEY_ENV} when it is not set"
     return API_KEY_ENV
 
 
