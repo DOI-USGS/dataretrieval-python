@@ -106,7 +106,7 @@ def read(query: Query) -> tuple[pd.DataFrame, BaseMetadata]:
         if interrupted is None and query.needs_windows:
             # Outside the ``try``: an interruption here is not the change query's,
             # so a resume starts from this request again.
-            starts = {**downloads.starts(), **api_starts(missing)}
+            starts = {**downloads.starts(), **api_starts(query, missing)}
         try:
             if interrupted is None:
                 api, md = query_api(query, cutoffs, missing, downloads.gaps(), starts)

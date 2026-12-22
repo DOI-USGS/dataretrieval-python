@@ -65,10 +65,6 @@ _LOCATIONS_PER_CHANGE_REQUEST = 10
 _VALUES_PER_CLAUSE = 50
 
 
-#: The ``statistic_id`` of an instantaneous value, the ``continuous`` series.
-_INSTANTANEOUS = "00011"
-
-
 def _parts(locations: list[str], step: int = _LOCATIONS_PER_CLAUSE) -> list[list[str]]:
     """``locations`` in lists of at most ``step``."""
     return [locations[i : i + step] for i in range(0, len(locations), step)]
@@ -81,30 +77,35 @@ def _clause(locations: list[str], *conditions: str) -> str:
 
 
 def _change_clauses(
-    cutoffs: dict[str, pd.Timestamp],
-    skipped: set[str],
-    bounds: list[str],
-    step: int | None = None,
+    cutoffs: dict[str, pd.Timestamp], bounds: list[str], step: int
 ) -> list[str]:
-    """One clause per cutoff day: the records changed since the snapshot.
-
-    ``skipped`` locations are asked for elsewhere, or have nothing to ask.
-    """
-    changing = {
-        location: cutoff
-        for location, cutoff in cutoffs.items()
-        if location not in skipped
-    }
-    days = pd.DatetimeIndex(list(changing.values())).floor("D")
+    """One clause per cutoff day: the records changed since the snapshot."""
+    days = pd.DatetimeIndex(list(cutoffs.values())).floor("D")
     by_day: dict[pd.Timestamp, list[str]] = {}
-    for location, day in zip(changing, days, strict=True):
+    for location, day in zip(cutoffs, days, strict=True):
         by_day.setdefault(day, []).append(location)
-    step = step or _change_step(len(changing))
     return [
         _clause(part, f"last_modified >= '{cql_time(day)}'", *bounds)
         for day, locations in sorted(by_day.items())
         for part in _parts(locations, step)
     ]
+
+
+def _shared_change_clauses(
+    cutoffs: dict[str, pd.Timestamp], bounds: list[str], step: int
+) -> list[str]:
+    """One clause per ``step`` locations, whose cutoff days may differ.
+
+    Every clause of a windowed query is a request, so a clause per cutoff day
+    would send one for nearly every location. The outer parentheses keep the
+    chunker from splitting the days apart.
+    """
+    ordered = sorted(cutoffs, key=lambda location: (cutoffs[location], location))
+    clauses = []
+    for part in _parts(ordered, step):
+        days = _change_clauses({k: cutoffs[k] for k in part}, [], step)
+        clauses.append(f"(({' OR '.join(days)}) AND {' AND '.join(bounds)})")
+    return clauses
 
 
 def _change_step(changing: int) -> int:
@@ -132,13 +133,14 @@ def _gap_clauses(
     ]
 
 
-def api_starts(locations: set[str]) -> dict[str, pd.Timestamp]:
-    """Each location's first continuous ``time`` in the API, if it has one."""
+def api_starts(query: Query, locations: set[str]) -> dict[str, pd.Timestamp]:
+    """The first ``time`` the API has for each location, if it has one."""
     if not locations:
         return {}
     request = {
         "monitoring_location_id": sorted(locations),
-        "statistic_id": [_INSTANTANEOUS],
+        "statistic_id": [query.layout.metadata_statistic],
+        **query.filters(frozenset({"parameter_code"})),
         "properties": ["monitoring_location_id", "begin"],
         "skip_geometry": True,
         "convert_type": True,
@@ -161,19 +163,19 @@ def _windows(
     """
     width = timedelta(days=query.layout.max_days or 0)
     # An open end is a day from now, for a record newer than this clock.
-    end = query.end if query.end is not None else _now() + timedelta(days=1)
+    end = (
+        query.end
+        if query.end is not None
+        else pd.Timestamp.now(tz="UTC") + timedelta(days=1)
+    )
     start = (
         query.start if query.start is not None else min(starts.values(), default=end)
     )
-    windows = [(max(start, end - width), end)]
-    while windows[-1][0] > start:
-        before = windows[-1][0]
-        windows.append((max(start, before - width), before))
+    windows: list[tuple[pd.Timestamp, pd.Timestamp]] = []
+    while not windows or end > start:
+        windows.append((max(start, end - width), end))
+        end = windows[-1][0]
     return windows
-
-
-def _now() -> pd.Timestamp:
-    return pd.Timestamp.now(tz="UTC")
 
 
 def _gaps_within(
@@ -198,7 +200,6 @@ def _windowed_clauses(
     missing: set[str],
     gaps: list[tuple[str, pd.Timestamp, pd.Timestamp]],
     starts: dict[str, pd.Timestamp],
-    mutable: list[str],
 ) -> list[str]:
     """The change query's clauses, repeated for each window of its ``time``.
 
@@ -210,6 +211,7 @@ def _windowed_clauses(
     """
     windows = _windows(query, starts)
     fixed = _in_clauses(query, IMMUTABLE_FILTERS)
+    mutable = _in_clauses(query, MUTABLE_FILTERS)
     step = _windowed_step(len(cutoffs), len(windows))
     # The windows share a boundary, which only the later one includes.
     ends = ["<=", *["<"] * (len(windows) - 1)]
@@ -218,14 +220,15 @@ def _windowed_clauses(
         bounds = [f"time >= '{cql_time(start)}'", f"time {op} '{cql_time(end)}'"]
         bounds += fixed
         reached = {location for location, first in starts.items() if first <= end}
+        changing = {k: v for k, v in cutoffs.items() if k in reached}
+        clauses += _shared_change_clauses(changing, bounds, step)
+        clauses += _gap_clauses(_gaps_within(gaps, start, end), bounds)
         # The newest window names every location without a file, for one the
         # metadata does not list.
-        unread = missing if op == "<=" else missing & reached
-        unchanged = {location for location in cutoffs if location not in reached}
-        clauses += _change_clauses(cutoffs, missing | unchanged, bounds, step)
-        clauses += _gap_clauses(_gaps_within(gaps, start, end), bounds)
         clauses += _missing_clauses(
-            unread, [*mutable, *bounds], _LOCATIONS_PER_CHANGE_REQUEST
+            missing if op == "<=" else missing & reached,
+            [*mutable, *bounds],
+            _LOCATIONS_PER_CHANGE_REQUEST,
         )
     return clauses
 
@@ -243,7 +246,10 @@ def _windowed_step(changing: int, windows: int) -> int:
 
 
 def _in_clauses(query: Query, names: frozenset[str]) -> list[str]:
-    """The query's filters in ``names`` as CQL, less any too long for a clause."""
+    """The query's filters in ``names`` as CQL.
+
+    :func:`merge` applies a filter left out here as too long for a clause.
+    """
     return [
         cql_in_clause(column, values, remedy=f"Remove that value from {column}.")
         for column, values in query.filters(names).items()
@@ -282,26 +288,22 @@ def query_api(
     repeated for each window of it (:func:`_windowed_clauses`), and ``starts``
     says how far back each location's records go.
     """
-    windowed = query.needs_windows
-    sends_time = query.layout.bounds_changes and not windowed
-    bounds = [] if sends_time else query.time_clauses
-    mutable = [
-        cql_in_clause(column, values, remedy=f"Remove that value from {column}.")
-        for column, values in query.filters(MUTABLE_FILTERS).items()
-    ]
-    if windowed:
-        clauses = _windowed_clauses(query, cutoffs, missing, gaps, starts, mutable)
+    changing = {k: v for k, v in cutoffs.items() if k not in missing}
+    dropped = {"monitoring_location_id", *MUTABLE_FILTERS}
+    if query.needs_windows:
+        clauses = _windowed_clauses(query, changing, missing, gaps, starts)
+        dropped |= {"time", *IMMUTABLE_FILTERS}
     else:
+        bounds: list[str] = []
+        if not query.layout.bounds_changes:
+            bounds = query.time_clauses
+            dropped.add("time")
+        mutable = _in_clauses(query, MUTABLE_FILTERS)
         clauses = [
-            *_change_clauses(cutoffs, missing, []),
+            *_change_clauses(changing, [], _change_step(len(changing))),
             *_gap_clauses(gaps, bounds),
             *_missing_clauses(missing, [*mutable, *bounds]),
         ]
-    dropped = {"monitoring_location_id", *MUTABLE_FILTERS}
-    if windowed:
-        dropped |= IMMUTABLE_FILTERS
-    if not sends_time:
-        dropped.add("time")
     request = {k: v for k, v in query.args.items() if k not in dropped}
     # The merge needs the API's types; the engine converts only when asked.
     request["convert_type"] = True

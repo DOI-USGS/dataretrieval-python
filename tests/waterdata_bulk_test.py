@@ -24,6 +24,7 @@ from dataretrieval._response_metadata import BaseMetadata
 from dataretrieval.configuration import Configuration
 from dataretrieval.exceptions import HTTPError
 from dataretrieval.interruptions import FanOutInterrupted, ServiceInterrupted
+from dataretrieval.ogc.filters import _split_top_level_or
 from dataretrieval.transport.fanout import empty_response
 from dataretrieval.waterdata import bulk
 from dataretrieval.waterdata.bulk import _changes, _retrieval
@@ -449,22 +450,27 @@ def _windows_sent(ogc):
         tuple(
             re.findall(
                 r"time (?:>=|<=|<) '(\d{4}-\d\d-\d\d)T",
-                re.sub("last_modified >= '[^']*'", "", c),
+                c,
             )
         )
         for c in clauses
     ]
 
 
-def test_a_time_over_the_api_limit_is_asked_one_window_at_a_time(httpx_mock, ogc):
-    """The continuous collection rejects a wider ``time``, in a filter too, and
-    this used to fail only after every file was downloaded."""
+def _record_from_2010(httpx_mock):
+    """One location whose two files adjoin, with a first record in 2010."""
     _continuous_pair(
         httpx_mock,
         "USGS-01",
         historical=[{"time": datetime(2010, 1, 1, tzinfo=UTC)}],
         current=[{"time": datetime(2010, 1, 1, 1, tzinfo=UTC)}],
     )
+
+
+def test_a_time_over_the_api_limit_is_asked_one_window_at_a_time(httpx_mock, ogc):
+    """The continuous collection rejects a wider ``time``, in a filter too, and
+    this used to fail only after every file was downloaded."""
+    _record_from_2010(httpx_mock)
 
     bulk.get_continuous("USGS-01", parameter_code="00060", time="2010-01-01/2018-01-01")
 
@@ -487,12 +493,7 @@ def test_an_open_start_goes_back_to_the_first_record_of_the_files(
 ):
     """Without a ``time`` the API searches only the last year, so a change to an
     older record would be missed."""
-    _continuous_pair(
-        httpx_mock,
-        "USGS-01",
-        historical=[{"time": datetime(2010, 1, 1, tzinfo=UTC)}],
-        current=[{"time": datetime(2010, 1, 1, 1, tzinfo=UTC)}],
-    )
+    _record_from_2010(httpx_mock)
 
     bulk.get_continuous("USGS-01", time=time)
 
@@ -501,19 +502,41 @@ def test_an_open_start_goes_back_to_the_first_record_of_the_files(
     assert all(a[0] == b[1] for a, b in zip(windows, windows[1:], strict=False))
 
 
-def test_a_window_names_only_the_locations_whose_records_reach_it(monkeypatch):
-    query = _retrieval.parse("continuous", {"monitoring_location_id": ["OLD", "NEW"]})
+def test_a_window_names_only_the_locations_whose_records_reach_it():
+    query = _retrieval.parse(
+        "continuous",
+        {"monitoring_location_id": ["OLD", "NEW"], "time": "../2026-12-20"},
+    )
     day = pd.Timestamp("2026-12-20", tz="UTC")
-    monkeypatch.setattr(_changes, "_now", lambda: day)
     starts = {
         "OLD": pd.Timestamp("2019-01-01", tz="UTC"),
         "NEW": pd.Timestamp("2026-01-01", tz="UTC"),
     }
     clauses = _changes._windowed_clauses(
-        query, dict.fromkeys(starts, day), set(), [], starts, []
+        query, dict.fromkeys(starts, day), set(), [], starts
     )
     assert ["'NEW'" in clause for clause in clauses] == [True, False, False]
     assert all("'OLD'" in clause for clause in clauses)
+
+
+def test_locations_with_different_cutoffs_share_a_windowed_request():
+    """A clause per cutoff day would send a request for nearly every location."""
+    cutoffs = {
+        "A": pd.Timestamp("2026-12-20", tz="UTC"),
+        "B": pd.Timestamp("2025-03-01", tz="UTC"),
+    }
+    bounds = ["time >= '2020-01-01T00:00:00Z'"]
+
+    (clause,) = _changes._shared_change_clauses(cutoffs, bounds, 10)
+
+    assert clause == (
+        "(((monitoring_location_id IN ('B') AND "
+        "last_modified >= '2025-03-01T00:00:00Z') OR "
+        "(monitoring_location_id IN ('A') AND "
+        "last_modified >= '2026-12-20T00:00:00Z')) AND "
+        "time >= '2020-01-01T00:00:00Z')"
+    )
+    assert _split_top_level_or(clause) == [clause]
 
 
 def test_a_wide_gap_between_the_files_is_asked_one_window_at_a_time(httpx_mock, ogc):
@@ -582,12 +605,7 @@ def test_a_filter_too_long_for_a_clause_is_applied_to_the_answer(httpx_mock, ogc
 def test_a_windowed_change_query_sends_one_window_per_request(httpx_mock):
     """Through the OGC engine: a list of codes takes no chunks from the windows,
     which the API would reject in one request."""
-    _continuous_pair(
-        httpx_mock,
-        "USGS-01",
-        historical=[{"time": datetime(2010, 1, 1, tzinfo=UTC)}],
-        current=[{"time": datetime(2010, 1, 1, 1, tzinfo=UTC)}],
-    )
+    _record_from_2010(httpx_mock)
     items = re.compile(ITEMS_RE.pattern.replace("daily", "continuous"))
     httpx_mock.add_response(url=items, json=_changed("USGS-01"), is_reusable=True)
 
@@ -595,11 +613,7 @@ def test_a_windowed_change_query_sends_one_window_per_request(httpx_mock):
         "USGS-01", parameter_code=["00060", "00065"], time="2010-01-01/2018-01-01"
     )
 
-    sent = [
-        r.url.params["filter"]
-        for r in httpx_mock.get_requests()
-        if items.match(str(r.url))
-    ]
+    sent = [r.url.params["filter"] for r in _change_requests(httpx_mock, items)]
     assert len(sent) == 3
     assert not any(" OR " in f for f in sent)
     assert all("parameter_code IN ('00060', '00065')" in f for f in sent)
@@ -895,8 +909,8 @@ def _changed(site):
     return {"type": "FeatureCollection", "features": [feature]}
 
 
-def _change_requests(httpx_mock):
-    return [r for r in httpx_mock.get_requests() if ITEMS_RE.match(str(r.url))]
+def _change_requests(httpx_mock, items=ITEMS_RE):
+    return [r for r in httpx_mock.get_requests() if items.match(str(r.url))]
 
 
 def test_a_change_query_reaches_the_api_as_one_request_per_clause(httpx_mock):

@@ -71,6 +71,9 @@ class _Layout:
     #: daily change query is faster and a continuous one far slower
     #: (measured 2026-11-24).
     bounds_changes: bool
+    #: The ``statistic_id`` the collection's series have in
+    #: ``time-series-metadata``, or ``None`` for one that is never windowed.
+    metadata_statistic: str | None
 
 
 _ROW_FILTERS = IMMUTABLE_FILTERS | MUTABLE_FILTERS
@@ -84,6 +87,7 @@ _LAYOUTS = {
         has_historical=False,
         max_days=None,
         bounds_changes=False,
+        metadata_statistic=None,
     ),
     "continuous": _Layout(
         row_filters=_ROW_FILTERS,
@@ -91,6 +95,7 @@ _LAYOUTS = {
         has_historical=True,
         max_days=1100,
         bounds_changes=True,
+        metadata_statistic="00011",
     ),
 }
 
