@@ -41,6 +41,11 @@ that predates the entry is listed under *Known legacy names*.
 `(DataFrame, metadata)`. The package's unit of public API. `waterdata.get_daily`
 and `wqp.get_results` are getters; the helpers they call are not.
 
+**Bulk getter**: A getter that reads every query's result from the files a
+service publishes, plus the records changed since the files were written:
+`waterdata.bulk.get_daily` and `get_continuous`. Its signature lists only the
+arguments the files can filter on.
+
 **Query**: One logical request a caller makes by calling a getter. A query may
 reach the service as several requests; it is still one query.
 
@@ -187,7 +192,7 @@ full term wherever a reader could take it either way.
 
 **Default profile**: The profile an adapter uses when no other is selected:
 the `[<adapter>]` table's own keys. Always in effect. A **named profile**
-(`[<adapter>.bulk]`) is in effect only when a caller selects it, so adding one
+(`[<adapter>.large]`) is in effect only when a caller selects it, so adding one
 to a file never changes an existing script.
 
 **Effective configuration**: The resolved set of settings a call will use:

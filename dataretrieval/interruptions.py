@@ -116,6 +116,10 @@ class FanOutInterrupted(DataRetrievalError):
     )
     retryable: ClassVar[bool] = True
 
+    call: FanOut[Any] | None
+    partial_frame: pd.DataFrame
+    partial_response: httpx2.Response | None
+
     def __init__(
         self,
         *,
@@ -129,23 +133,9 @@ class FanOutInterrupted(DataRetrievalError):
         super().__init__(message)
         self.completed_chunks = completed_chunks
         self.total_chunks = total_chunks
-        self.call = call
         self.retry_after = retry_after
         self.status_code = self._resolve_status_code(cause)
-        # Snapshot partial state at raise time so the exception stays a stable record of
-        # the failure moment: ``exc.partial_frame`` / ``.partial_response`` do not
-        # advance on a later ``call.resume()`` (that live view is on
-        # ``call.partial_frame`` / ``.partial_response``). This keeps each interruption
-        # in a resume loop an accurate record of the state when it was raised, rather
-        # than every exception aliasing the shared call's advancing state. ``.copy()``
-        # protects the single-chunk fast path, where the combined frame may be returned
-        # verbatim.
-        if call is None:
-            self.partial_frame: pd.DataFrame = pd.DataFrame()
-            self.partial_response: httpx2.Response | None = None
-        else:
-            self.partial_frame = call.partial_frame.copy()
-            self.partial_response = call.partial_response
+        _bind(self, call)
 
     def _format_message(
         self,
@@ -312,6 +302,32 @@ def _classify_transient(
             return None
         return ServiceInterrupted, None
     return None
+
+
+def _bind(exc: FanOutInterrupted, call: FanOut[Any] | None) -> None:
+    """Make ``call`` the one ``exc`` resumes, and snapshot its partial state.
+
+    The constructor calls this.
+    :class:`~dataretrieval.transport.fanout.FanOut` calls it again when its
+    ``finalize`` callback sends requests of its own and they are interrupted, so
+    that resuming the call runs the callback again. ``completed_chunks`` and
+    ``total_chunks`` stay those of the requests that were interrupted.
+    """
+    exc.call = call
+    # Snapshot partial state at raise time so the exception stays a stable record of
+    # the failure moment: ``exc.partial_frame`` / ``.partial_response`` do not
+    # advance on a later ``call.resume()`` (that live view is on
+    # ``call.partial_frame`` / ``.partial_response``). This keeps each interruption
+    # in a resume loop an accurate record of the state when it was raised, rather
+    # than every exception aliasing the shared call's advancing state. ``.copy()``
+    # protects the single-chunk fast path, where the combined frame may be returned
+    # verbatim.
+    if call is None:
+        exc.partial_frame = pd.DataFrame()
+        exc.partial_response = None
+    else:
+        exc.partial_frame = call.partial_frame.copy()
+        exc.partial_response = call.partial_response
 
 
 def _classify_chunk_error(

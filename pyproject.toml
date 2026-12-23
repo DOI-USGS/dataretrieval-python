@@ -69,12 +69,18 @@ metrics = [
 health = [
   "pyscn==1.32.4",
 ]
+# Named for the package, not for one use of it. ``waterdata.bulk`` needs it to
+# read the Parquet files, and with pandas 3 it also reduces a result's memory.
+pyarrow = [
+  "pyarrow",
+]
 test = [
   "pytest > 5.0.0",
   "pytest-cov[all]",
   "pytest-rerunfailures",
   "coverage",
   "pytest-httpx",
+  "dataretrieval[pyarrow]",
   "dataretrieval[lint]",  # ruff, pinned once in the lint extra
   "dataretrieval[type-check]",  # mypy, pinned once in the type-check extra
 ]

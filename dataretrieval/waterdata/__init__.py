@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from dataretrieval.ogc.filters import FILTER_LANG
 
+from . import bulk as bulk
+
 # Public API exports
 from .api import (
     get_channel,
