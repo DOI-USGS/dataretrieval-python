@@ -23,12 +23,14 @@ from dataretrieval.combining import (
     _lowest_remaining,
     _merge_response,
 )
+from dataretrieval.exceptions import NetworkError, TransientError
 from dataretrieval.ogc import (
     GEOPANDAS,
     cql_in_clause,
     sort_rows,
 )
 from dataretrieval.transport.fanout import FanOut, empty_response
+from dataretrieval.transport.retry import retry_sync
 from dataretrieval.waterdata.bulk._query import (
     MUTABLE_FILTERS,
     Query,
@@ -49,8 +51,10 @@ __all__ = [
 
 
 #: How far back the change query asks before the files are read. An active
-#: location's file is at most this old. A longer guess saved the second request at
-#: other locations, but its larger answer took more time (measured 2026-12-21).
+#: location's cutoff is at most this old: its file is written every night, and the
+#: cutoff is at most ``_files._WRITE_MARGIN`` before that. A longer guess saved the
+#: second request at other locations, but its larger answer took more time
+#: (measured 2026-12-21).
 _CHANGES_GUESS = timedelta(days=2)
 
 
@@ -62,11 +66,18 @@ _LOCATIONS_PER_REQUEST = 100
 #: the locations are spread over requests that run at once. Up to 80 locations
 #: are spread evenly over 8 requests (``_CHANGE_REQUESTS``). More are sent 10 to a
 #: request (``_LOCATIONS_PER_CHANGE_REQUEST``), or more than 10 when that would take
-#: more requests than the concurrency cap allows at once.
+#: more requests than the concurrency cap allows at once, up to
+#: ``_CUTOFFS_PER_REQUEST`` or ``_LOCATIONS_PER_REQUEST``.
 _CHANGE_REQUESTS = 8
 
 
 _LOCATIONS_PER_CHANGE_REQUEST = 10
+
+
+#: The most locations one change request names when their cutoffs differ. Its
+#: filter then has a clause for each, about 130 bytes once encoded, and the API
+#: rejects a request over 8,200. The rest is for the query's other filters.
+_CUTOFFS_PER_REQUEST = 25
 
 
 def _parts(locations: list[str], step: int = _LOCATIONS_PER_REQUEST) -> list[list[str]]:
@@ -75,18 +86,15 @@ def _parts(locations: list[str], step: int = _LOCATIONS_PER_REQUEST) -> list[lis
 
 
 def _changed_since(
-    days: dict[str, pd.Timestamp], locations: list[str]
+    cutoffs: dict[str, pd.Timestamp], locations: list[str]
 ) -> dict[str, Any]:
-    """The request for the records of ``locations`` changed since their snapshots.
-
-    ``days`` is each location's cutoff, rounded down to the day for a margin.
-    """
-    by_day: dict[pd.Timestamp, list[str]] = {}
+    """The request for the records of ``locations`` changed after their cutoffs."""
+    by_cutoff: dict[pd.Timestamp, list[str]] = {}
     for location in locations:
-        by_day.setdefault(days[location], []).append(location)
+        by_cutoff.setdefault(cutoffs[location], []).append(location)
     since = [
-        (f"last_modified >= '{cql_time(day)}'", locations)
-        for day, locations in sorted(by_day.items())
+        (f"last_modified > '{cql_time(cutoff)}'", locations)
+        for cutoff, locations in sorted(by_cutoff.items())
     ]
     text = since[0][0]
     if len(since) > 1:
@@ -95,7 +103,7 @@ def _changed_since(
             f" AND {changed})"
             for changed, ids in since
         )
-        # The parentheses keep the chunker from splitting the days apart.
+        # The parentheses keep the chunker from splitting the cutoffs apart.
         text = f"({' OR '.join(each)})"
     return {
         "monitoring_location_id": locations,
@@ -104,14 +112,20 @@ def _changed_since(
     }
 
 
-def _change_step(changing: int) -> int:
+def _change_step(cutoffs: dict[str, pd.Timestamp]) -> int:
     """How many locations each change request names."""
+    changing = len(cutoffs)
+    most = (
+        _CUTOFFS_PER_REQUEST
+        if len(set(cutoffs.values())) > 1
+        else _LOCATIONS_PER_REQUEST
+    )
     step = min(_LOCATIONS_PER_CHANGE_REQUEST, -(-changing // _CHANGE_REQUESTS))
     # Requests beyond the concurrency cap wait their turn, so they add only quota.
     cap = configuration.concurrency(adapter="waterdata")
     if cap is not None:
         step = max(step, -(-changing // cap))
-    return min(step, _LOCATIONS_PER_REQUEST)
+    return max(1, min(step, most))
 
 
 def _interval(start: pd.Timestamp | None, end: pd.Timestamp | None) -> str:
@@ -209,24 +223,19 @@ def _gap_requests(
 
 def _whole_requests(
     query: Query,
-    days: dict[str, pd.Timestamp],
+    cutoffs: dict[str, pd.Timestamp],
     missing: Set[str],
     gaps: Sequence[tuple[str, pd.Timestamp, pd.Timestamp]],
 ) -> list[dict[str, Any]]:
     """The change query's requests, each for the query's whole ``time``."""
     time = {"time": query.args.get("time")}
-    by_day: dict[pd.Timestamp, list[str]] = {}
-    for location, day in days.items():
-        by_day.setdefault(day, []).append(location)
-    step = _change_step(len(days))
     return [
         *(
             {
-                **_changed_since(days, part),
+                **_changed_since(cutoffs, part),
                 **(time if query.layout.bounds_changes else {}),
             }
-            for _, locations in sorted(by_day.items())
-            for part in _parts(locations, step)
+            for part in _parts(sorted(cutoffs), _change_step(cutoffs))
         ),
         *_gap_requests(gaps, query.start, query.end),
         *_whole_query(query, missing, _LOCATIONS_PER_REQUEST, **time),
@@ -235,7 +244,7 @@ def _whole_requests(
 
 def _windowed_requests(
     query: Query,
-    days: dict[str, pd.Timestamp],
+    cutoffs: dict[str, pd.Timestamp],
     missing: Set[str],
     gaps: Sequence[tuple[str, pd.Timestamp, pd.Timestamp]],
     starts: dict[str, pd.Timestamp],
@@ -248,18 +257,15 @@ def _windowed_requests(
     do not affect which locations a window names.
     """
     windows = _windows(query, starts)
-    step = _windowed_step(len(days), len(windows))
-    # Locations with different cutoff days share a request: one for each day
-    # would be one for nearly every location and window.
-    by_day = sorted(days, key=lambda location: (days[location], location))
+    step = _windowed_step(len(cutoffs), len(windows))
     newest, *older = windows
     named = [(newest, set(query.locations))]
     named += [(w, {k for k, first in starts.items() if first <= w[1]}) for w in older]
     requests: list[dict[str, Any]] = []
     for (start, end), reached in named:
         time = _interval(start, end)
-        changing = _parts([k for k in by_day if k in reached], step)
-        requests += [{**_changed_since(days, p), "time": time} for p in changing]
+        changing = _parts(sorted(cutoffs.keys() & reached), step)
+        requests += [{**_changed_since(cutoffs, p), "time": time} for p in changing]
         requests += _gap_requests(gaps, start, end)
         requests += _whole_query(
             query, missing & reached, _LOCATIONS_PER_CHANGE_REQUEST, time=time
@@ -269,13 +275,13 @@ def _windowed_requests(
 
 def change_requests(
     query: Query,
-    days: dict[str, pd.Timestamp],
+    cutoffs: dict[str, pd.Timestamp],
     starts: dict[str, pd.Timestamp],
     *,
     missing: Set[str] = frozenset(),
     gaps: Sequence[tuple[str, pd.Timestamp, pd.Timestamp]] = (),
 ) -> list[dict[str, Any]]:
-    """The requests for the changes since each of ``days``, and what the files lack.
+    """The requests for the changes after each of ``cutoffs``, and what the files lack.
 
     Some are for the changes, one is for each gap between a location's two
     files, and some are for the locations without a usable file.
@@ -291,8 +297,8 @@ def change_requests(
     location's records go.
     """
     if query.needs_windows:
-        return _windowed_requests(query, days, missing, gaps, starts)
-    return _whole_requests(query, days, missing, gaps)
+        return _windowed_requests(query, cutoffs, missing, gaps, starts)
+    return _whole_requests(query, cutoffs, missing, gaps)
 
 
 class ChangeQuery:
@@ -335,9 +341,9 @@ class ChangeQuery:
         """
         if not self._completed:
             older = {
-                location: day
+                location: cutoff
                 for location, cutoff in cutoffs.items()
-                if (day := cutoff.floor("D")) < self.guess
+                if cutoff < self.guess
             }
             requests = change_requests(
                 self.query,
@@ -349,7 +355,22 @@ class ChangeQuery:
             if requests:
                 self.call.add(self._divided(requests).plan)
             self._completed = True
-        return self.call.resume()
+        return self._result()
+
+    def _result(self) -> tuple[pd.DataFrame, BaseMetadata]:
+        """The whole call's rows and metadata.
+
+        When nothing has changed, the engine asks for the collection's schema once
+        every request is done. The fan-out neither retries that request nor makes
+        its failure resumable, so it is done here, to keep the downloads.
+        """
+        try:
+            return retry_sync(self.call.resume, self.call.retry_policy)
+        except (TransientError, NetworkError) as e:
+            interrupted = self.call.wrap_failure(e)
+            if interrupted is None:
+                raise
+            raise interrupted from e
 
     def _divided(self, requests: list[dict[str, Any]]) -> FanOut[Any]:
         """The change query, divided into ``requests``."""
