@@ -66,7 +66,7 @@ return a record the API has deleted, and adding a location can be what makes it
 large enough. A caller accepts that by setting it, not by default.
 
 The choice is a setting because it changes how a query runs, not what it
-requests, like ``parallel_chunks`` and ``api_version``. A keyword would add
+requests, like ``target_chunks`` and ``api_version``. A keyword would add
 a parameter to two signatures and a decision to every call. A caller who wants the files
 for every query calls the bulk getters, so the setting has no mode for that.
 Like ``api_version``, it has no environment variable (ADR 0011 rejects one
@@ -146,7 +146,7 @@ so with ``stac_api_key`` it reports the ``api_key`` quota.
    nothing there costs an empty answer. The rest ask for the whole query at
    locations without a usable file.
    ``ogc_call`` takes the list (``requests``) and splits one further only to fit
-   the byte limit, so the caller's ``parallel_chunks`` does not apply to it. The
+   the byte limit, so the caller's ``target_chunks`` does not apply to it. The
    API's time to answer a
    change request grows with the locations it names (cold, 2026-11-24: 100
    gages took 12.1 s as one request and 1.2 s as ten), so the change requests

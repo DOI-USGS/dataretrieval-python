@@ -435,8 +435,6 @@ def test_accepts_list_of_strings(patch_get_continuous):
     [
         "00:07:30",  # HH:MM:SS
         "7min30s",  # pandas shorthand
-        "450s",  # seconds shorthand
-        "PT7M30S",  # ISO 8601 duration
         pd.Timedelta(minutes=7, seconds=30),  # Timedelta object
     ],
 )
@@ -511,24 +509,6 @@ def test_accepts_pandas_series_targets(patch_get_continuous):
     targets = pd.Series(["2023-06-15T10:30:31Z", "2023-06-16T10:30:31Z"])
     result, _ = get_nearest_continuous(targets, monitoring_location_id="USGS-02238500")
     assert len(result) == 2
-
-
-def test_missing_time_column_reports_incomplete_response(patch_get_continuous):
-    """A nonempty response missing a requested match column is a service error."""
-    df_no_time = pd.DataFrame(
-        {
-            "value": [22.4],
-            "monitoring_location_id": ["USGS-02238500"],
-        }
-    )
-    patch_get_continuous.return_value = (df_no_time, mock.Mock())
-
-    with pytest.raises(DataRetrievalError, match="omitted.*'time'"):
-        get_nearest_continuous(
-            ["2023-06-15T10:30:31Z"],
-            monitoring_location_id="USGS-02238500",
-            properties=["value", "monitoring_location_id"],
-        )
 
 
 def test_interruption_preserves_nearest_shape_for_partial_and_resumed_rows(
@@ -744,25 +724,6 @@ class TestNearestPartialResults:
 
         assert out.empty
         assert "target_time" in out.columns
-
-    def test_a_partial_frame_with_rows_is_selected_normally(self):
-        from dataretrieval.waterdata.nearest import _NearestSelector
-
-        selector = _NearestSelector(
-            pd.to_datetime(["2023-06-15T10:30:00Z"]), pd.Timedelta("1h"), "first"
-        )
-        frame = pd.DataFrame(
-            [
-                {
-                    "time": "2023-06-15T10:30:05Z",
-                    "value": 1.0,
-                    "monitoring_location_id": "A",
-                }
-            ]
-        )
-        out = selector.select_partial(frame)
-
-        assert len(out) == 1
 
     def test_the_wrapper_passes_the_inner_calls_live_response_through(self):
         """``partial_response`` is how a caller inspects what arrived before

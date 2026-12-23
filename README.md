@@ -150,7 +150,7 @@ print(f"Retrieved {len(df)} continuous gage height measurements")
 
 #### Whole period of record with `waterdata.bulk`
 
-`waterdata.bulk` reads the nightly Parquet files USGS publishes, so it can
+`waterdata.bulk` reads the period-of-record Parquet files USGS publishes, so it can
 return a site's full record (omit `time`) without paging the API. It needs
 `pip install "dataretrieval[pyarrow]"`, and a `STAC_USGS_PAT` key (a second
 key from the same sign-up page) keeps its downloads off your `API_USGS_PAT` quota:
@@ -162,19 +162,21 @@ from dataretrieval.waterdata import bulk
 df, metadata = bulk.get_continuous("USGS-0208458892")
 ```
 
-#### Speeding up large downloads with `parallel_chunks`
+#### Speeding up large downloads with `target_chunks`
 
 By default the getters split a multi-value query into as few chunks
 (sub-requests) as fit in about 8 KB per request. The service rejects URLs
 longer than that (HTTP 414), so the getters cap each request's URL and body
 together at 8,000 bytes. Each chunk pages through its own results in sequence,
 so for a **large, paginated** download, dividing the query into more, smaller
-chunks lets the getter fetch those pages **concurrently**. `parallel_chunks(n)`
-opts a single call into that finer split: up to `n` chunks. The finer split
-helps only when the result is large enough to span many pages *and* the query
-has a multi-value argument to divide, such as a list of monitoring locations.
-On a small query, or one with nothing to split, it only adds requests, so
-`parallel_chunks` applies only to the calls inside its `with` block.
+chunks lets the getter fetch those pages **concurrently**.
+`waterdata.target_chunks(n)` asks for that finer split, about `n` chunks, for the
+Water Data calls inside its `with` block; `ngwmn.target_chunks(n)` does the same
+for NGWMN calls. The finer split helps only when the result is large enough to
+span many pages *and* the query has a multi-value argument to divide, such as a
+list of monitoring locations. On a small query, or one with nothing to split, it
+only adds requests, so `target_chunks` applies only to the calls inside its
+`with` block.
 
 ```python
 from dataretrieval import waterdata
@@ -183,7 +185,7 @@ from dataretrieval import waterdata
 # enough to span many pages, so it benefits from a finer split.
 sites, _ = waterdata.get_monitoring_locations(state="Ohio", site_type_code="ST")
 
-with waterdata.parallel_chunks(32):  # split into up to 32 chunks
+with waterdata.target_chunks(32):  # aim for 32 chunks
     df, md = waterdata.get_daily(
         monitoring_location_id=sites["monitoring_location_id"],
         parameter_code="00060",  # discharge

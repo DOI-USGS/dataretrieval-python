@@ -115,7 +115,7 @@ call can also gain chunks after it has run (``FanOut.add``), for the requests
 that depend on the files.
 
 ``dataretrieval.ogc`` keeps chunk planning: the byte budget, the axis
-partitioning, the CQL2 filter split, the ``parallel_chunks`` setting. Those are
+partitioning, the CQL2 filter split, the ``target_chunks`` setting. Those are
 division, and division is protocol-specific.
 
 The interruption taxonomy moves to ``dataretrieval.interruptions``, a top-level
