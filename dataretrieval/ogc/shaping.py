@@ -313,35 +313,19 @@ def _type_cols(df: pd.DataFrame, dialect: OgcDialect) -> pd.DataFrame:
     return df
 
 
-# A date-time that ends in a UTC offset (``Z``, ``-06:00``, ``-0600``, ``-06``).
-# The time part is required, so a date's ``-01`` day is not read as an offset.
-_OFFSET_DATETIME_RE = (
-    r"[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}(?::?\d{2})?)$"
-)
-
-
-def _all_have_offsets(raw: pd.Series) -> bool:
-    """True when every present value of *raw* is a date-time with a UTC offset."""
-    present = raw[raw.notna() & (raw != "")].astype(str)
-    return bool(present.str.contains(_OFFSET_DATETIME_RE).all())
-
-
 def _parse_datetimes(raw: pd.Series) -> pd.Series:
     """Parse *raw* as ISO 8601, coercing unparseable values to ``NaT``.
 
     ISO 8601 accepts a column that mixes forms (whole and fractional seconds, a
-    date and a date-time, ``T`` and a space). A column whose values all carry
-    a UTC offset, but not the same one (local times on both sides of a
-    daylight-saving change, ``-06:00`` and ``-07:00``), is converted to UTC.
-    A column that mixes naive and offset values is parsed with a format
-    inferred from its first value, and values unlike that one become ``NaT``.
+    date and a date-time, ``T`` and a space). A column with one UTC offset keeps
+    it. pandas raises ``ValueError`` for a column whose values differ in offset, or
+    in whether they have one; that column is converted to UTC, with a value that
+    has no offset read as UTC.
     """
     try:
         return pd.to_datetime(raw, errors="coerce", format="ISO8601")
     except ValueError:
-        if _all_have_offsets(raw):
-            return pd.to_datetime(raw, errors="coerce", format="ISO8601", utc=True)
-        return pd.to_datetime(raw, errors="coerce")
+        return pd.to_datetime(raw, errors="coerce", format="ISO8601", utc=True)
 
 
 def _warn_unparsed(raw: pd.Series, parsed: pd.Series, col: str, kind: str) -> None:
