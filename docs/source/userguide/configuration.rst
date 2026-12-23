@@ -152,8 +152,8 @@ supplies ``api_key``, and ``STAC_USGS_PAT`` supplies ``stac_api_key``.
      - ``False``
      - *(none; code or file)*
      - Whether Water Data's ``get_daily`` and ``get_continuous`` may read a
-       large query's history from the nightly Parquet files. See
-       :ref:`configuration-bulk`.
+       large query's history from the published Parquet files. See
+       :ref:`configuration-auto-routing`.
 
 
 Where settings come from
@@ -611,17 +611,15 @@ because a version cannot send a request to another host.
 It has no environment variable.
 
 
-.. _configuration-bulk:
+.. _configuration-auto-routing:
 
-A second key for bulk downloads
--------------------------------
-
-:ref:`bulk-downloads` read the Parquet files USGS publishes, and each file counts
-against an API key's quota.
+Answer large queries from the files
+-----------------------------------
 
 ``waterdata.get_daily`` and ``waterdata.get_continuous`` page the API by
 default. With the ``auto_routing`` setting, they answer a large query from
-the files the same way, with the same limit on deleted records. A smaller
+the files, as the :ref:`bulk getters <bulk-downloads>` do, with the same limit on
+deleted records. A smaller
 query, and any query the bulk getters cannot take, still pages the API, and so
 does a ``get_continuous`` query without ``time``, for the most recent year. The
 choice is made per query, without a request:
@@ -645,6 +643,14 @@ files pages the API and warns. Like ``api_version``, ``auto_routing`` has no
 environment variable. The setting does not apply to the
 :mod:`dataretrieval.waterdata.bulk` getters, which read the files for every
 query.
+
+.. _configuration-bulk:
+
+A second key for bulk downloads
+-------------------------------
+
+:ref:`bulk-downloads` read the Parquet files USGS publishes, and each file counts
+against an API key's quota.
 
 The service counts requests per key, with a different hourly rate limit for
 each endpoint: 1,000 for the API and 10,000 for the files in November 2026.
