@@ -121,8 +121,14 @@ so with ``stac_api_key`` it reports the ``api_key`` quota.
    matching the query's stable filters and ``time``. ``historical`` is skipped
    when ``time`` starts within the last 120 days.
 3. Take each location's snapshot time ``T`` as the largest ``last_modified``
-   in its files. Read it from the row-group statistics, and floor it to the
-   day as a margin. For ``continuous``, take the ``current`` file's.
+   in its files, but no later than a day before the file was written (its
+   ``Last-Modified`` header). Read it from the row-group statistics. For
+   ``continuous``, take the ``current`` file's. The day is a margin for a record
+   stamped just before the file was written and stored just after. It counts from
+   the write, not from ``T``, because USGS can reload a location's whole record
+   within an hour: for 18 Ohio gages reloaded in September 2025, an hour before
+   ``T`` was 48% of the rows, and the start of its day 51%. No file at 118
+   locations lacked a record stamped up to its newest change (2026-12-22).
    Because ``T`` comes from the file, the path does not assume how far the
    files are behind. ``historical`` contains only old records, so its newest
    change can be months older than the night it was written, and a
@@ -132,7 +138,7 @@ so with ``stac_api_key`` it reports the ``api_key`` quota.
    2026-11-23, no record in the range of five older ``historical`` files had
    changed in the API since the file was written.
 4. Send one OGC query, the *change query*, divided into requests. Some select
-   the records with ``last_modified >= T`` at a group of locations. One, where a
+   the records with ``last_modified > T`` at a group of locations. One, where a
    location's ``current`` file starts more than 12 hours after its
    ``historical`` file ends, requests every record between them. Two files
    written on different nights leave that span in neither, and its records have
@@ -146,7 +152,8 @@ so with ``stac_api_key`` it reports the ``api_key`` quota.
    gages took 12.1 s as one request and 1.2 s as ten), so the change requests
    are sized for up to 8, then 10 locations each, but no more
    requests than the concurrency cap, since the rest would wait their turn
-   and add only quota. A request names at most 100 locations.
+   and add only quota. A request names at most 100 locations, or 25 when their
+   ``T`` differ, because its filter then has a clause for each.
 5. Concatenate, and keep the API's version of every ``(time_series_id,
    time)`` present in both.
 
@@ -416,7 +423,7 @@ Compliance
 - ``tests/waterdata_bulk_test.py`` (offline) calls the bulk getters and pins
   the merge rule (the API wins), the classification of filters, the
   change query and its division into requests, the whole-query request
-  for locations without a file, the cutoff from the ``current`` file, the
+  for locations without a file, the cutoff from the ``current`` file and the time it was written, the
   request for a gap between the two files, a ``time`` over the API's limit
   left out of the change query, the daily change query without ``time`` and
   the rows outside it dropped, the ``historical`` skip, column types when no
