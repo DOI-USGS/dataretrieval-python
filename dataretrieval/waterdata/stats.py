@@ -18,7 +18,7 @@ import httpx2
 import pandas as pd
 
 from dataretrieval._response_metadata import BaseMetadata
-from dataretrieval.ogc.errors import _raise_for_non_200
+from dataretrieval.ogc.errors import raise_for_non_200
 from dataretrieval.ogc.shaping import (
     GEOPANDAS,
     _attach_coordinates,
@@ -26,7 +26,7 @@ from dataretrieval.ogc.shaping import (
     _geo_feature_frame,
 )
 from dataretrieval.transport.http import default_headers
-from dataretrieval.transport.pagination import run_paginated
+from dataretrieval.transport.pagination import paginated_call
 from dataretrieval.waterdata.endpoints import statistics_api_url
 
 __all__ = ["get_data"]
@@ -276,15 +276,15 @@ def get_data(
             method, url=url, params={**args, "next_token": cursor}, headers=headers
         )
 
-    df, response = run_paginated(
+    df, response = paginated_call(
         [req],
         parse_response=parse_response,
         follow_up=follow_up,
-        raise_for_status=_raise_for_non_200,
+        raise_for_status=raise_for_non_200,
         client=client,
         service=service,
         adapter="waterdata",
-    )
+    ).resume()
 
     if expand_percentiles:
         df = _expand_percentiles(df)

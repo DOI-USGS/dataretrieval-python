@@ -28,11 +28,12 @@ from dataretrieval.exceptions import ConfigurationError
 
 #: Settings only an adapter's configuration can include, because they name one
 #: service. No package-wide value could mean anything for them: there is no one
-#: base URL, and a version is a segment of one service's paths.
+#: base URL, and a version is a segment of one service's paths. ``max_result_size`` is
+#: here because only one service's getters read whole files.
 #:
 #: The package-wide roster is :data:`SETTINGS`, declared below the class it is
 #: derived from.
-ADAPTER_ONLY_SETTINGS: tuple[str, ...] = ("base_url", "api_version")
+ADAPTER_ONLY_SETTINGS: tuple[str, ...] = ("base_url", "api_version", "max_result_size")
 
 #: Adapter-only settings that only a ``configure()`` block can set: writing one in
 #: the configuration file raises ``ConfigurationError`` (ADR 0011).
@@ -55,6 +56,7 @@ RENAMED_SETTINGS: dict[str, str] = {"parallel_chunks": "target_chunks"}
 #: :func:`configure` block are the only sources for it.
 ENV_VARS: dict[str, str] = {
     "api_key": "API_USGS_PAT",
+    "stac_api_key": "STAC_USGS_PAT",
     "concurrency": "API_USGS_CONCURRENT",
     "retries": "API_USGS_RETRIES",
     "progress": "API_USGS_PROGRESS",
@@ -108,7 +110,9 @@ DEFAULT_CONCURRENCY = 32
 DEFAULT_RETRIES = 4
 DEFAULT_TARGET_CHUNKS = 1
 DEFAULT_STALL_TIMEOUT = 60.0
-CONCURRENCY_UNBOUNDED = "unbounded"
+DEFAULT_MAX_RESULT_SIZE = 1_000_000_000
+UNBOUNDED = "unbounded"
+CONCURRENCY_UNBOUNDED = UNBOUNDED
 
 
 # Values that turn the progress line off. Blank counts: ``API_USGS_PROGRESS=``
@@ -165,7 +169,7 @@ _ScopeKey = str | tuple[str, str]
 # same shape the file source returns (:func:`_adapter_file_settings`). The
 # label is built while the configuration object is still available, the only
 # point where the *profile* is known. Once a value is in the frame, one from
-# ``WaterdataConfiguration.load("bulk")`` and one from
+# ``WaterdataConfiguration.load("large")`` and one from
 # ``WaterdataConfiguration(...)`` are indistinguishable.
 _Frame = Mapping[_ScopeKey, tuple[_SettingValue, str]]
 _scope: Ambient[tuple[_Frame, ...]] = Ambient("dataretrieval_configuration", ())
@@ -336,7 +340,7 @@ class BaseConfiguration:
         Parameters
         ----------
         profile : str
-            The name after the adapter, so ``[waterdata.bulk]`` is ``"bulk"``.
+            The name after the adapter, so ``[waterdata.large]`` is ``"large"``.
 
         Returns
         -------
@@ -366,7 +370,7 @@ class BaseConfiguration:
     def _provenance(self) -> str:
         """How :func:`show_configuration` reports a value this supplied.
 
-        The profile is named in the file's own notation, ``[waterdata.bulk]``,
+        The profile is named in the file's own notation, ``[waterdata.large]``,
         so the report names the profile that set a value and the name can be
         searched for in the file that defines it. A configuration written in
         code has no profile, so it names its adapter alone; the package-wide one
@@ -413,6 +417,13 @@ class _Versioned:
     """An adapter whose service publishes its API under a version path segment."""
 
     api_version: str | None = _UNSET
+
+
+@dataclass(frozen=True)
+class _ResultLimited:
+    """An adapter with getters that read whole files into memory."""
+
+    max_result_size: int | str | None = _UNSET
 
 
 @dataclass(frozen=True)
@@ -481,6 +492,13 @@ class Configuration(BaseConfiguration):
         ``api.waterdata.usgs.gov``. Prefer reading it from a secret store, the
         environment, or the configuration file over writing a literal into a
         script. Pass ``None`` to make a call without an ambient key.
+    stac_api_key : str, optional
+        The STAC key, a second Water Data API key, sent in place of
+        ``api_key`` on requests for the published files and their catalog
+        (``/stac-files/`` and ``/stac/``). The service counts requests per
+        key, so file downloads and catalog searches under their own key leave
+        the ``api_key`` quota for the OGC API. When ``stac_api_key`` is not
+        set, both use ``api_key``.
     concurrency : int or str, optional
         Maximum number of chunks fetched concurrently: a positive integer, or
         ``"unbounded"`` to disable the cap.
@@ -517,6 +535,7 @@ class Configuration(BaseConfiguration):
     # groups declare are absent by construction here, because there is no
     # package-wide base URL.
     api_key: str | None = _UNSET
+    stac_api_key: str | None = _UNSET
     concurrency: int | str | None = _UNSET
     retries: int | None = _UNSET
     progress: bool | str | None = _UNSET
@@ -776,6 +795,12 @@ def _coerce_concurrency(value: object, label: str, optional: str) -> str:
     return str(value)
 
 
+def _coerce_size(value: object, label: str, optional: str) -> str:
+    if isinstance(value, bool) or not isinstance(value, (Integral, str)):
+        raise _type_error(label, "a number of bytes or a string" + optional, value)
+    return str(value)
+
+
 def _coerce_seconds(value: object, label: str, optional: str) -> str:
     # Seconds, so a fractional value is meaningful. The counts are integers.
     if isinstance(value, bool) or not isinstance(value, (Integral, float)):
@@ -799,6 +824,7 @@ def _coerce_count(value: object, label: str, optional: str) -> str:
 #: cannot change a TOML outcome.)
 _TYPES: dict[str, Callable[[object, str, str], str]] = {
     "api_key": _coerce_string,
+    "stac_api_key": _coerce_string,
     "api_version": _coerce_string,
     "base_url": _coerce_string,
     "progress": _coerce_progress,
@@ -806,6 +832,7 @@ _TYPES: dict[str, Callable[[object, str, str], str]] = {
     "retries": _coerce_count,
     "target_chunks": _coerce_count,
     "stall_timeout": _coerce_seconds,
+    "max_result_size": _coerce_size,
 }
 
 if set(_TYPES) != set(_ALL_SETTINGS):  # pragma: no cover - guards a coding error
@@ -946,6 +973,34 @@ def _parse_api_version(raw: str, label: str) -> str:
     return value
 
 
+#: Bytes in each unit a size can be written with, largest first.
+_SIZE_UNITS = {"TB": 10**12, "GB": 10**9, "MB": 10**6, "KB": 10**3, "B": 1}
+_SIZE_RE = re.compile(r"(\d+(?:\.\d+)?)\s*([A-Z]*)")
+
+
+def _parse_max_result_size(raw: str, label: str) -> int | None:
+    """Parse a size in bytes, such as ``4 GB``, or ``unbounded`` -> ``None``."""
+    value = raw.strip()
+    if value.lower() == UNBOUNDED:
+        return None
+    match = _SIZE_RE.fullmatch(value.upper())
+    size = int(float(match[1]) * _SIZE_UNITS.get(match[2] or "B", 0)) if match else 0
+    if size < 1:
+        raise ConfigurationError(
+            f"{label} must be a positive size in B, KB, MB, GB or TB, such as '4 GB' "
+            f"(got {raw!r}). Use '{UNBOUNDED}' to disable the limit."
+        )
+    return size
+
+
+def format_size(size: float) -> str:
+    """``size`` bytes, to three digits, as :func:`_parse_max_result_size` reads it."""
+    # Rounded first, so that 999.9 MB is written "1 GB".
+    rounded = float(f"{size:.3g}")
+    unit = next((u for u, factor in _SIZE_UNITS.items() if rounded >= factor), "B")
+    return f"{rounded / _SIZE_UNITS[unit]:g} {unit}"
+
+
 def _parse_progress(raw: str, label: str, *, strict: bool) -> bool:
     """Parse a progress toggle, optionally preserving legacy env truthiness."""
     value = raw.strip().lower()
@@ -979,6 +1034,7 @@ _VALIDATORS: dict[str, Callable[[str, str], object]] = {
     "stall_timeout": _parse_seconds,
     "base_url": _parse_base_url,
     "api_version": _parse_api_version,
+    "max_result_size": _parse_max_result_size,
 }
 
 
@@ -992,7 +1048,7 @@ def _validate_raw(name: str, raw: str, label: str) -> None:
 def _named_profiles(parsed: _ParsedFile, adapter: str) -> dict[str, dict[str, Any]]:
     """The named profiles the file defines for *adapter*, by name.
 
-    A sub-table of an adapter's table is a named profile: ``[waterdata.bulk]``
+    A sub-table of an adapter's table is a named profile: ``[waterdata.large]``
     parses as a sub-table of ``[waterdata]``, and everything else in that table
     is a setting of the adapter's default profile. The two readers of that rule
     (selecting a profile and reporting which ones exist) share this one
@@ -1040,7 +1096,7 @@ def _named_profile(
 
     # A profile is one flat set of settings for one adapter, so a table inside
     # one is a shape the grammar does not define, most likely a file migrated
-    # from the retired ``[profiles.bulk.ngwmn]``, where a profile did contain
+    # from the retired ``[profiles.large.ngwmn]``, where a profile did contain
     # per-service detail. Dropping it without an error would leave the author
     # believing they had tuned something. Checked here, not when the file is
     # parsed, so that a malformed profile for one adapter cannot fail another
@@ -1275,12 +1331,12 @@ def _accepted_keys(
     out: dict[str, Any] = {}
     for key, value in table.items():
         if isinstance(value, dict):
-            # A named profile: ``[waterdata.bulk]`` parses as a sub-table of
-            # ``[waterdata]``. Unused until a caller selects it, so it is neither
-            # a setting here nor an error. Only an adapter's table can be passed
-            # here: the top level rejects unknown tables when it parses, and
-            # :func:`_named_profile` rejects a table inside a profile, so a
-            # sub-table here is always a profile.
+            # A named profile: ``[waterdata.large]`` parses as a sub-table of
+            # ``[waterdata]``, and ``large`` is a name the user chose. Unused until
+            # a caller selects it, so it is neither a setting here nor an error.
+            # Only an adapter's table can be passed here: the top level rejects
+            # unknown tables when it parses, and :func:`_named_profile` rejects a
+            # table inside a profile, so a sub-table here is always a profile.
             continue
         key = _current_name(key, table, path, where)
         if key in BLOCK_ONLY_SETTINGS:
@@ -1413,11 +1469,12 @@ def _holds_api_key(parsed: _ParsedFile) -> bool:
     what this run resolves. A key in a profile nobody selected is as readable to
     another user on the machine.
     """
-    if "api_key" in parsed.base:
+    keys = {"api_key", "stac_api_key"}
+    if keys & parsed.base.keys():
         return True
     return any(
-        "api_key" in table
-        or any("api_key" in p for p in table.values() if isinstance(p, dict))
+        keys & table.keys()
+        or any(keys & p.keys() for p in table.values() if isinstance(p, dict))
         for table in parsed.adapters.values()
     )
 

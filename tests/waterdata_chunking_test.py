@@ -57,6 +57,7 @@ from dataretrieval.ogc import engine as _engine
 from dataretrieval.ogc.chunking import (
     ChunkedCall,
     _chunked_client,
+    chunked_call,
     get_active_client,
     multi_value_chunked,
 )
@@ -2243,6 +2244,34 @@ def test_target_chunks_supports_arbitrary_n(n):
         fetch({"monitoring_location_id": sites})
     assert len(calls) == n
     assert sum(calls) == 8
+
+
+def test_a_divided_query_is_split_further_only_to_fit_the_limit():
+    """``requests`` are sent as they are, whatever ``target_chunks`` says,
+    except one that is over the byte limit."""
+    sent: list[tuple[str, int]] = []
+
+    async def fetch(args):
+        sent.append((args["time"], len(args["monitoring_location_id"])))
+        return pd.DataFrame(), _quota_response(None)
+
+    many = [f"USGS-{i:08d}" for i in range(20)]
+    with target_chunks(8):
+        chunked_call(
+            {"parameter_code": "00060"},
+            fetch,
+            build_request=_fake_build,
+            url_limit=250,
+            adapter="waterdata",
+            requests=[
+                {"monitoring_location_id": many[:2], "time": "a"},
+                {"monitoring_location_id": many, "time": "b"},
+            ],
+        ).resume()
+    assert [n for time, n in sent if time == "a"] == [2]
+    split = [n for time, n in sent if time == "b"]
+    assert len(split) > 1
+    assert sum(split) == 20
 
 
 class TestSetResponseUrl:

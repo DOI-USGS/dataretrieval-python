@@ -17,14 +17,14 @@ import dataretrieval
 from dataretrieval import configuration
 from dataretrieval.ogc.policy import OgcDialect
 from dataretrieval.ogc.requests import (
-    _check_monitoring_location_id,
-    _normalize_str_iterable,
-)
-from dataretrieval.ogc.requests import (
     _construct_api_requests as _construct_api_requests_explicit,
 )
 from dataretrieval.ogc.requests import (
     _construct_cql_request as _construct_cql_request_explicit,
+)
+from dataretrieval.ogc.requests import (
+    _normalize_str_iterable,
+    check_monitoring_location_id,
 )
 from dataretrieval.waterdata import (
     WaterdataConfiguration,
@@ -625,7 +625,7 @@ def test_construct_api_requests_two_element_date_list_becomes_interval():
         time=["2024-01-01", "2024-01-31"],
     )
     assert req.method == "GET"
-    # `/` URL-encodes to %2F. Confirms _format_api_dates ran before the join.
+    # `/` URL-encodes to %2F. Confirms format_api_dates ran before the join.
     assert "time=2024-01-01%2F2024-01-31" in str(req.url)
 
 
@@ -1846,7 +1846,7 @@ class TestCheckMonitoringLocationId:
     def test_integer_raises_type_error(self):
         """An integer ID raises TypeError with an AGENCY-ID format hint."""
         with pytest.raises(TypeError, match="not int") as exc_info:
-            _check_monitoring_location_id(5129115)
+            check_monitoring_location_id(5129115)
         # The wrapper appends the AGENCY-ID format hint that the generic helper alone
         # does not include.
         assert "USGS-01646500" in str(exc_info.value)
@@ -1858,7 +1858,7 @@ class TestCheckMonitoringLocationId:
         """A string without the AGENCY- prefix, such as a bare site number,
         raises ValueError."""
         with pytest.raises(ValueError, match="Invalid monitoring_location_id"):
-            _check_monitoring_location_id(value)
+            check_monitoring_location_id(value)
 
     def test_get_daily_integer_id_raises(self):
         """get_daily raises TypeError before making any network call."""
@@ -1873,10 +1873,10 @@ class TestCheckMonitoringLocationId:
     def test_per_item_format_check_in_list(self):
         """The AGENCY-ID format check runs on EVERY element of an
         iterable. Regression guard against a
-        future ``_check_monitoring_location_id`` loop that stops after one
+        future ``check_monitoring_location_id`` loop that stops after one
         valid item or only checks the head."""
         with pytest.raises(ValueError, match="Invalid monitoring_location_id"):
-            _check_monitoring_location_id(["USGS-01646500", "badformat"])
+            check_monitoring_location_id(["USGS-01646500", "badformat"])
 
 
 class TestNormalizeStrIterable:
@@ -1884,7 +1884,7 @@ class TestNormalizeStrIterable:
 
     Matches TestCheckMonitoringLocationId for the type/iterable contract;
     the AGENCY-ID format check is monitoring_location_id-specific and is
-    only in the _check_monitoring_location_id wrapper.
+    only in the check_monitoring_location_id wrapper.
     """
 
     def test_none_passes(self):

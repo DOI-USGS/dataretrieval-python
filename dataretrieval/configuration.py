@@ -33,7 +33,7 @@ A caller configures by passing configuration objects, at most one per adapter::
 
     with dataretrieval.configure(
         Configuration(api_key=vault.read("usgs/pat")),
-        WaterdataConfiguration.load("bulk"),
+        WaterdataConfiguration.load("large"),
         NgwmnConfiguration(concurrency=4),
     ):
         ...
@@ -75,11 +75,13 @@ from dataretrieval._configuration_core import (
     CONFIG_PATH_ENV as CONFIG_PATH_ENV,
     CONCURRENCY_UNBOUNDED as CONCURRENCY_UNBOUNDED,
     DEFAULT_CONCURRENCY as DEFAULT_CONCURRENCY,
+    DEFAULT_MAX_RESULT_SIZE as DEFAULT_MAX_RESULT_SIZE,
     DEFAULT_TARGET_CHUNKS as DEFAULT_TARGET_CHUNKS,
     DEFAULT_RETRIES as DEFAULT_RETRIES,
     DEFAULT_STALL_TIMEOUT as DEFAULT_STALL_TIMEOUT,
     ENV_VARS as ENV_VARS,
     SETTINGS as SETTINGS,
+    UNBOUNDED as UNBOUNDED,
     BaseConfiguration as BaseConfiguration,
     Configuration as Configuration,
     _adapter_file_settings as _adapter_file_settings,
@@ -97,6 +99,7 @@ from dataretrieval._configuration_core import (
     _parse_api_version as _parse_api_version,
     _parse_base_url as _parse_base_url,
     _parse_concurrency as _parse_concurrency,
+    _parse_max_result_size as _parse_max_result_size,
     _parse_target_chunks as _parse_target_chunks,
     _parse_progress as _parse_progress,
     _parse_retries as _parse_retries,
@@ -107,6 +110,7 @@ from dataretrieval._configuration_core import (
     _register as _register,
     _REGISTRY as _REGISTRY,
     _reset_file_cache as _reset_file_cache,
+    _ResultLimited as _ResultLimited,
     _Retrying as _Retrying,
     _scope as _scope,
     _ScopeKey as _ScopeKey,
@@ -115,6 +119,7 @@ from dataretrieval._configuration_core import (
     _validated_raw as _validated_raw,
     _Versioned as _Versioned,
     config_path as config_path,
+    format_size as format_size,
     settings_for as settings_for,
 )
 
@@ -147,7 +152,7 @@ def configure(*configurations: BaseConfiguration) -> Iterator[None]:
 
         with dataretrieval.configure(
             Configuration(api_key=secrets["usgs"]),
-            WaterdataConfiguration.load("bulk"),
+            WaterdataConfiguration.load("large"),
             NgwmnConfiguration(concurrency=4),
         ):
             df, md = waterdata.get_daily(monitoring_location_id=sites)
@@ -197,8 +202,8 @@ def configure(*configurations: BaseConfiguration) -> Iterator[None]:
         ):
             df, md = waterdata.get_daily(monitoring_location_id="USGS-05114000")
 
-        # a large overnight pull, from a [waterdata.bulk] table in the file
-        with dataretrieval.configure(WaterdataConfiguration.load("bulk")):
+        # a large query, from a [waterdata.large] table in the file
+        with dataretrieval.configure(WaterdataConfiguration.load("large")):
             df, md = waterdata.get_daily(monitoring_location_id=many_sites)
 
     See Also
@@ -316,24 +321,25 @@ def show_configuration(*, stream: TextIO | None = None) -> None:
 
     .. code-block:: text
 
-        >>> with dataretrieval.configure(WaterdataConfiguration.load("bulk")):
+        >>> with dataretrieval.configure(WaterdataConfiguration.load("large")):
         ...     dataretrieval.show_configuration()
         config file  /home/u/.dataretrieval/config.toml (found)
-        api_key        <set>  /home/u/.dataretrieval/config.toml
-        concurrency    16     /home/u/.dataretrieval/config.toml
-        retries        8      $API_USGS_RETRIES
-        progress       auto   built-in default
-        target_chunks  1      built-in default
-        stall_timeout  60s    built-in default
+        api_key        <set>      /home/u/.dataretrieval/config.toml
+        stac_api_key   <not set>  built-in default
+        concurrency    16         /home/u/.dataretrieval/config.toml
+        retries        8          $API_USGS_RETRIES
+        progress       auto       built-in default
+        target_chunks  1          built-in default
+        stall_timeout  60s        built-in default
 
         A built-in default is package-wide. An adapter may use its own default for
         its own calls; a value from any source above overrides both.
 
         adapter overrides
-          waterdata  target_chunks  8  configure() block [waterdata.bulk]
+          waterdata  target_chunks  8  configure() block [waterdata.large]
           ngwmn      concurrency    4  /home/u/.dataretrieval/config.toml [ngwmn]
 
-        profiles in the file: [waterdata.bulk]
+        profiles in the file: [waterdata.large]
           A profile applies only where a row above names it; select one in
           code with <Adapter>Configuration.load("<name>").
 
@@ -441,7 +447,7 @@ def _show_adapter_overrides(
     value a call will use among rows that change nothing.
 
     Each row names its origin exactly, which for a selected profile is the
-    profile: ``configure() block [waterdata.bulk]``, so the report names *which*
+    profile: ``configure() block [waterdata.large]``, so the report names *which*
     profile supplied the value.
 
     An adapter this process has not imported has no vocabulary to resolve
@@ -508,7 +514,7 @@ def _show_profiles(out: TextIO, parsed: _ParsedFile) -> None:
     """Print the named profiles the file defines, selected or not.
 
     A named profile does nothing until a caller selects it, and readers of a
-    configuration file misunderstand this: adding ``[waterdata.bulk]`` changes no
+    configuration file misunderstand this: adding ``[waterdata.large]`` changes no
     run on its own. A report that mentioned a profile only when one had been
     selected would leave the profile's lack of effect unexplained, and the file
     would appear to be ignored.
@@ -565,7 +571,22 @@ def api_key() -> str | None:
     Surrounding whitespace is stripped, so a key read from a file with a
     trailing newline works; a blank value resolves to ``None``.
     """
-    raw, _label, _source = _resolve("api_key")
+    return _resolved_key("api_key")
+
+
+def stac_api_key() -> str | None:
+    """The key for the published files and their catalog, or ``None``.
+
+    The credentials leaf sends it in place of :func:`api_key` on
+    ``/stac-files/`` and ``/stac/`` requests, and falls back to
+    :func:`api_key` when this is ``None``. Whitespace and a blank value are
+    treated as in :func:`api_key`.
+    """
+    return _resolved_key("stac_api_key")
+
+
+def _resolved_key(name: str) -> str | None:
+    raw, _label, _source = _resolve(name)
     return raw.strip() or None if raw is not None else None
 
 
@@ -713,6 +734,23 @@ def api_version(
     if raw is None:
         return default
     return _parse_api_version(raw, label)
+
+
+def max_result_size(*, adapter: str | None = None) -> int | None:
+    """The most memory, in bytes, the rows one call reads from files may take.
+
+    ``None`` means no limit. Like :func:`api_version`, it is settable from code or
+    from the adapter's table in the file, and has no environment variable.
+
+    Parameters
+    ----------
+    adapter : str, optional
+        Whose limit to resolve.
+    """
+    raw, label, _source = _resolve("max_result_size", adapter)
+    return (
+        DEFAULT_MAX_RESULT_SIZE if raw is None else _parse_max_result_size(raw, label)
+    )
 
 
 # --- resolution ----------------------------------------------------------
@@ -873,14 +911,19 @@ def _accepts(adapter: str, name: str) -> bool:
     return name in _ALL_SETTINGS if accepted is None else name in accepted
 
 
-def _display_api_key(_adapter: str | None = None) -> str:
-    """Render the key's presence, never its value."""
-    return "<set>" if api_key() else "<not set>"
+def _display_key(name: str) -> Callable[[str | None], str]:
+    """Render a key's presence, never its value."""
+    return lambda _adapter: "<set>" if _resolved_key(name) else "<not set>"
 
 
 def _display_concurrency(adapter: str | None = None) -> str:
     value = concurrency(adapter=adapter)
     return CONCURRENCY_UNBOUNDED if value is None else str(value)
+
+
+def _display_max_result_size(adapter: str | None = None) -> str:
+    value = max_result_size(adapter=adapter)
+    return UNBOUNDED if value is None else format_size(value)
 
 
 def _display_progress(_adapter: str | None = None) -> str:
@@ -894,11 +937,12 @@ def _display_progress(_adapter: str | None = None) -> str:
 #: print a neighboring setting's value.
 #:
 #: Every renderer takes the adapter to resolve for, so the adapter-override rows
-#: use this same table, which the guard below covers. ``api_key`` and
-#: ``progress`` ignore it, because neither is adapter-scoped and
+#: use this same table, which the guard below covers. The keys and ``progress``
+#: ignore it, because none is adapter-scoped and
 #: :func:`_show_adapter_overrides` never calls them.
 _DISPLAYS: dict[str, Callable[[str | None], str]] = {
-    "api_key": _display_api_key,
+    "api_key": _display_key("api_key"),
+    "stac_api_key": _display_key("stac_api_key"),
     "concurrency": _display_concurrency,
     "retries": lambda adapter: str(retries(adapter=adapter)),
     "progress": _display_progress,
@@ -906,6 +950,7 @@ _DISPLAYS: dict[str, Callable[[str | None], str]] = {
     "stall_timeout": lambda adapter: f"{stall_timeout(adapter=adapter):g}s",
     "base_url": lambda adapter: base_url(adapter=adapter) or "<service default>",
     "api_version": lambda adapter: api_version(adapter=adapter) or "<service default>",
+    "max_result_size": _display_max_result_size,
 }
 
 if set(_DISPLAYS) != set(_ALL_SETTINGS):  # pragma: no cover - guards a coding error

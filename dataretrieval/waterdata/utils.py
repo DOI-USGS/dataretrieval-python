@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import functools
 import json
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any, TypeVar
 
 import pandas as pd
@@ -27,6 +27,7 @@ from dataretrieval.codes.states import apply_state
 from dataretrieval.credentials import refuse_credential_keywords
 from dataretrieval.ogc import OgcDialect, prepare_request_args
 from dataretrieval.ogc import get_ogc_data as _facade_get_ogc_data
+from dataretrieval.ogc import ogc_call as _facade_ogc_call
 
 # Default endpoint constants remain at their documented compatibility paths.
 # Production retrieval resolves scoped destinations through ``ogc_api_url``.
@@ -43,6 +44,7 @@ SAMPLES_URL = _DEFAULT_SAMPLES_URL
 
 if TYPE_CHECKING:
     from dataretrieval._response_metadata import BaseMetadata
+    from dataretrieval.transport.fanout import FanOut
 
 # Maps each OGC waterdata collection to its user-facing ``id`` column (the name the
 # typed getters rename the API's ``id`` to, e.g. ``daily`` -> ``daily_id``).
@@ -292,6 +294,30 @@ def get_ogc_data(
         # from ``base_url``: NGWMN is served from the same host, so a URL
         # does not distinguish the two adapters (ADR 0010).
         adapter="waterdata",
+    )
+
+
+def ogc_call(
+    args: dict[str, Any],
+    collection: str,
+    *,
+    requests: Sequence[dict[str, Any]] | None = None,
+) -> FanOut[Any]:
+    """The call :func:`get_ogc_data` runs, for a caller that runs it with others.
+
+    ``requests`` is the arguments each request adds to ``args``, for a caller
+    that divides its own query. See :func:`~dataretrieval.ogc.ogc_call`.
+    """
+    return _facade_ogc_call(
+        args,
+        collection,
+        _OUTPUT_ID_BY_COLLECTION[collection],
+        base_url=ogc_api_url(),
+        spatial=True,
+        extra_id_cols=_EXTRA_ID_COLS,
+        dialect=WATERDATA_DIALECT,
+        adapter="waterdata",
+        requests=requests,
     )
 
 
