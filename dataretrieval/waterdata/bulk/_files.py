@@ -16,6 +16,7 @@ import httpx2
 import numpy as np
 import pandas as pd
 
+from dataretrieval import progress
 from dataretrieval.exceptions import HTTPError, TransientError
 from dataretrieval.ogc import raise_for_non_200
 from dataretrieval.transport.fanout import active_client, empty_response
@@ -156,6 +157,9 @@ def fetcher(
         rows, metadata = await anyio.to_thread.run_sync(
             _read_file, content, filters, dated
         )
+        reporter = progress.current()
+        if reporter is not None:
+            reporter.add_rows(len(rows))
         if metadata is not None:
             downloads.files.setdefault(location, {})[item.asset] = metadata
         return rows, empty

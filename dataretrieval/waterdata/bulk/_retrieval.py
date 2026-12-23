@@ -1,4 +1,4 @@
-"""Bulk retrieval: the nightly Parquet files for history, the API for changes.
+"""Bulk retrieval: the published Parquet files for history, the API for changes.
 
 A caller turns a getter's request arguments into a :class:`Query` with
 :func:`parse`, then answers it with :func:`read`. In short:

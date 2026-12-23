@@ -150,7 +150,7 @@ print(f"Retrieved {len(df)} continuous gage height measurements")
 
 #### Whole period of record with `waterdata.bulk`
 
-`waterdata.bulk` reads the nightly Parquet files USGS publishes, so it can
+`waterdata.bulk` reads the period-of-record Parquet files USGS publishes, so it can
 return a site's full record (omit `time`) without paging the API. It needs
 `pip install "dataretrieval[pyarrow]"`, and a `STAC_USGS_PAT` key (a second
 key from the same sign-up page) keeps its downloads off your `API_USGS_PAT` quota:

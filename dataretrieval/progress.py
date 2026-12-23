@@ -163,11 +163,18 @@ class ProgressReporter:
         self.retry_note = None
         self._render()
 
+    def add_rows(self, rows: int) -> None:
+        """Record ``rows`` rows that did not come in a page, and redraw."""
+        self.rows += int(rows)
+        self.retry_note = None
+        self._render()
+
     def note_retry(self, *, attempt: int, wait: float) -> None:
         """Show that a chunk is backing off before retry ``attempt``.
 
-        Cleared by the next :meth:`add_page` / :meth:`start_chunk` (or by
-        :meth:`close`) so the line returns to normal once the retry resolves.
+        Cleared by the next :meth:`add_page`, :meth:`add_rows` or
+        :meth:`start_chunk` (or by :meth:`close`) so the line returns to normal once
+        the retry resolves.
         """
         # Keep sub-second waits explicit (avoid misleading ``0s``) while
         # rendering whole-second waits without an unnecessary ``.0``.
@@ -199,7 +206,8 @@ class ProgressReporter:
         parts: list[str] = []
         if self.total_chunks > 1:
             parts.append(f"chunk {self.current_chunk}/{self.total_chunks}")
-        parts.append(f"{self.pages} page" + ("" if self.pages == 1 else "s"))
+        if self.pages or not self.rows:  # rows read from files have no pages
+            parts.append(f"{self.pages} page" + ("" if self.pages == 1 else "s"))
         if self.rows:
             parts.append(f"{self.rows:,} rows")
         if self.rate_remaining is not None:

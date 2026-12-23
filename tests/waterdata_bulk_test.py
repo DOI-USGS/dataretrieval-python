@@ -231,6 +231,17 @@ def test_locations_without_a_file_get_the_whole_query(httpx_mock, ogc):
     assert "approval_status" not in query
 
 
+def test_the_progress_line_counts_the_files_rows(httpx_mock, ogc, monkeypatch, capsys):
+    """Only the API's pages were counted, so a table of millions said thousands."""
+    monkeypatch.setenv("API_USGS_PROGRESS", "1")
+    rows = [{"time": date(2020, 1, d), "value": "1"} for d in range(1, 4)]
+    _daily_file(httpx_mock, "USGS-01", rows)
+
+    bulk.get_daily(monitoring_location_id="USGS-01", skip_geometry=True)
+
+    assert "bulk daily · 3 rows" in capsys.readouterr().err
+
+
 def test_a_missing_file_falls_back_to_the_api(httpx_mock, ogc):
     site = "USGS-01"
     _daily_file(httpx_mock, site, status_code=404)
