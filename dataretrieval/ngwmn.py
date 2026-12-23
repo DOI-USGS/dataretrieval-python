@@ -286,7 +286,7 @@ def get_water_level(
         Water-level observations, one row per measurement.
         ``sample_time`` keeps the UTC offset the provider sends when every row has
         the same one. Otherwise it is converted to UTC, and a time sent without an
-        offset, which can be local time, is read as UTC.
+        offset, which can be local time, is read as UTC with a warning.
     BaseMetadata
         Metadata object with the request URL and query time.
 
