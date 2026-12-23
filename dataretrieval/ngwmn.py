@@ -18,6 +18,7 @@ See https://api.waterdata.usgs.gov/ngwmn/ogcapi for the API reference.
 from __future__ import annotations
 
 from collections.abc import Iterable
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
@@ -46,6 +47,7 @@ __all__ = [
     "get_lithology",
     "get_well_construction",
     "get_providers",
+    "target_chunks",
 ]
 
 
@@ -477,8 +479,8 @@ class NgwmnConfiguration(
         accepts it, so a redirected call sends no key.
     concurrency : int or str, optional
         Maximum number of chunks fetched concurrently, or ``"unbounded"``.
-    parallel_chunks : int, optional
-        The maximum number of chunks to split a multi-value query into. Each
+    target_chunks : int, optional
+        The number of chunks to aim for when splitting a multi-value query. Each
         chunk counts against the rate limit, so raise it only for large queries.
     """
 
@@ -486,3 +488,43 @@ class NgwmnConfiguration(
 
 
 _register(NgwmnConfiguration)
+
+
+def target_chunks(n: int) -> AbstractContextManager[None]:
+    """Split the NGWMN getters' multi-value queries into about ``n`` chunks.
+
+    Applies to the NGWMN calls inside the ``with`` block; Water Data calls are
+    unaffected. When a finer split helps, what it costs in quota, and how it
+    changes ``max_rows``, resuming, and deduplication are described under
+    :func:`dataretrieval.waterdata.target_chunks`, which sets the same setting
+    for Water Data calls.
+
+    Parameters
+    ----------
+    n : int
+        The number of chunks to aim for across the whole call: a positive
+        integer such as ``2``, ``8``, or ``32``. ``n=1`` requests no extra
+        splitting.
+
+    Returns
+    -------
+    contextlib.AbstractContextManager
+        A context manager to use in a ``with`` statement.
+
+    Raises
+    ------
+    ValueError
+        If ``n`` is not a positive integer. Raised on ``with`` entry, before
+        any request is issued.
+
+    Examples
+    --------
+    >>> from dataretrieval import ngwmn
+    >>> with ngwmn.target_chunks(8):
+    ...     df, md = ngwmn.get_water_level(
+    ...         monitoring_location_id=many_wells
+    ...     )  # doctest: +SKIP
+    """
+    return _configuration._target_chunks_block(
+        n, scope=NgwmnConfiguration, label="ngwmn.target_chunks(n)"
+    )

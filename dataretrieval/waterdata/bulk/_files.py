@@ -17,6 +17,7 @@ import numpy as np
 import pandas as pd
 
 from dataretrieval import configuration as _configuration
+from dataretrieval import progress
 from dataretrieval.combining import _combine_chunk_frames
 from dataretrieval.exceptions import (
     HTTPError,
@@ -262,6 +263,9 @@ class Downloads(FanOut[_File]):
         del content  # else the traceback of an error raised below keeps the file
         self._check_size()
         # The rows are in ``contents``.
+        read, reporter = self.contents.get(item), progress.current()
+        if read is not None and reporter is not None:
+            reporter.add_rows(len(read.rows))
         return pd.DataFrame(), empty
 
     def _combine_frames(self) -> pd.DataFrame:

@@ -115,10 +115,10 @@ extra quota *as long as each chunk still spans many pages*: a request for ten
 states takes nearly as many pages as ten requests for one state each. A split
 that leaves each chunk only a page or two adds a partial final page per chunk.
 For a query known to be large, request a finer split with
-``parallel_chunks(n)``: the result is roughly the same pages in more, smaller
+``target_chunks(n)``: the result is roughly the same pages in more, smaller
 chunks. With smaller chunks, the progress line advances in smaller steps, the
 work is distributed more evenly across the concurrent requests, and a retry or
-resume repeats less. ``parallel_chunks`` is a scoped ``with`` block, so
+resume repeats less. ``target_chunks`` applies only inside its ``with`` block, so
 a high setting can't leak into unrelated calls and accidentally spend
 quota:
 
@@ -126,7 +126,7 @@ quota:
 
     from dataretrieval import waterdata
 
-    with waterdata.parallel_chunks(32):
+    with waterdata.target_chunks(32):
         df, md = waterdata.get_daily(
             monitoring_location_id=many_sites, parameter_code="00060"
         )

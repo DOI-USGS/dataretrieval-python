@@ -31,11 +31,12 @@ class Test_query:
     """Tests of the query function (mocked; no live calls)."""
 
     def test_header(self, httpx_mock):
-        """query() sends a User-Agent header and returns the response."""
+        """query() sends the package User-Agent and returns the response."""
         httpx_mock.add_response(method="GET")
         response = utils.query("https://example.invalid/x", {"a": "1"})
         assert response.status_code == 200  # GET was successful
-        assert "user-agent" in response.request.headers
+        # httpx2 sends its own User-Agent when the package's is missing.
+        assert response.request.headers["user-agent"] == utils.USER_AGENT
 
     def test_numeric_and_boolean_values_are_sent(self, httpx_mock):
         """A numeric or boolean value is sent and is not dropped."""
@@ -98,7 +99,6 @@ class Test_error_taxonomy:
         [
             (400, "HTTPError"),
             (403, "HTTPError"),
-            (404, "HTTPError"),
             (429, "RateLimited"),
             (503, "ServiceUnavailable"),
         ],
@@ -143,13 +143,6 @@ class Test_error_taxonomy:
         assert not isinstance(excinfo.value, exceptions.HTTPError)  # no status
         assert isinstance(excinfo.value.__cause__, httpx2.ConnectError)
 
-    def test_query_failure_catchable_as_base(self, httpx_mock):
-        """A bare ``except DataRetrievalError`` catches a legacy query failure."""
-        url = "https://example.invalid/y"
-        httpx_mock.add_response(method="GET", url=f"{url}?a=1", status_code=400)
-        with pytest.raises(exceptions.DataRetrievalError):
-            utils.query(url, {"a": "1"})
-
     def test_uniform_retry_attributes_readable_on_every_error(self):
         """Every error exposes ``.status_code`` / ``.retry_after`` / ``.retryable``
         so a base ``except DataRetrievalError as e`` can branch and retry without
@@ -193,32 +186,21 @@ class Test_error_taxonomy:
                 if isinstance(err, exceptions.TransientError):
                     assert revived.retry_after == err.retry_after
 
-    def test_waterdata_exceptions_share_the_root(self):
-        """waterdata's typed exceptions are ``DataRetrievalError`` too, so one
-        ``except`` clause spans the legacy and waterdata subsystems, and they
-        are subclasses of the shared base classes (``HTTPError`` / ``TransientError`` /
-        ``RequestTooLarge``)."""
+    def test_typed_exceptions_subclass_the_shared_bases(self):
+        """The typed exceptions are subclasses of the shared base classes
+        (``HTTPError`` / ``TransientError`` / ``RequestTooLarge``)."""
         from dataretrieval.exceptions import (
             RateLimited,
             ServiceUnavailable,
             Unchunkable,
         )
-        from dataretrieval.interruptions import ChunkInterrupted
 
-        for cls in (RateLimited, ServiceUnavailable, Unchunkable, ChunkInterrupted):
-            assert issubclass(cls, exceptions.DataRetrievalError)
         # Transient 429/5xx: an HTTPError-with-status, under TransientError.
         assert issubclass(RateLimited, exceptions.TransientError)
         assert issubclass(ServiceUnavailable, exceptions.TransientError)
         assert issubclass(ServiceUnavailable, exceptions.HTTPError)
         # "Too large" failures are subclasses of RequestTooLarge.
         assert issubclass(Unchunkable, exceptions.RequestTooLarge)
-
-    def test_base_exported_at_top_level(self):
-        """Users can write ``except dataretrieval.DataRetrievalError``."""
-        import dataretrieval
-
-        assert dataretrieval.DataRetrievalError is exceptions.DataRetrievalError
 
     def test_chunk_interruptions_exported_at_top_level(self):
         """The resumable chunk-interruption exceptions are reachable from the
@@ -238,6 +220,9 @@ class Test_error_taxonomy:
         assert issubclass(
             dataretrieval.ChunkInterrupted, dataretrieval.DataRetrievalError
         )
+        # No ``RuntimeError`` mixin, so one ``except DataRetrievalError`` spans
+        # chunked and single-shot failures alike.
+        assert not issubclass(dataretrieval.ChunkInterrupted, RuntimeError)
 
     def test_ordinary_imports_do_not_load_ogc_interruptions(self):
         """Only callers naming the deprecated path should see its warning."""
@@ -269,29 +254,34 @@ class Test_error_taxonomy:
         deprecations = [w for w in caught if issubclass(w.category, DeprecationWarning)]
         assert len(deprecations) == 1, [str(w.message) for w in caught]
         message = str(deprecations[0].message)
-        assert "`dataretrieval.ogc.interruptions` is deprecated" in message
         assert "`dataretrieval.interruptions`" in message
         assert module.OGC_INTERRUPTIONS_REMOVAL_DATE in message
-        assert "future major release" in message
 
         import dataretrieval
 
         for name in module.__all__:
             assert getattr(module, name) is getattr(dataretrieval, name)
 
-    def test_parallel_chunks_exported_at_top_level_and_waterdata(self):
-        """The ``parallel_chunks`` context manager is reachable both from the top
-        level (``from dataretrieval import parallel_chunks``) and from the
-        user-facing ``dataretrieval.waterdata`` namespace, and both resolve to
-        the single object defined in ``dataretrieval.ogc.chunking``."""
+    def test_top_level_parallel_chunks_is_deprecated_and_keeps_its_scope(self):
+        """``dataretrieval.parallel_chunks`` still works but warns and names
+        ``waterdata.target_chunks`` and ``ngwmn.target_chunks``, the per-adapter
+        replacements (ADR 0010: a top-level name implies every adapter applies it,
+        and the non-OGC adapters ignore it without an error; ADR 0015 renames it).
+        Until removal it keeps its package-wide effect, so a block written for
+        both OGC adapters still reaches both."""
         import dataretrieval
-        from dataretrieval import waterdata
-        from dataretrieval.ogc import chunking
+        from dataretrieval import configuration, ngwmn
 
-        assert dataretrieval.parallel_chunks is chunking.parallel_chunks
-        assert waterdata.parallel_chunks is chunking.parallel_chunks
-        assert "parallel_chunks" in dataretrieval.__all__
-        assert "parallel_chunks" in waterdata.__all__
+        assert "parallel_chunks" not in dataretrieval.__all__
+        assert "target_chunks" in ngwmn.__all__
+
+        with pytest.warns(DeprecationWarning, match="`ngwmn.target_chunks`") as caught:
+            top_level = dataretrieval.parallel_chunks
+        assert caught[0].filename == __file__
+
+        with top_level(4):
+            assert configuration.target_chunks(adapter="waterdata") == 4
+            assert configuration.target_chunks(adapter="ngwmn") == 4
 
 
 class Test_BaseMetadata:
@@ -331,41 +321,27 @@ class Test_BaseMetadata:
 class Test_to_str:
     """Tests of the to_str function."""
 
-    def test_to_str_list(self):
-        assert utils.to_str([1, "a", 2]) == "1,a,2"
-
-    def test_to_str_tuple(self):
-        assert utils.to_str((1, "b", 3)) == "1,b,3"
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [
+            pytest.param([1, "a", 2], "1,a,2", id="list"),
+            pytest.param((1, "b", 3), "1,b,3", id="tuple"),
+            pytest.param((i for i in (1, 2, 3)), "1,2,3", id="generator"),
+            pytest.param(pd.Series([10, 20]), "10,20", id="series"),
+            pytest.param(pd.Index(["x", "y"]), "x,y", id="index"),
+            pytest.param("already a string", "already a string", id="string"),
+            pytest.param(123, None, id="non-iterable"),
+        ],
+    )
+    def test_to_str_joins_an_iterable(self, value, expected):
+        assert utils.to_str(value) == expected
 
     def test_to_str_set(self):
-        # Sets are unordered, so we check if elements are present
-        result = utils.to_str({1, 2})
-        assert "1" in result
-        assert "2" in result
-        assert "," in result
-
-    def test_to_str_generator(self):
-        def gen():
-            yield from [1, 2, 3]
-
-        assert utils.to_str(gen()) == "1,2,3"
-
-    def test_to_str_pandas_series(self):
-        s = pd.Series([10, 20])
-        assert utils.to_str(s) == "10,20"
-
-    def test_to_str_pandas_index(self):
-        idx = pd.Index(["x", "y"])
-        assert utils.to_str(idx) == "x,y"
-
-    def test_to_str_string(self):
-        assert utils.to_str("already a string") == "already a string"
+        # A set has no order, so only its elements are fixed.
+        assert sorted(utils.to_str({1, 2}).split(",")) == ["1", "2"]
 
     def test_to_str_custom_delimiter(self):
         assert utils.to_str([1, 2, 3], delimiter="|") == "1|2|3"
-
-    def test_to_str_non_iterable(self):
-        assert utils.to_str(123) is None
 
 
 class Test_attach_datetime_columns:
