@@ -1432,9 +1432,9 @@ def test_a_code_base_url_redirects_the_adapters_requests(httpx_mock):
 
     streamstats_mirror = "https://mirror.example/streamstats"
     with dataretrieval.configure(StreamstatsConfiguration(base_url=streamstats_mirror)):
-        streamstats.download_workspace("workspace-id")
+        streamstats.get_watershed("NY", -74.524, 43.939)
     assert str(httpx_mock.get_requests()[-1].url).startswith(
-        f"{streamstats_mirror}/download"
+        f"{streamstats_mirror}/ss-delineate/v1/delineate/sshydro/NY"
     )
 
 

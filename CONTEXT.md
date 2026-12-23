@@ -296,8 +296,10 @@ CQL2, which render dates date-only, which columns to coerce and sort by. An
 adapter supplies one and the shared code reads it, so protocol code
 names no service.
 
-**Single-shot adapter**: An adapter whose query is always exactly one request:
-WQP, NLDI, and StreamStats. Nothing divides and nothing
+**Single-shot adapter**: An adapter whose call sends its requests one at a
+time: WQP, NLDI, and StreamStats. A call sends one request, except
+`streamstats.get_watershed(format="object")`, which sends a second request
+built from the response to the first. Nothing divides and nothing
 distributes, so `concurrency` and `target_chunks` are not part of its
 vocabulary. NWDC is not one: its query fans out per location even though it
 never chunks by bytes.

@@ -301,8 +301,8 @@ def test_resolver_failure_found_past_an_unrelated_explicit_cause() -> None:
 def test_retryable_statuses_are_per_adapter() -> None:
     """A 500 means different things to different services, so the set differs.
 
-    WQP responds to an over-large query with a 500 and StreamStats responds to
-    out-of-network coordinates with one, so re-sending can never help there. The Water
+    WQP responds to an over-large query with a 500 and StreamStats responds to an
+    unknown region code with one, so re-sending can never help there. The Water
     Data OGC API is a query interface where a 500 is a transient upstream failure, so
     the chunker keeps retrying those. Applying WQP's rationale to it would drop retries
     the chunked getters have always had.
