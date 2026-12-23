@@ -18,13 +18,20 @@ import pytest
 
 import dataretrieval
 from dataretrieval import _configuration_core as _core
-from dataretrieval import configuration, ngwmn, streamstats, waterdata
+from dataretrieval import (
+    configuration,
+    credentials,
+    ngwmn,
+    streamstats,
+    waterdata,
+)
 from dataretrieval.configuration import Configuration
 from dataretrieval.ngwmn import NgwmnConfiguration
 from dataretrieval.nwdc import DEFAULT_CONCURRENT_REQUESTS, NwdcConfiguration
 from dataretrieval.streamstats import StreamstatsConfiguration
 from dataretrieval.utils import _default_headers
 from dataretrieval.waterdata import WaterdataConfiguration
+from dataretrieval.waterdata.endpoints import ratings_catalog_url
 from dataretrieval.wqp import WqpConfiguration
 
 _WATERDATA_HOST = "https://api.waterdata.usgs.gov"
@@ -272,13 +279,13 @@ def test_named_profile_is_selected_in_code(config_file):
     config_file(
         'api_key = "shared"\nconcurrency = 4\n\n'
         "[waterdata]\nretries = 2\n\n"
-        '[waterdata.bulk]\nconcurrency = "unbounded"\n'
+        '[waterdata.large]\nconcurrency = "unbounded"\n'
     )
 
     # Unused until selected: the file alone changes nothing about concurrency.
     assert configuration.concurrency(adapter="waterdata") == 4
 
-    with dataretrieval.configure(WaterdataConfiguration.load("bulk")):
+    with dataretrieval.configure(WaterdataConfiguration.load("large")):
         assert configuration.concurrency(adapter="waterdata") is None  # the profile
         assert configuration.retries(adapter="waterdata") == 2  # default profile
         assert configuration.api_key() == "shared"  # package-wide, from the file
@@ -305,7 +312,7 @@ def test_a_code_selected_profile_outranks_the_environment(config_file, monkeypat
 def test_several_named_profiles_are_selected_independently(config_file):
     """One block, two adapters, a different named profile for each."""
     config_file(
-        "[waterdata.bulk]\nconcurrency = 32\n\n"
+        "[waterdata.large]\nconcurrency = 32\n\n"
         "[waterdata.polite]\nconcurrency = 2\n\n"
         "[ngwmn.gentle]\nconcurrency = 4\n"
     )
@@ -326,10 +333,10 @@ def test_a_named_profile_layers_per_key_over_the_rungs_below(config_file):
     config_file(
         "concurrency = 16\nretries = 3\nstall_timeout = 30\n\n"
         "[waterdata]\nretries = 2\n\n"
-        '[waterdata.bulk]\nconcurrency = "unbounded"\ntarget_chunks = 8\n'
+        '[waterdata.large]\nconcurrency = "unbounded"\ntarget_chunks = 8\n'
     )
 
-    with dataretrieval.configure(WaterdataConfiguration.load("bulk")):
+    with dataretrieval.configure(WaterdataConfiguration.load("large")):
         # the profile, over a package-wide key it names...
         assert configuration.concurrency(adapter="waterdata") is None
         # ...the default profile, over a package-wide key the profile does not name...
@@ -377,27 +384,27 @@ def test_adding_a_named_profile_changes_nothing_until_it_is_selected(config_file
     before = _resolved_settings()
 
     config_file(
-        shared + '\n[waterdata.bulk]\nconcurrency = "unbounded"\n'
+        shared + '\n[waterdata.large]\nconcurrency = "unbounded"\n'
         "retries = 9\ntarget_chunks = 8\nstall_timeout = 5\n"
     )
     assert _resolved_settings() == before
 
     # ...and the profile does enter the chain once it is named in code, so the
     # comparison above is inertness rather than a profile nothing can select.
-    with dataretrieval.configure(WaterdataConfiguration.load("bulk")):
+    with dataretrieval.configure(WaterdataConfiguration.load("large")):
         assert configuration.target_chunks(adapter="waterdata") == 8
 
 
 def test_a_named_profile_cannot_hold_a_nested_table(config_file):
-    """``[waterdata.bulk.ngwmn]`` is the retired shape, not a deeper profile.
+    """``[waterdata.large.ngwmn]`` is the retired shape, not a deeper profile.
 
     A profile contains settings for the one adapter it belongs to, so a table inside
     one has no meaning. Rejected rather than skipped: dropping it without an error would
     leave the author believing they had tuned NGWMN.
     """
     config_file(
-        "[waterdata.bulk]\ntarget_chunks = 8\n\n"
-        "[waterdata.bulk.ngwmn]\nconcurrency = 2\n"
+        "[waterdata.large]\ntarget_chunks = 8\n\n"
+        "[waterdata.large.ngwmn]\nconcurrency = 2\n"
     )
 
     # Still unread, like every other problem inside an unselected profile: an
@@ -408,9 +415,9 @@ def test_a_named_profile_cannot_hold_a_nested_table(config_file):
     )
 
     with pytest.raises(
-        configuration.ConfigurationError, match=r"\[waterdata\.bulk\.ngwmn\]"
+        configuration.ConfigurationError, match=r"\[waterdata\.large\.ngwmn\]"
     ):
-        WaterdataConfiguration.load("bulk")
+        WaterdataConfiguration.load("large")
 
 
 def test_loading_an_undefined_profile_raises(config_file):
@@ -423,22 +430,22 @@ def test_loading_an_undefined_profile_raises(config_file):
     """
     config_file(
         "[waterdata]\nconcurrency = 4\n\n"
-        "[waterdata.bulk]\nretries = 8\n\n"
+        "[waterdata.large]\nretries = 8\n\n"
         "[waterdata.polite]\nretries = 1\n\n"
         "[ngwmn.gentle]\nconcurrency = 2\n"
     )
     with pytest.raises(configuration.ConfigurationError) as excinfo:
-        WaterdataConfiguration.load("bluk")
+        WaterdataConfiguration.load("lrage")
     message = str(excinfo.value)
-    assert "no [waterdata.bluk]" in message
-    assert "bulk, polite" in message
+    assert "no [waterdata.lrage]" in message
+    assert "large, polite" in message
     assert "gentle" not in message
 
     # An adapter with no profiles is listed as "none"; a message ending after the
     # colon would read as truncated.
     config_file("[waterdata]\nconcurrency = 4\n")
     with pytest.raises(configuration.ConfigurationError, match="waterdata: none"):
-        WaterdataConfiguration.load("bulk")
+        WaterdataConfiguration.load("large")
 
 
 def test_loading_a_profile_with_no_file_says_so(tmp_path, monkeypatch):
@@ -452,9 +459,9 @@ def test_loading_a_profile_with_no_file_says_so(tmp_path, monkeypatch):
 
 def test_the_package_wide_configuration_has_no_profiles(config_file):
     """A profile belongs to one adapter, so ``Configuration`` cannot name one."""
-    config_file("[waterdata.bulk]\nconcurrency = 8\n")
+    config_file("[waterdata.large]\nconcurrency = 8\n")
     with pytest.raises(configuration.ConfigurationError, match="package-wide"):
-        Configuration.load("bulk")
+        Configuration.load("large")
 
 
 def test_malformed_file_raises_pointing_at_the_file(config_file):
@@ -510,8 +517,8 @@ def test_unknown_setting_warns_but_is_ignored(config_file):
 
 
 def test_unknown_table_raises(config_file):
-    """A profile written as ``[bulk]`` instead of ``[waterdata.bulk]``."""
-    config_file("[bulk]\nconcurrency = 4\n")
+    """A profile written as ``[large]`` instead of ``[waterdata.large]``."""
+    config_file("[large]\nconcurrency = 4\n")
     with pytest.raises(configuration.ConfigurationError, match="unknown table"):
         configuration.concurrency()
 
@@ -522,7 +529,7 @@ def test_the_retired_profiles_table_names_its_replacement(config_file):
     The generic "unknown table" message would leave its author looking for a
     typo in a table spelled exactly as they had been told to spell it.
     """
-    config_file("[profiles.bulk]\nconcurrency = 4\n")
+    config_file("[profiles.large]\nconcurrency = 4\n")
     with pytest.raises(
         configuration.ConfigurationError, match=r"\[<adapter>\.<name>\]"
     ):
@@ -537,8 +544,8 @@ def test_the_retired_profile_environment_variable_is_ignored(config_file, monkey
     and able to switch every service at once. Reading it under the new grammar would
     restore what the grammar removed.
     """
-    config_file('concurrency = 4\n\n[waterdata.bulk]\nconcurrency = "unbounded"\n')
-    monkeypatch.setenv("DATARETRIEVAL_PROFILE", "bulk")
+    config_file('concurrency = 4\n\n[waterdata.large]\nconcurrency = "unbounded"\n')
+    monkeypatch.setenv("DATARETRIEVAL_PROFILE", "large")
 
     assert configuration.concurrency(adapter="waterdata") == 4
     assert "DATARETRIEVAL_PROFILE" not in configuration.ENV_VARS.values()
@@ -614,6 +621,18 @@ def test_relative_config_path_follows_the_working_directory(tmp_path, monkeypatc
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX file modes")
+def test_world_readable_file_with_a_stac_key_warns(tmp_path, monkeypatch):
+    path = tmp_path / "config.toml"
+    path.write_text('stac_api_key = "secret"\n')
+    path.chmod(0o644)
+    monkeypatch.setenv(configuration.CONFIG_PATH_ENV, str(path))
+    monkeypatch.delenv("STAC_USGS_PAT", raising=False)
+    configuration._reset_file_cache()
+    with pytest.warns(UserWarning, match="readable by other users"):
+        assert configuration.stac_api_key() == "secret"
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX file modes")
 def test_permission_change_is_checked_on_cached_file(config_file):
     path = config_file('api_key = "secret"\n')
     assert configuration.api_key() == "secret"
@@ -642,6 +661,80 @@ def test_api_key_is_stripped_and_blank_means_none(monkeypatch):
     assert configuration.api_key() == "key-with-newline"
     monkeypatch.setenv("API_USGS_PAT", "   ")
     assert configuration.api_key() is None
+
+
+def test_stac_api_key_comes_from_the_environment_the_file_or_a_block(
+    config_file, monkeypatch
+):
+    monkeypatch.delenv("STAC_USGS_PAT", raising=False)
+    assert configuration.stac_api_key() is None
+    config_file('stac_api_key = "file-key"\n')
+    assert configuration.stac_api_key() == "file-key"
+    monkeypatch.setenv("STAC_USGS_PAT", "  env-key\n")
+    assert configuration.stac_api_key() == "env-key"
+    with dataretrieval.configure(Configuration(stac_api_key="block-key")):
+        assert configuration.stac_api_key() == "block-key"
+
+
+@pytest.mark.parametrize(
+    ("path", "expected"),
+    [
+        ("/stac-files/daily/USGS-01/USGS-01.parquet", "files"),
+        ("/stac-files/ratings/USGS.01104475.exsa.rdb", "files"),
+        ("/stacks/v0/search", "main"),
+        ("/ogcapi/v0/collections/daily/items", "main"),
+    ],
+)
+def test_only_file_and_catalog_requests_are_sent_the_stac_api_key(path, expected):
+    """The service counts requests per key, so the files path gets its own count."""
+    url = f"https://api.waterdata.usgs.gov{path}"
+    with dataretrieval.configure(Configuration(api_key="main", stac_api_key="files")):
+        assert _default_headers(url)["X-Api-Key"] == expected
+    # Without a second key, the files use the first.
+    with dataretrieval.configure(Configuration(api_key="main")):
+        assert _default_headers(url)["X-Api-Key"] == "main"
+
+
+def test_catalog_searches_are_sent_the_stac_api_key():
+    """The key follows the catalog endpoint, wherever it is defined."""
+    url = f"{ratings_catalog_url()}/search"
+    with dataretrieval.configure(Configuration(api_key="main", stac_api_key="files")):
+        assert _default_headers(url)["X-Api-Key"] == "files"
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://example.com/stac-files/a.parquet",
+        "https://example.com/stac/v0/search",
+        "https://example.com/ogcapi/v0/collections/daily/items",
+        "http://api.waterdata.usgs.gov/stac/v0/search",
+    ],
+)
+def test_no_key_is_sent_to_another_host(url):
+    """``credentials.api_key`` checks the host itself, so a caller that skips
+    ``accepts_api_key`` still gets no key for another host."""
+    with dataretrieval.configure(Configuration(api_key="main", stac_api_key="files")):
+        assert credentials.api_key(url) is None
+        assert "X-Api-Key" not in _default_headers(url)
+
+
+def test_a_message_names_the_stac_key_only_where_it_is_sent():
+    """The lookup that sends a key and the message that names one agree on the host."""
+    assert "STAC_USGS_PAT" in credentials.key_variables(
+        "https://api.waterdata.usgs.gov/stac/v0/search"
+    )
+    assert "STAC_USGS_PAT" not in credentials.key_variables(
+        "https://example.com/stac/v0/search"
+    )
+
+
+def test_show_configuration_reports_the_stac_key_without_its_value():
+    out = io.StringIO()
+    with dataretrieval.configure(Configuration(stac_api_key="do-not-print")):
+        dataretrieval.show_configuration(stream=out)
+    assert "do-not-print" not in out.getvalue()
+    assert re.search(r"stac_api_key\s+<set>", out.getvalue())
 
 
 @pytest.mark.parametrize(
@@ -899,8 +992,8 @@ def test_top_level_target_chunks_warns(config_file):
 
 
 def test_target_chunks_in_a_named_profile_does_not_warn(config_file, recwarn):
-    config_file("[waterdata.bulk]\ntarget_chunks = 8\n")
-    with dataretrieval.configure(WaterdataConfiguration.load("bulk")):
+    config_file("[waterdata.large]\ntarget_chunks = 8\n")
+    with dataretrieval.configure(WaterdataConfiguration.load("large")):
         assert configuration.target_chunks(adapter="waterdata") == 8
     assert not [w for w in recwarn if "target_chunks" in str(w.message)]
 
@@ -926,11 +1019,11 @@ def test_both_chunk_keywords_raise_type_error():
 
 
 def test_parallel_chunks_file_key_warns_and_resolves(config_file):
-    config_file("[waterdata.bulk]\nparallel_chunks = 8\n")
+    config_file("[waterdata.large]\nparallel_chunks = 8\n")
     with pytest.warns(
-        DeprecationWarning, match="'parallel_chunks' at \\[waterdata.bulk\\]"
+        DeprecationWarning, match="'parallel_chunks' at \\[waterdata.large\\]"
     ):
-        profile = WaterdataConfiguration.load("bulk")
+        profile = WaterdataConfiguration.load("large")
     assert profile.values() == {"target_chunks": 8}
     with dataretrieval.configure(profile):
         assert configuration.target_chunks(adapter="waterdata") == 8
@@ -1697,10 +1790,10 @@ def test_load_returns_an_instance_carrying_only_the_profiles_keys(config_file):
     config_file(
         "concurrency = 16\n\n"
         "[waterdata]\nretries = 2\n\n"
-        '[waterdata.bulk]\nconcurrency = "unbounded"\ntarget_chunks = 8\n'
+        '[waterdata.large]\nconcurrency = "unbounded"\ntarget_chunks = 8\n'
     )
 
-    loaded = WaterdataConfiguration.load("bulk")
+    loaded = WaterdataConfiguration.load("large")
 
     assert isinstance(loaded, WaterdataConfiguration)
     assert loaded.values() == {"concurrency": "unbounded", "target_chunks": 8}
@@ -1722,7 +1815,7 @@ _SAMPLE_FILE = (
     "concurrency = 16\n"
     "\n[ngwmn]\n"
     "concurrency = 4\n"
-    "\n[waterdata.bulk]\n"
+    "\n[waterdata.large]\n"
     "target_chunks = 8\n"
 )
 
@@ -1733,7 +1826,7 @@ _SAMPLE_PATH = "/home/u/.dataretrieval/config.toml"
 
 #: The two lines above the captured output in both samples.
 _SAMPLE_PROMPT = (
-    '>>> with dataretrieval.configure(WaterdataConfiguration.load("bulk")):\n'
+    '>>> with dataretrieval.configure(WaterdataConfiguration.load("large")):\n'
     "...     dataretrieval.show_configuration()"
 )
 
@@ -1748,7 +1841,7 @@ def _documented_sample() -> str:
 def test_show_configuration_names_the_profile_a_value_came_from(config_file):
     """A value from a profile is reported with that profile.
 
-    ``WaterdataConfiguration.load("bulk")`` and ``WaterdataConfiguration(...)``
+    ``WaterdataConfiguration.load("large")`` and ``WaterdataConfiguration(...)``
     enter the chain the same way and are indistinguishable once their
     values are in the block, so a report that said only ``configure() block``
     left a caller who selected a profile they did not intend (or who had
@@ -1756,13 +1849,13 @@ def test_show_configuration_names_the_profile_a_value_came_from(config_file):
     label is the table's own name, so it can be searched for in the file that
     defines it.
     """
-    config_file("[waterdata.bulk]\nconcurrency = 6\n")
+    config_file("[waterdata.large]\nconcurrency = 6\n")
     out = io.StringIO()
 
-    with dataretrieval.configure(WaterdataConfiguration.load("bulk")):
+    with dataretrieval.configure(WaterdataConfiguration.load("large")):
         dataretrieval.show_configuration(stream=out)
 
-    assert "configure() block [waterdata.bulk]" in out.getvalue()
+    assert "configure() block [waterdata.large]" in out.getvalue()
 
     # A configuration written in code has no profile to name, so it names its
     # adapter alone, and the package-wide one narrows to nothing, so it names
@@ -1777,7 +1870,7 @@ def test_show_configuration_names_the_profile_a_value_came_from(config_file):
     assert "configure() block [waterdata]" in text
     # The file still *defines* the profile, so it is still listed as available;
     # what must not happen is a value being attributed to it.
-    assert "configure() block [waterdata.bulk]" not in text
+    assert "configure() block [waterdata.large]" not in text
     retries_row = next(line for line in text.splitlines() if line.startswith("retries"))
     assert retries_row.endswith("configure() block")
 
@@ -1801,7 +1894,7 @@ def test_show_configuration_lists_the_profiles_the_file_defines(
     config_file(
         "[ngwmn]\nconcurrency = 4\n\n"
         "[ngwmn.gentle]\nconcurrency = 2\n\n"
-        "[waterdata.bulk]\ntarget_chunks = 8\n\n"
+        "[waterdata.large]\ntarget_chunks = 8\n\n"
         "[nldi.gentle]\nretries = 1\n"
     )
     out = io.StringIO()
@@ -1810,7 +1903,7 @@ def test_show_configuration_lists_the_profiles_the_file_defines(
     text = out.getvalue()
     listed = text.split("profiles in the file: ", 1)[1].splitlines()[0]
 
-    assert listed == "[waterdata.bulk], [ngwmn.gentle], [nldi.gentle]"
+    assert listed == "[waterdata.large], [ngwmn.gentle], [nldi.gentle]"
     # The adapter's *default* profile is not a named one: it is always in
     # effect and already shows up as a source, so listing it here adds nothing.
     assert "[ngwmn]" not in listed
@@ -1874,7 +1967,7 @@ def test_show_configuration_sample_output_is_current(config_file, monkeypatch):
     monkeypatch.delitem(configuration._REGISTRY, "nldi", raising=False)
 
     out = io.StringIO()
-    with dataretrieval.configure(WaterdataConfiguration.load("bulk")):
+    with dataretrieval.configure(WaterdataConfiguration.load("large")):
         dataretrieval.show_configuration(stream=out)
     actual = out.getvalue().replace(str(path), _SAMPLE_PATH).strip("\n")
 
@@ -1907,7 +2000,7 @@ def test_show_configuration_survives_a_malformed_profile(config_file):
     needs it.
     """
     config_file(
-        '[waterdata.bulk]\nconcurrency = "nope"\n\n'
+        '[waterdata.large]\nconcurrency = "nope"\n\n'
         "[ngwmn.gentle]\n\n[ngwmn.gentle.nested]\nconcurrency = 2\n"
     )
     out = io.StringIO()
@@ -1915,10 +2008,10 @@ def test_show_configuration_survives_a_malformed_profile(config_file):
     dataretrieval.show_configuration(stream=out)  # must not raise
 
     listed = out.getvalue().split("profiles in the file: ", 1)[1].splitlines()[0]
-    assert listed == "[waterdata.bulk], [ngwmn.gentle]"
+    assert listed == "[waterdata.large], [ngwmn.gentle]"
     # Selecting one is where the grammar is checked, and it still is.
     with pytest.raises(configuration.ConfigurationError, match="integer"):
-        WaterdataConfiguration.load("bulk")
+        WaterdataConfiguration.load("large")
     with pytest.raises(configuration.ConfigurationError, match="contains a table"):
         NgwmnConfiguration.load("gentle")
 

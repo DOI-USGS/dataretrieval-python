@@ -226,6 +226,7 @@ def get_ogc_data(
     *,
     spatial: bool | None = None,
     api_version: str | None = None,
+    max_chunks: int | None = None,
 ) -> tuple[pd.DataFrame, BaseMetadata]:
     """Water-Data wrapper over :func:`~dataretrieval.ogc.get_ogc_data`.
 
@@ -261,6 +262,10 @@ def get_ogc_data(
         API version for this one request. ``None`` (the default) resolves it
         through the configuration chain. See
         :func:`~dataretrieval.waterdata.endpoints.ogc_api_url`.
+    max_chunks : int, optional
+        The chunk cap for this one query. ``None`` (the default) resolves it
+        through the configuration chain. See
+        :func:`~dataretrieval.ogc.get_ogc_data`.
 
     Returns
     -------
@@ -292,6 +297,7 @@ def get_ogc_data(
         # from ``base_url``: NGWMN is served from the same host, so a URL
         # does not distinguish the two adapters (ADR 0010).
         adapter="waterdata",
+        max_chunks=max_chunks,
     )
 
 

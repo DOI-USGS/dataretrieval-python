@@ -33,6 +33,7 @@ from dataretrieval.ogc.filters import (
     _is_chunkable,
     _split_top_level_or,
 )
+from dataretrieval.transport.http import _try_build
 
 # Any list-shaped kwarg with >1 element is chunked (comma-joined per sub-list in the
 # URL); ~90 OGC params qualify, so the few exceptions are denylisted rather than
@@ -89,36 +90,6 @@ def _request_bytes(req: httpx2.Request) -> int:
         support ``len()`` directly, so the str-coercion is required.
     """
     return len(str(req.url)) + len(req.content)
-
-
-def _try_build(
-    build_request: Callable[..., httpx2.Request],
-    args: dict[str, Any],
-) -> httpx2.Request | None:
-    """Attempt to construct a request, returning ``None`` on overflow.
-
-    ``httpx2.URL`` enforces a hard 64 KB cap per URL component and raises
-    ``httpx2.InvalidURL`` for anything bigger.  Both :func:`_safe_request_bytes` and
-    :class:`ChunkPlan`'s initial-request probe need this build-or-None step, so it is
-    defined here once.
-
-    Parameters
-    ----------
-    build_request : Callable[..., httpx2.Request]
-        Factory that turns a kwargs dict into a sized request.
-    args : dict[str, Any]
-        Per-chunk kwargs to pass through to ``build_request``.
-
-    Returns
-    -------
-    httpx2.Request or None
-        The built request, or ``None`` when construction raised
-        ``httpx2.InvalidURL``.
-    """
-    try:
-        return build_request(**args)
-    except httpx2.InvalidURL:
-        return None
 
 
 def _safe_request_bytes(

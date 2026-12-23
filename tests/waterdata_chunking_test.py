@@ -2245,6 +2245,29 @@ def test_target_chunks_supports_arbitrary_n(n):
     assert sum(calls) == 8
 
 
+@pytest.mark.parametrize(
+    ("max_chunks", "setting", "expected"),
+    [(4, 1, 4), (2, 4, 2), (None, 4, 4)],
+)
+def test_a_call_chunk_cap_takes_the_place_of_the_setting(max_chunks, setting, expected):
+    """A library function sets the chunk cap of its own call as an argument,
+    without entering the caller's configuration. ``None`` is the setting."""
+    calls: list[int] = []
+
+    @multi_value_chunked(build_request=_fake_build, url_limit=8000, adapter="waterdata")
+    async def fetch(args):
+        calls.append(len(args["monitoring_location_id"]))
+        return pd.DataFrame(), _quota_response(None)
+
+    with target_chunks(setting):
+        fetch(
+            {"monitoring_location_id": [f"S{i:02d}" for i in range(8)]},
+            max_chunks=max_chunks,
+        )
+    assert len(calls) == expected
+    assert sum(calls) == 8
+
+
 class TestSetResponseUrl:
     """The combined response reports the canonical URL, not the last
     chunk's. ``httpx2.Response`` resolves ``.url`` through its bound request,
