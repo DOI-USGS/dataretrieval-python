@@ -162,7 +162,7 @@ def query_api(
     request["convert_type"] = True
     request["filter"] = " OR ".join(clauses)
     request["filter_lang"] = "cql-text"
-    # The cap is the clause count and replaces the caller's ``parallel_chunks``.
+    # The cap is the clause count and replaces the caller's ``target_chunks``.
     # A list such as ``parameter_code`` takes its chunks from the same cap.
     return get_ogc_data(request, query.collection, max_chunks=len(clauses))
 

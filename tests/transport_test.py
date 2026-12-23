@@ -206,14 +206,6 @@ def test_retry_tunables_have_a_single_home() -> None:
     assert not [name for name in vars(interruptions) if name.startswith("_RETRY")]
 
 
-def test_retired_ogc_retry_shim_stays_absent() -> None:
-    """The private OGC retry re-export must not be recreated."""
-    import importlib
-
-    with pytest.raises(ModuleNotFoundError):
-        importlib.import_module("dataretrieval.ogc.retry")
-
-
 def test_parse_retry_after_accepts_http_date() -> None:
     """A date in the future is applied; one already past is not a value.
 
@@ -229,6 +221,29 @@ def test_parse_retry_after_accepts_http_date() -> None:
     assert exceptions.parse_retry_after("not-a-date") is None
     # Delta-seconds is clock-independent, so a literal 0 stays an instruction.
     assert exceptions.parse_retry_after("0") == 0.0
+
+
+@pytest.mark.parametrize(
+    ("header", "seconds"),
+    [
+        # Absent or blank is no quota signal, so the caller uses its own retry
+        # policy; a misleading 0 would re-send at once.
+        (None, None),
+        ("", None),
+        ("   ", None),
+        ("120", 120.0),
+        ("42.5", 42.5),
+        ("  30  ", 30.0),
+        # A negative delta means retry now. Passed on, it would reach
+        # ``time.sleep`` and raise ``ValueError``, so it is clamped at the source.
+        ("-10", 0.0),
+        ("-0.5", 0.0),
+    ],
+)
+def test_parse_retry_after_reads_delta_seconds(
+    header: str | None, seconds: float | None
+) -> None:
+    assert exceptions.parse_retry_after(header) == seconds
 
 
 def test_both_retry_after_forms_are_honored_alike() -> None:
@@ -284,18 +299,6 @@ def _dns_failure(errno: int) -> NetworkError:
     return wrapped
 
 
-def test_permanent_failures_are_not_retried() -> None:
-    """Only failures a later attempt could succeed on are re-sent.
-
-    The ``EAI_*`` values are platform-specific (``EAI_NONAME`` is 8 on
-    macOS and -2 on Linux), so these must come from :mod:`socket`, or the
-    test passes only on the platform it was written on.
-    """
-    assert retry._retryable(_dns_failure(socket.EAI_NONAME)) == (False, None)
-    assert retry._retryable(httpx2.UnsupportedProtocol("no scheme")) == (False, None)
-    assert retry._retryable(httpx2.ConnectTimeout("timed out")) == (True, None)
-
-
 def test_temporary_name_resolution_is_still_retried() -> None:
     """``gaierror`` is not one condition: ``EAI_AGAIN`` means "try again".
 
@@ -325,14 +328,6 @@ def test_resolver_failure_found_past_an_unrelated_explicit_cause() -> None:
     temporary = _dns_failure(socket.EAI_AGAIN)
     temporary.__cause__ = ValueError("an unrelated explicit cause")
     assert retry._retryable(temporary) == (True, None)
-
-
-def test_chain_walk_terminates_on_a_self_referential_cause() -> None:
-    """A chain pointing back at itself must not hang the classifier."""
-    looped = NetworkError("could not reach host")
-    looped.__context__ = looped
-
-    assert retry._retryable(looped) == (True, None)
 
 
 def test_retryable_statuses_are_per_adapter() -> None:

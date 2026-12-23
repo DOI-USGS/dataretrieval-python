@@ -681,14 +681,14 @@ def test_catalog_searches_for_many_locations_are_chunked(httpx_mock, ogc):
 
 def _change_query(mp, n_changing, n_missing=0):
     """The clauses ``query_api`` sends, the chunk cap it asks for, and the
-    ``parallel_chunks`` setting in effect during the request."""
+    ``target_chunks`` setting in effect during the request."""
     day = pd.Timestamp("2026-11-21 04:00", tz="UTC")
     cutoffs = {f"USGS-{i:08d}": day for i in range(n_changing)}
     missing = {f"USGS-9{i:07d}" for i in range(n_missing)}
     sent = []
 
     def get(request, collection, *, max_chunks=None):
-        setting = configuration.parallel_chunks(adapter="waterdata")
+        setting = configuration.target_chunks(adapter="waterdata")
         sent.append((request, max_chunks, setting))
         return pd.DataFrame(), None
 
@@ -726,8 +726,8 @@ def test_a_change_query_is_one_request_per_clause(
 
 def test_a_change_query_does_not_write_on_the_callers_configuration(monkeypatch):
     """The chunk cap is an argument of the one call. A ``configure()`` block
-    for it would outrank the caller's own ``parallel_chunks``."""
-    with dataretrieval.configure(waterdata.WaterdataConfiguration(parallel_chunks=3)):
+    for it would outrank the caller's own ``target_chunks``."""
+    with dataretrieval.configure(waterdata.WaterdataConfiguration(target_chunks=3)):
         _, _, setting = _change_query(monkeypatch, 40)
 
     assert setting == 3
@@ -788,13 +788,13 @@ def test_a_change_query_reaches_the_api_as_one_request_per_clause(httpx_mock):
     assert sorted(f.count("'USGS-") for f in filters) == [1, 1]
 
 
-def test_a_callers_parallel_chunks_does_not_split_a_change_query_further(httpx_mock):
+def test_a_callers_target_chunks_does_not_split_a_change_query_further(httpx_mock):
     """The change query is sized by its clauses. A larger setting would split
     it on ``parameter_code`` too, into more requests than clauses."""
     sites = _two_files_with_different_cutoffs(httpx_mock)
     httpx_mock.add_response(url=ITEMS_RE, json=_changed(sites[0]))
 
-    with waterdata.parallel_chunks(8):
+    with waterdata.target_chunks(8):
         bulk.get_daily(sites, parameter_code=["00060", "00065"], skip_geometry=True)
 
     assert len(_change_requests(httpx_mock)) == 2

@@ -273,10 +273,10 @@ def get_ogc_data(
     adapter : str, optional
         The settings table the call reads (ADR 0010).
     max_chunks : int, optional
-        The chunk cap for this one query, in place of the ``parallel_chunks``
+        The chunk cap for this one query, in place of the ``target_chunks``
         setting. ``None`` (the default) resolves it through the configuration
         chain. For an adapter function that sizes its own query; setting
-        ``parallel_chunks`` in a ``configure()`` block for it would outrank the
+        ``target_chunks`` in a ``configure()`` block for it would outrank the
         caller's setting.
 
     Returns
@@ -295,7 +295,7 @@ def get_ogc_data(
     # Enforce a positive integer before any request: a float (even ``10.0``) or
     # ``bool`` would pass a bare ``< 1`` check and then raise an unclear
     # ``TypeError`` from ``pd.DataFrame.head`` after the HTTP requests have
-    # already been sent. Shared with ``parallel_chunks(n)`` via the helper.
+    # already been sent. Shared with ``target_chunks(n)`` via the helper.
     if max_rows is not None:
         _require_positive_int(max_rows, "max_rows")
 

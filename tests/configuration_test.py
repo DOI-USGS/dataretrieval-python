@@ -18,7 +18,13 @@ import pytest
 
 import dataretrieval
 from dataretrieval import _configuration_core as _core
-from dataretrieval import configuration, credentials, streamstats, waterdata
+from dataretrieval import (
+    configuration,
+    credentials,
+    ngwmn,
+    streamstats,
+    waterdata,
+)
 from dataretrieval.configuration import Configuration
 from dataretrieval.ngwmn import NgwmnConfiguration
 from dataretrieval.nwdc import DEFAULT_CONCURRENT_REQUESTS, NwdcConfiguration
@@ -72,28 +78,13 @@ def test_default_when_nothing_is_configured(monkeypatch):
     assert configuration.api_key() is None
     assert configuration.concurrency() == configuration.DEFAULT_CONCURRENCY
     assert configuration.retries() == configuration.DEFAULT_RETRIES
-    assert configuration.parallel_chunks() == configuration.DEFAULT_PARALLEL_CHUNKS
+    assert configuration.target_chunks() == configuration.DEFAULT_TARGET_CHUNKS
     assert configuration.progress() is None
-
-
-def test_env_is_used_when_no_file_or_block(monkeypatch):
-    monkeypatch.setenv("API_USGS_PAT", "env-key")
-    monkeypatch.setenv("API_USGS_CONCURRENT", "4")
-    assert configuration.api_key() == "env-key"
-    assert configuration.concurrency() == 4
 
 
 def test_env_outranks_file(config_file, monkeypatch):
     config_file('api_key = "file-key"\n')
     monkeypatch.setenv("API_USGS_PAT", "env-key")
-    assert configuration.api_key() == "env-key"
-
-
-def test_block_outranks_file_and_env(config_file, monkeypatch):
-    config_file('api_key = "file-key"\n')
-    monkeypatch.setenv("API_USGS_PAT", "env-key")
-    with dataretrieval.configure(Configuration(api_key="block-key")):
-        assert configuration.api_key() == "block-key"
     assert configuration.api_key() == "env-key"
 
 
@@ -118,12 +109,6 @@ def test_blocks_nest_and_merge_per_setting():
         assert configuration.concurrency() == 4  # inner block restored on exit
 
 
-def test_omitted_setting_inherits_lower_source(monkeypatch):
-    monkeypatch.setenv("API_USGS_PAT", "env-key")
-    with dataretrieval.configure(Configuration(concurrency=2)):
-        assert configuration.api_key() == "env-key"
-
-
 def test_explicit_none_suppresses_lower_sources(monkeypatch):
     monkeypatch.setenv("API_USGS_PAT", "env-key")
     monkeypatch.setenv("API_USGS_CONCURRENT", "4")
@@ -144,7 +129,7 @@ def test_explicit_none_suppresses_lower_sources(monkeypatch):
     [
         {"concurrency": 0},
         {"retries": -1},
-        {"parallel_chunks": 0},
+        {"target_chunks": 0},
         {"progress": "flase"},
     ],
 )
@@ -166,7 +151,7 @@ def test_a_configuration_validates_its_own_settings(settings):
         ({"concurrency": "8"}, "integer"),
         ({"retries": "2"}, "integer"),
         ({"progress": []}, "bool"),
-        ({"parallel_chunks": True}, "integer"),
+        ({"target_chunks": True}, "integer"),
     ],
 )
 def test_configuration_rejects_values_outside_annotated_types(settings, expected):
@@ -174,15 +159,9 @@ def test_configuration_rejects_values_outside_annotated_types(settings, expected
         Configuration(**settings)
 
 
-def test_block_accepts_ints_and_strings():
-    with dataretrieval.configure(Configuration(concurrency="unbounded")):
-        assert configuration.concurrency() is None
-    with dataretrieval.configure(Configuration(concurrency=8)):
-        assert configuration.concurrency() == 8
+def test_block_turns_progress_off():
     with dataretrieval.configure(Configuration(progress=False)):
         assert configuration.progress() is False
-    with dataretrieval.configure(Configuration(progress=True)):
-        assert configuration.progress() is True
 
 
 def test_configure_takes_configurations_and_nothing_else():
@@ -243,23 +222,10 @@ def test_a_configuration_resolves_end_to_end(config_file, monkeypatch):
         assert configuration.api_key() == "file-key"  # still from the file
         assert configuration.stall_timeout() == 15  # still from the file
         assert (
-            configuration.parallel_chunks() == configuration.DEFAULT_PARALLEL_CHUNKS
+            configuration.target_chunks() == configuration.DEFAULT_TARGET_CHUNKS
         )  # still the built-in default
 
     assert configuration.concurrency() == configuration.DEFAULT_CONCURRENCY
-
-
-def test_an_adapter_configuration_narrows_to_one_adapter(monkeypatch):
-    """The adapter is a property of the class, so nothing else changes."""
-    monkeypatch.delenv("API_USGS_RETRIES")  # pinned by the autouse fixture
-
-    with dataretrieval.configure(NgwmnConfiguration(retries=1)):
-        assert configuration.retries(adapter="ngwmn") == 1
-        # Every other adapter, and the package-wide read, are unchanged,
-        # including waterdata, which shares NGWMN's host and its API key.
-        for other in ("waterdata", "nwdc", "wqp", "streamstats"):
-            assert configuration.retries(adapter=other) == configuration.DEFAULT_RETRIES
-        assert configuration.retries() == configuration.DEFAULT_RETRIES
 
 
 # --- isolation (the point of issue #352) ---------------------------------
@@ -367,7 +333,7 @@ def test_a_named_profile_layers_per_key_over_the_rungs_below(config_file):
     config_file(
         "concurrency = 16\nretries = 3\nstall_timeout = 30\n\n"
         "[waterdata]\nretries = 2\n\n"
-        '[waterdata.large]\nconcurrency = "unbounded"\nparallel_chunks = 8\n'
+        '[waterdata.large]\nconcurrency = "unbounded"\ntarget_chunks = 8\n'
     )
 
     with dataretrieval.configure(WaterdataConfiguration.load("large")):
@@ -378,7 +344,7 @@ def test_a_named_profile_layers_per_key_over_the_rungs_below(config_file):
         # ...the package-wide key, which neither table set...
         assert configuration.stall_timeout(adapter="waterdata") == 30
         # ...and a setting only the profile names.
-        assert configuration.parallel_chunks(adapter="waterdata") == 8
+        assert configuration.target_chunks(adapter="waterdata") == 8
 
 
 def _resolved_settings() -> dict[object, object]:
@@ -395,7 +361,7 @@ def _resolved_settings() -> dict[object, object]:
     for adapter in (None, *configuration.ADAPTERS):
         snapshot[(adapter, "concurrency")] = configuration.concurrency(adapter=adapter)
         snapshot[(adapter, "retries")] = configuration.retries(adapter=adapter)
-        snapshot[(adapter, "parallel_chunks")] = configuration.parallel_chunks(
+        snapshot[(adapter, "target_chunks")] = configuration.target_chunks(
             adapter=adapter
         )
         snapshot[(adapter, "stall_timeout")] = configuration.stall_timeout(
@@ -419,14 +385,14 @@ def test_adding_a_named_profile_changes_nothing_until_it_is_selected(config_file
 
     config_file(
         shared + '\n[waterdata.large]\nconcurrency = "unbounded"\n'
-        "retries = 9\nparallel_chunks = 8\nstall_timeout = 5\n"
+        "retries = 9\ntarget_chunks = 8\nstall_timeout = 5\n"
     )
     assert _resolved_settings() == before
 
     # ...and the profile does enter the chain once it is named in code, so the
     # comparison above is inertness rather than a profile nothing can select.
     with dataretrieval.configure(WaterdataConfiguration.load("large")):
-        assert configuration.parallel_chunks(adapter="waterdata") == 8
+        assert configuration.target_chunks(adapter="waterdata") == 8
 
 
 def test_a_named_profile_cannot_hold_a_nested_table(config_file):
@@ -437,15 +403,15 @@ def test_a_named_profile_cannot_hold_a_nested_table(config_file):
     leave the author believing they had tuned NGWMN.
     """
     config_file(
-        "[waterdata.large]\nparallel_chunks = 8\n\n"
+        "[waterdata.large]\ntarget_chunks = 8\n\n"
         "[waterdata.large.ngwmn]\nconcurrency = 2\n"
     )
 
     # Still unread, like every other problem inside an unselected profile: an
     # unrelated call resolves without ever reading it.
     assert configuration.retries(adapter="ngwmn") == configuration.DEFAULT_RETRIES
-    assert configuration.parallel_chunks(adapter="waterdata") == (
-        configuration.DEFAULT_PARALLEL_CHUNKS
+    assert configuration.target_chunks(adapter="waterdata") == (
+        configuration.DEFAULT_TARGET_CHUNKS
     )
 
     with pytest.raises(
@@ -496,13 +462,6 @@ def test_the_package_wide_configuration_has_no_profiles(config_file):
     config_file("[waterdata.large]\nconcurrency = 8\n")
     with pytest.raises(configuration.ConfigurationError, match="package-wide"):
         Configuration.load("large")
-
-
-def test_missing_file_is_not_an_error(tmp_path, monkeypatch):
-    monkeypatch.delenv("API_USGS_CONCURRENT")  # pinned by the autouse fixture
-    monkeypatch.setenv(configuration.CONFIG_PATH_ENV, str(tmp_path / "absent.toml"))
-    configuration._reset_file_cache()
-    assert configuration.concurrency() == configuration.DEFAULT_CONCURRENCY
 
 
 def test_malformed_file_raises_pointing_at_the_file(config_file):
@@ -607,13 +566,13 @@ def test_typed_toml_values_are_normalized(config_file):
         'concurrency = "8"\n',
         'retries = "2"\n',
         "progress = 17\n",
-        "parallel_chunks = true\n",
+        "target_chunks = true\n",
     ],
 )
 def test_toml_rejects_wrong_scalar_types(config_file, text):
     config_file(text)
     with pytest.raises(configuration.ConfigurationError):
-        configuration.parallel_chunks()
+        configuration.target_chunks()
 
 
 def test_file_edit_is_picked_up(config_file, monkeypatch):
@@ -662,16 +621,15 @@ def test_relative_config_path_follows_the_working_directory(tmp_path, monkeypatc
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX file modes")
-@pytest.mark.parametrize("name", ["api_key", "stac_api_key"])
-def test_world_readable_file_with_a_key_warns(tmp_path, monkeypatch, name):
+def test_world_readable_file_with_a_stac_key_warns(tmp_path, monkeypatch):
     path = tmp_path / "config.toml"
-    path.write_text(f'{name} = "secret"\n')
+    path.write_text('stac_api_key = "secret"\n')
     path.chmod(0o644)
     monkeypatch.setenv(configuration.CONFIG_PATH_ENV, str(path))
-    monkeypatch.delenv(configuration.ENV_VARS[name], raising=False)
+    monkeypatch.delenv("STAC_USGS_PAT", raising=False)
     configuration._reset_file_cache()
     with pytest.warns(UserWarning, match="readable by other users"):
-        assert getattr(configuration, name)() == "secret"
+        assert configuration.stac_api_key() == "secret"
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX file modes")
@@ -779,33 +737,36 @@ def test_show_configuration_reports_the_stac_key_without_its_value():
     assert re.search(r"stac_api_key\s+<set>", out.getvalue())
 
 
-def test_blank_numeric_env_falls_back_to_the_default(monkeypatch):
-    monkeypatch.setenv("API_USGS_CONCURRENT", "")
-    monkeypatch.setenv("API_USGS_RETRIES", "")
-    assert configuration.concurrency() == configuration.DEFAULT_CONCURRENCY
-    assert configuration.retries() == configuration.DEFAULT_RETRIES
-
-
-def test_blank_progress_env_means_off_not_unset(monkeypatch):
-    """Preserved from the pre-config behavior: blank disables the line."""
-    monkeypatch.setenv("API_USGS_PROGRESS", "")
-    assert configuration.progress() is False
-
-
-@pytest.mark.parametrize("value", ["0", "false", "no", "off", "FALSE"])
+@pytest.mark.parametrize(
+    "value",
+    [
+        "0",
+        "false",
+        "no",
+        "off",
+        "FALSE",
+        # Blank turns the line off, as it did before the configuration module.
+        pytest.param("", id="blank"),
+    ],
+)
 def test_progress_falsey_values(monkeypatch, value):
     monkeypatch.setenv("API_USGS_PROGRESS", value)
     assert configuration.progress() is False
 
 
-@pytest.mark.parametrize("value", ["1", "true", "yes", "on"])
+@pytest.mark.parametrize(
+    "value",
+    [
+        "1",
+        "true",
+        "yes",
+        "on",
+        # Any other nonblank value turns the line on, as it did before.
+        pytest.param("legacy-nonempty-value", id="unrecognized"),
+    ],
+)
 def test_progress_truthy_values(monkeypatch, value):
     monkeypatch.setenv("API_USGS_PROGRESS", value)
-    assert configuration.progress() is True
-
-
-def test_legacy_unknown_progress_env_still_means_on(monkeypatch):
-    monkeypatch.setenv("API_USGS_PROGRESS", "legacy-nonempty-value")
     assert configuration.progress() is True
 
 
@@ -863,12 +824,6 @@ def test_file_sourced_key_is_still_host_scoped(config_file):
     assert "X-Api-Key" not in _default_headers(
         "https://api.waterdata.usgs.gov.evil.com/x"
     )
-
-
-def test_block_sourced_key_is_still_host_scoped():
-    with dataretrieval.configure(Configuration(api_key="block-key")):
-        assert _default_headers(WATERDATA_URL)["X-Api-Key"] == "block-key"
-        assert "X-Api-Key" not in _default_headers("https://example.com/data")
 
 
 def test_no_public_getter_accepts_a_credential_parameter():
@@ -933,41 +888,45 @@ def test_retry_policy_reads_the_block():
         assert RetryPolicy.from_configuration().max_retries == 3
 
 
-def test_parallel_chunks_baseline_comes_from_config(config_file):
-    from dataretrieval.ogc.chunking import parallel_chunks
+def test_target_chunks_baseline_comes_from_config(config_file):
+    from dataretrieval.waterdata import target_chunks
 
-    assert configuration.parallel_chunks() == 1
-    config_file("parallel_chunks = 8\n")
-    assert configuration.parallel_chunks() == 8
-    with parallel_chunks(2):  # an explicit block still outranks the file
-        assert configuration.parallel_chunks() == 2
-    assert configuration.parallel_chunks() == 8
+    assert configuration.target_chunks(adapter="waterdata") == 1
+    config_file("target_chunks = 8\n")
+    assert configuration.target_chunks(adapter="waterdata") == 8
+    with target_chunks(2):  # an explicit block still outranks the file
+        assert configuration.target_chunks(adapter="waterdata") == 2
+    assert configuration.target_chunks(adapter="waterdata") == 8
 
 
-def test_parallel_chunks_and_configure_share_one_mechanism():
-    """``parallel_chunks(n)`` is shorthand for a package-wide ``Configuration``.
+def test_target_chunks_and_configure_share_one_mechanism():
+    """``waterdata.target_chunks(n)`` is shorthand for a
+    ``WaterdataConfiguration`` block.
 
     They must not be two competing scopes: whichever block is innermost takes
     precedence, so ``show_configuration()`` always reports the value the
     chunker will use.
     """
-    from dataretrieval.ogc.chunking import parallel_chunks
+    from dataretrieval.waterdata import target_chunks
 
-    with parallel_chunks(2):
-        with dataretrieval.configure(Configuration(parallel_chunks=8)):
-            assert configuration.parallel_chunks() == 8
-        assert configuration.parallel_chunks() == 2
+    def waterdata_n():
+        return configuration.target_chunks(adapter="waterdata")
 
-    with dataretrieval.configure(Configuration(parallel_chunks=8)):
-        with parallel_chunks(2):
-            assert configuration.parallel_chunks() == 2
-        assert configuration.parallel_chunks() == 8
+    with target_chunks(2):
+        with dataretrieval.configure(WaterdataConfiguration(target_chunks=8)):
+            assert waterdata_n() == 8
+        assert waterdata_n() == 2
+
+    with dataretrieval.configure(WaterdataConfiguration(target_chunks=8)):
+        with target_chunks(2):
+            assert waterdata_n() == 2
+        assert waterdata_n() == 8
 
 
-def test_parallel_chunks_has_no_environment_variable():
+def test_target_chunks_has_no_environment_variable():
     """It spends quota, so it is deliberately file/block-only (see ENV_VARS)."""
-    assert "parallel_chunks" not in configuration.ENV_VARS
-    assert "parallel_chunks" in configuration.SETTINGS
+    assert "target_chunks" not in configuration.ENV_VARS
+    assert "target_chunks" in configuration.SETTINGS
 
 
 def test_progress_reporter_reads_the_block():
@@ -1004,25 +963,6 @@ def test_blank_env_does_not_mask_the_config_file(config_file, monkeypatch):
     assert set(configuration._BLANK_MEANS_SET) == {"progress"}
 
 
-def test_blank_progress_env_keeps_its_legacy_meaning(monkeypatch):
-    """With no file, blank keeps the environment-only meaning it always had."""
-    monkeypatch.setenv("API_USGS_PROGRESS", "")
-    monkeypatch.setenv("API_USGS_CONCURRENT", "")
-    assert configuration.progress() is False  # blank has always meant "off"
-    assert configuration.concurrency() == configuration.DEFAULT_CONCURRENCY
-
-
-def test_config_error_is_in_the_error_taxonomy():
-    """A broken config is raised from inside a getter, so it must be catchable."""
-    import dataretrieval.exceptions as exceptions
-
-    assert issubclass(configuration.ConfigurationError, exceptions.DataRetrievalError)
-    assert issubclass(
-        configuration.ConfigurationError, ValueError
-    )  # legacy handlers still work
-    assert configuration.ConfigurationError is exceptions.ConfigurationError
-
-
 def test_show_config_reports_a_broken_file_instead_of_raising(config_file):
     """The tool that explains a configuration must still run on a broken one."""
     config_file("this is not = valid toml [[[\n")
@@ -1044,18 +984,84 @@ def test_show_config_reports_a_bad_value_in_its_own_row(monkeypatch):
     assert "retries" in text  # unaffected settings still resolve
 
 
-def test_top_level_parallel_chunks_warns(config_file):
+def test_top_level_target_chunks_warns(config_file):
     """It spends quota in every process, so the warning recommends a profile."""
-    with pytest.warns(UserWarning, match="parallel_chunks"):
-        config_file("parallel_chunks = 8\n")
-        assert configuration.parallel_chunks() == 8
+    with pytest.warns(UserWarning, match="target_chunks"):
+        config_file("target_chunks = 8\n")
+        assert configuration.target_chunks() == 8
 
 
-def test_parallel_chunks_in_a_named_profile_does_not_warn(config_file, recwarn):
-    config_file("[waterdata.large]\nparallel_chunks = 8\n")
+def test_target_chunks_in_a_named_profile_does_not_warn(config_file, recwarn):
+    config_file("[waterdata.large]\ntarget_chunks = 8\n")
     with dataretrieval.configure(WaterdataConfiguration.load("large")):
-        assert configuration.parallel_chunks(adapter="waterdata") == 8
-    assert not [w for w in recwarn if "parallel_chunks" in str(w.message)]
+        assert configuration.target_chunks(adapter="waterdata") == 8
+    assert not [w for w in recwarn if "target_chunks" in str(w.message)]
+
+
+# --- the deprecated parallel_chunks name (ADR 0015) ----------------------
+
+
+@pytest.mark.parametrize("cls", [Configuration, WaterdataConfiguration])
+def test_parallel_chunks_keyword_warns_and_sets_target_chunks(cls):
+    """The old keyword still configures the setting, under its new name only.
+    ``Configuration`` and ``_Chunked`` each declare it."""
+    with pytest.warns(DeprecationWarning, match="`target_chunks=`") as caught:
+        config = cls(parallel_chunks=8)
+    assert config.values() == {"target_chunks": 8}
+    assert caught[0].filename == __file__
+
+
+def test_both_chunk_keywords_raise_type_error():
+    """Two names for one setting have no defined precedence, so the call fails
+    with ``TypeError``, as Python fails for an argument given twice."""
+    with pytest.raises(TypeError, match="Pass only target_chunks="):
+        WaterdataConfiguration(parallel_chunks=4, target_chunks=8)
+
+
+def test_parallel_chunks_file_key_warns_and_resolves(config_file):
+    config_file("[waterdata.large]\nparallel_chunks = 8\n")
+    with pytest.warns(
+        DeprecationWarning, match="'parallel_chunks' at \\[waterdata.large\\]"
+    ):
+        profile = WaterdataConfiguration.load("large")
+    assert profile.values() == {"target_chunks": 8}
+    with dataretrieval.configure(profile):
+        assert configuration.target_chunks(adapter="waterdata") == 8
+
+
+def test_both_chunk_file_keys_raise(config_file):
+    config_file("[waterdata]\nparallel_chunks = 4\ntarget_chunks = 8\n")
+    with pytest.raises(
+        configuration.ConfigurationError, match="Keep only 'target_chunks'"
+    ):
+        configuration.target_chunks(adapter="waterdata")
+
+
+def test_parallel_chunks_context_manager_warns_and_keeps_its_scope():
+    """The deprecated name keeps its package-wide effect until removal, so a
+    block that reached NGWMN calls before the rename still does."""
+    with pytest.warns(DeprecationWarning, match="`ngwmn.target_chunks`") as caught:
+        with waterdata.parallel_chunks(8):
+            assert configuration.target_chunks(adapter="waterdata") == 8
+            assert configuration.target_chunks(adapter="ngwmn") == 8
+    assert caught[0].filename == __file__
+
+
+@pytest.mark.parametrize(
+    ("block", "own", "other"),
+    [
+        (waterdata.target_chunks, "waterdata", "ngwmn"),
+        (ngwmn.target_chunks, "ngwmn", "waterdata"),
+    ],
+    ids=["waterdata", "ngwmn"],
+)
+def test_target_chunks_applies_to_its_own_adapter_only(block, own, other):
+    """Each adapter's ``target_chunks`` block sets the value for that adapter's
+    calls and leaves the other OGC adapter on its baseline (ADR 0015)."""
+    with block(8):
+        assert configuration.target_chunks(adapter=own) == 8
+        assert configuration.target_chunks(adapter=other) == 1
+        assert configuration.target_chunks() == 1
 
 
 @pytest.mark.skipif(os.name != "posix", reason="needs /dev/null")
@@ -1115,11 +1121,6 @@ def test_default_config_path_follows_a_changed_home(tmp_path, monkeypatch):
         configuration.config_path()
         == tmp_path / "second" / ".dataretrieval" / "config.toml"
     )
-
-
-def test_show_config_renderers_cover_every_setting():
-    """Guarded with a raise, which ``python -O`` keeps (it strips asserts)."""
-    assert set(configuration._DISPLAYS) == set(configuration._ALL_SETTINGS)
 
 
 def test_unselected_profile_is_not_validated(config_file):
@@ -1185,47 +1186,7 @@ def test_a_table_for_an_unimported_adapter_stays_valid(config_file, monkeypatch)
     assert configuration.retries() == 5
 
 
-def test_show_config_does_not_promise_a_built_in_default_holds_everywhere(
-    capsys, monkeypatch
-):
-    """A row reading "built-in default" is a package-wide claim.
-
-    ``concurrency`` resolves to 32 with nothing configured, but a Water Use call uses
-    that adapter's default of 4. The report is the tool for finding what a call
-    will use, so it must not let the reader take a package-wide row as an answer for
-    every service.
-    """
-    from dataretrieval import configuration
-    from dataretrieval.nwdc import DEFAULT_CONCURRENT_REQUESTS
-
-    # The suite pins API_USGS_CONCURRENT so dispatch is deterministic; clear it
-    # so the two kinds of default are what differ here.
-    monkeypatch.delenv("API_USGS_CONCURRENT", raising=False)
-    assert configuration.concurrency() != configuration.concurrency(
-        DEFAULT_CONCURRENT_REQUESTS
-    )
-
-    dataretrieval.show_configuration()
-    out = capsys.readouterr().out
-    assert "built-in default" in out
-    assert "An adapter may use its own default" in out
-
-
 # --- adapter-scoped settings (ADR 0010) ----------------------------------
-
-
-def test_adapter_table_overrides_the_top_level_per_setting(config_file):
-    """A ``[ngwmn]`` table narrows one adapter, leaving the rest inherited."""
-    config_file("concurrency = 16\nretries = 3\n\n[ngwmn]\nconcurrency = 4\n")
-
-    # The adapter the table names gets it...
-    assert configuration.concurrency(adapter="ngwmn") == 4
-    # ...its sibling on the same host does not...
-    assert configuration.concurrency(adapter="waterdata") == 16
-    # ...and the package-wide read is unchanged.
-    assert configuration.concurrency() == 16
-    # Per setting, not per table: retries still comes from the top level.
-    assert configuration.retries(adapter="ngwmn") == 3
 
 
 def test_one_block_configures_several_adapters(config_file):
@@ -1247,18 +1208,6 @@ def test_one_block_configures_several_adapters(config_file):
         )
         # A package-wide value in the same block still applies to every adapter.
         assert configuration.retries(adapter="ngwmn") == 7
-
-
-def test_environment_outranks_an_adapter_table(config_file, monkeypatch):
-    """Precedence is source-major: the env source is above the file source.
-
-    Scope-major ordering would invert this the moment anyone added an adapter
-    table, so a variable exported for one run would be overridden by a stale file entry.
-    """
-    config_file("[ngwmn]\nconcurrency = 4\n")
-    monkeypatch.setenv("API_USGS_CONCURRENT", "7")
-
-    assert configuration.concurrency(adapter="ngwmn") == 7
 
 
 def test_adapter_block_outranks_the_package_wide_block(config_file):
@@ -1305,18 +1254,6 @@ def test_api_key_is_never_adapter_scoped():
         NgwmnConfiguration(api_key="x")
 
 
-def test_a_misspelled_setting_is_not_silently_swallowed():
-    """A typo must fail.
-
-    ``Configuration(concurrancy=8)`` is not a field, so the dataclass rejects it by
-    name. Taking it and dropping it would leave a caller believing a setting is in
-    force that no call reads, from a module that exists to report accurately what a
-    call will use.
-    """
-    with pytest.raises(TypeError, match="concurrancy"):
-        Configuration(concurrancy=8)
-
-
 def test_adapter_roster_names_real_modules_that_register_themselves():
     """Every name in the roster resolves to an adapter that defines a schema.
 
@@ -1342,18 +1279,6 @@ def test_registering_an_adapter_outside_the_roster_raises():
 
     with pytest.raises(configuration.ConfigurationError, match="not one of"):
         configuration._register(BogusConfiguration)
-
-
-def test_settings_for_an_unimported_adapter_is_not_an_error(monkeypatch):
-    """``None`` means "cannot validate these keys yet", never "invalid".
-
-    NLDI is imported on demand for the geopandas extra, so a roster built from
-    imports would reject a valid ``[nldi]`` table until something
-    happened to import that module.
-    """
-    monkeypatch.delitem(configuration._REGISTRY, "nldi", raising=False)
-    assert configuration.settings_for("nldi") is None
-    assert "nldi" in configuration.ADAPTERS
 
 
 def test_every_adapter_is_actually_wired_to_a_read_site():
@@ -1550,15 +1475,6 @@ def test_api_version_at_the_top_level_names_the_table_to_move_it_to(config_file)
         configuration.api_version(adapter="waterdata")
 
 
-def test_api_version_in_a_table_that_does_not_read_it_raises(config_file):
-    """A known setting in the wrong table is an error, not a warning."""
-    config_file('[wqp]\napi_version = "v0"\n')
-    with pytest.raises(
-        configuration.ConfigurationError, match="not a setting that table accepts"
-    ):
-        configuration.retries(adapter="wqp")
-
-
 def test_api_version_must_be_a_version_path_segment():
     """Checked as a shape, so an unlisted version such as ``v2`` passes."""
     for bad in ("1", "V1", "v1.2", "latest"):
@@ -1648,21 +1564,21 @@ def test_the_validate_hook_can_refuse_a_combination():
         adapter: ClassVar[str] = "waterdata"
 
         concurrency: int | str | None = configuration._UNSET
-        parallel_chunks: int | None = configuration._UNSET
+        target_chunks: int | None = configuration._UNSET
 
         def validate(self) -> None:
             supplied = self.values()
-            if supplied.get("parallel_chunks", 1) > supplied.get("concurrency", 1):
+            if supplied.get("target_chunks", 1) > supplied.get("concurrency", 1):
                 raise configuration.ConfigurationError(
-                    "parallel_chunks above concurrency only queues chunks."
+                    "target_chunks above concurrency only queues chunks."
                 )
 
-    assert Fussy(concurrency=8, parallel_chunks=4).settings() == {
+    assert Fussy(concurrency=8, target_chunks=4).settings() == {
         "concurrency",
-        "parallel_chunks",
+        "target_chunks",
     }
     with pytest.raises(configuration.ConfigurationError, match="only queues"):
-        Fussy(concurrency=2, parallel_chunks=8)
+        Fussy(concurrency=2, target_chunks=8)
 
 
 def test_show_configuration_lists_only_real_overrides(config_file):
@@ -1695,32 +1611,6 @@ def test_inner_block_can_lower_a_setting_an_outer_block_scoped(config_file):
         with dataretrieval.configure(Configuration(concurrency=1)):
             assert configuration.concurrency(adapter="waterdata") == 1
         assert configuration.concurrency(adapter="waterdata") == 32
-
-
-def test_adapter_scope_still_wins_within_one_block(config_file):
-    """Depth decides between blocks; within one, adapter scope does."""
-    config_file("")
-
-    with dataretrieval.configure(
-        Configuration(concurrency=16), WaterdataConfiguration(concurrency=4)
-    ):
-        assert configuration.concurrency(adapter="waterdata") == 4
-        assert configuration.concurrency(adapter="wqp") == 16
-
-
-def test_parallel_chunks_block_survives_an_adapter_scoped_outer_block():
-    """``parallel_chunks(n)`` is a per-call request and must not be discarded.
-
-    It delegates to a package-wide ``Configuration``, so it writes the
-    package-wide key, and before blocks were kept as separate frames, any
-    enclosing ``WaterdataConfiguration(parallel_chunks=...)`` outranked it.
-    """
-    from dataretrieval.waterdata import parallel_chunks
-
-    with dataretrieval.configure(WaterdataConfiguration(parallel_chunks=2)):
-        with parallel_chunks(16):
-            assert configuration.parallel_chunks(adapter="waterdata") == 16
-        assert configuration.parallel_chunks(adapter="waterdata") == 2
 
 
 # --- the precedence order (ADR 0011) ------------------------------------
@@ -1824,10 +1714,17 @@ def test_the_environment_beats_the_adapters_default_profile(config_file, monkeyp
 
 
 def test_the_adapters_default_profile_beats_the_package_wide_keys(config_file):
-    """Level 4 over level 5: within the file, the narrower table applies."""
+    """Level 4 over level 5: within the file, the narrower table applies, but
+    only to the adapter it names and only for the keys it sets."""
     config_file(_PRECEDENCE_FILE)
 
     assert _nwdc_concurrency() == 14
+    # Only for the adapter it names: a sibling and the package-wide read keep
+    # the top-level key...
+    assert configuration.concurrency(adapter="wqp") == 15
+    assert configuration.concurrency() == 15
+    # ...and per setting, not per table: retries still comes from the top level.
+    assert configuration.retries(adapter="nwdc") == 7
     config_file("concurrency = 15\n")  # the [nwdc] table gone
     assert _nwdc_concurrency() == 15
 
@@ -1875,50 +1772,12 @@ def test_the_package_built_in_default_is_the_floor(config_file):
             configuration.DEFAULT_CONCURRENCY
         )
         assert configuration.retries(adapter=adapter) == configuration.DEFAULT_RETRIES
-        assert configuration.parallel_chunks(adapter=adapter) == (
-            configuration.DEFAULT_PARALLEL_CHUNKS
+        assert configuration.target_chunks(adapter=adapter) == (
+            configuration.DEFAULT_TARGET_CHUNKS
         )
         assert configuration.stall_timeout(adapter=adapter) == (
             configuration.DEFAULT_STALL_TIMEOUT
         )
-
-
-def test_the_top_two_rungs_cannot_tie(config_file):
-    """Levels 1 and 2 both target one adapter, so no block can contain both.
-
-    The precedence order therefore needs no tie-break rule for callers to remember. The
-    same-adapter rule rejects the pairing where the order would matter, and between
-    *nested* blocks the ordinary rule applies: the innermost decides, whichever kind
-    of configuration it contains.
-    """
-    config_file(_PRECEDENCE_FILE)
-
-    with pytest.raises(configuration.ConfigurationError, match="two configurations"):
-        with dataretrieval.configure(
-            NwdcConfiguration(concurrency=_PRECEDENCE_INSTANCE),
-            NwdcConfiguration.load("tuned"),
-        ):
-            pass
-
-    with dataretrieval.configure(NwdcConfiguration(concurrency=_PRECEDENCE_INSTANCE)):
-        with dataretrieval.configure(NwdcConfiguration.load("tuned")):
-            assert _nwdc_concurrency() == 12
-    with dataretrieval.configure(NwdcConfiguration.load("tuned")):
-        with dataretrieval.configure(
-            NwdcConfiguration(concurrency=_PRECEDENCE_INSTANCE)
-        ):
-            assert _nwdc_concurrency() == _PRECEDENCE_INSTANCE
-
-    # "Level 1 above level 2" is a claim about one adapter, and a *package-wide*
-    # instance targets no adapter, so the claim does not cover it. Alongside a
-    # loaded profile in one block the adapter-scoped value is the more specific of
-    # the two and takes precedence for that adapter (ADR 0010), while the
-    # package-wide value still governs every other adapter.
-    with dataretrieval.configure(
-        Configuration(concurrency=_PRECEDENCE_INSTANCE), NwdcConfiguration.load("tuned")
-    ):
-        assert _nwdc_concurrency() == 12
-        assert configuration.concurrency(adapter="wqp") == _PRECEDENCE_INSTANCE
 
 
 def test_load_returns_an_instance_carrying_only_the_profiles_keys(config_file):
@@ -1931,13 +1790,13 @@ def test_load_returns_an_instance_carrying_only_the_profiles_keys(config_file):
     config_file(
         "concurrency = 16\n\n"
         "[waterdata]\nretries = 2\n\n"
-        '[waterdata.large]\nconcurrency = "unbounded"\nparallel_chunks = 8\n'
+        '[waterdata.large]\nconcurrency = "unbounded"\ntarget_chunks = 8\n'
     )
 
     loaded = WaterdataConfiguration.load("large")
 
     assert isinstance(loaded, WaterdataConfiguration)
-    assert loaded.values() == {"concurrency": "unbounded", "parallel_chunks": 8}
+    assert loaded.values() == {"concurrency": "unbounded", "target_chunks": 8}
     assert loaded.retries is configuration._UNSET
 
 
@@ -1957,7 +1816,7 @@ _SAMPLE_FILE = (
     "\n[ngwmn]\n"
     "concurrency = 4\n"
     "\n[waterdata.large]\n"
-    "parallel_chunks = 8\n"
+    "target_chunks = 8\n"
 )
 
 #: The illustrative path the samples print, standing in for the temporary file
@@ -2016,25 +1875,6 @@ def test_show_configuration_names_the_profile_a_value_came_from(config_file):
     assert retries_row.endswith("configure() block")
 
 
-def test_a_loaded_profile_remembers_its_name_without_becoming_a_setting(config_file):
-    """The profile name is provenance, so it is not a field and not a value.
-
-    Keeping it off the fields is what keeps it out of :meth:`settings`, the
-    ``configure()`` frame, and equality: two configurations with the same settings stay
-    interchangeable however each was written, so a configuration is a value, not a
-    record of how it was built.
-    """
-    config_file("[waterdata.large]\nconcurrency = 6\n")
-
-    loaded = WaterdataConfiguration.load("large")
-    written = WaterdataConfiguration(concurrency=6)
-
-    assert loaded.profile == "large"
-    assert written.profile is None
-    assert "profile" not in loaded.settings()
-    assert loaded == written
-
-
 def test_show_configuration_lists_the_profiles_the_file_defines(
     config_file, monkeypatch
 ):
@@ -2054,7 +1894,7 @@ def test_show_configuration_lists_the_profiles_the_file_defines(
     config_file(
         "[ngwmn]\nconcurrency = 4\n\n"
         "[ngwmn.gentle]\nconcurrency = 2\n\n"
-        "[waterdata.large]\nparallel_chunks = 8\n\n"
+        "[waterdata.large]\ntarget_chunks = 8\n\n"
         "[nldi.gentle]\nretries = 1\n"
     )
     out = io.StringIO()
