@@ -937,16 +937,54 @@ def test_type_cols_keeps_the_first_and_last_representable_days():
     assert pd.concat([ordinary, wide])["end"].notna().all()
 
 
-def test_type_cols_mixed_naive_and_aware_still_returns():
-    """A column mixing naive and offset values makes the ISO 8601 parse raise
-    ``ValueError``. The column is then parsed with the inferred format, as it
-    was before: the call returns, with ``NaT`` for the offset value and a
-    warning."""
-    df = pd.DataFrame({"time": ["2024-01-01T10:00:00", "2024-01-01T10:00:00+00:00"]})
-    with pytest.warns(UserWarning, match=r"^1 value in column 'time'"):
-        out = _type_cols(df, _TYPING_DIALECT)
-    assert out["time"].tolist()[0] == pd.Timestamp("2024-01-01T10:00:00")
-    assert out["time"].isna().tolist() == [False, True]
+def test_type_cols_converts_mixed_utc_offsets_to_utc():
+    """pandas cannot hold two offsets in one datetime column, so it is converted to
+    UTC. Every value has an offset, or is missing, so there is no warning."""
+    raw = ["2024-03-09T23:00:00Z", None, "", "2024-03-10T23:00:00.5-05:00"]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        out = _type_cols(pd.DataFrame({"time": raw}), _TYPING_DIALECT)
+    assert str(out["time"].dtype.tz) == "UTC"
+    expected = ["2024-03-09T23:00:00Z", None, None, "2024-03-11T04:00:00.5Z"]
+    assert out["time"].tolist() == [pd.Timestamp(v) for v in expected]
+
+
+@pytest.mark.parametrize(
+    "raw, expected, count",
+    [
+        (
+            ["2024-01-01T10:00:00", "2024-01-01T10:00:00-05:00"],
+            ["2024-01-01T10:00:00Z", "2024-01-01T15:00:00Z"],
+            "1 value",
+        ),
+        (
+            ["2024-01-01T10:00:00-05:00", "2024-01-01T10:00:00", "2024-07-02"],
+            ["2024-01-01T15:00:00Z", "2024-01-01T10:00:00Z", "2024-07-02T00:00:00Z"],
+            "2 values",
+        ),
+    ],
+    ids=["no-offset-first", "no-offset-last-and-a-date"],
+)
+def test_type_cols_warns_when_a_value_without_an_offset_is_read_as_utc(
+    raw, expected, count
+):
+    """In a column where other values have an offset, one without is read as UTC.
+    The warning counts them, because a local time would be off by its offset."""
+    with pytest.warns(UserWarning, match=f"^Read {count} without a UTC offset") as seen:
+        out = _type_cols(pd.DataFrame({"time": raw}), _TYPING_DIALECT)
+    assert len(seen) == 1
+    assert "column 'time'" in str(seen[0].message)
+    assert out["time"].tolist() == [pd.Timestamp(v) for v in expected]
+
+
+def test_type_cols_mixed_utc_offsets_with_an_unparseable_value():
+    """The unparseable value is ``NaT`` with a warning; the others are kept."""
+    raw = ["2024-01-01T10:00:00-05:00", "2024-07-01T10:00:00-04:00", "bad"]
+    with pytest.warns(UserWarning, match=r"^1 value in column 'time'") as seen:
+        out = _type_cols(pd.DataFrame({"time": raw}), _TYPING_DIALECT)
+    assert len(seen) == 1
+    assert out["time"].tolist()[:2] == [pd.Timestamp(v) for v in raw[:2]]
+    assert out["time"].isna().tolist() == [False, False, True]
 
 
 # --- _format_api_dates -------------------------------------------------------

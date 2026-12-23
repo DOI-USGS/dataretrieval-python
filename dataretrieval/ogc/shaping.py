@@ -313,19 +313,41 @@ def _type_cols(df: pd.DataFrame, dialect: OgcDialect) -> pd.DataFrame:
     return df
 
 
+# A time of day followed by a UTC offset. The time is required because a date such
+# as ``2024-07-02`` also ends in a sign and two digits.
+_UTC_OFFSET = re.compile(r"[T ]\d{2}.*(?:Z|[+-]\d{2}(?::?\d{2})?)$")
+
+
 def _parse_datetimes(raw: pd.Series) -> pd.Series:
     """Parse *raw* as ISO 8601, coercing unparseable values to ``NaT``.
 
     ISO 8601 accepts a column that mixes forms (whole and fractional seconds, a
-    date and a date-time, ``T`` and a space). A column that mixes naive and
-    offset values is parsed with a format inferred from its first value, and
-    values unlike that one become ``NaT``. A column that mixes UTC offsets
-    raises ``ValueError``.
+    date and a date-time, ``T`` and a space). A column with one UTC offset keeps
+    it. pandas raises ``ValueError`` for a column whose values differ in offset, or
+    in whether they have one; that column is converted to UTC, with a value that
+    has no offset read as UTC and counted in a warning.
     """
     try:
         return pd.to_datetime(raw, errors="coerce", format="ISO8601")
     except ValueError:
-        return pd.to_datetime(raw, errors="coerce")
+        parsed = pd.to_datetime(raw, errors="coerce", format="ISO8601", utc=True)
+    _warn_read_as_utc(raw, parsed)
+    return parsed
+
+
+def _warn_read_as_utc(raw: pd.Series, parsed: pd.Series) -> None:
+    """Warn when values without a UTC offset were read as UTC."""
+    assumed = int((~raw[parsed.notna()].astype(str).str.contains(_UTC_OFFSET)).sum())
+    if assumed:
+        values = "1 value" if assumed == 1 else f"{assumed} values"
+        warnings.warn(
+            f"Read {values} without a UTC offset in column {raw.name!r} as UTC, "
+            "because other values in the column have an offset. A local time read "
+            "this way is wrong by its UTC offset. To inspect the raw values, repeat "
+            "the call with convert_type=False.",
+            UserWarning,
+            stacklevel=2,
+        )
 
 
 def _warn_unparsed(raw: pd.Series, parsed: pd.Series, col: str, kind: str) -> None:

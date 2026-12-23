@@ -284,6 +284,10 @@ def get_water_level(
     -------
     pandas.DataFrame
         Water-level observations, one row per measurement.
+        If the times returned have different UTC offsets, or only some have an
+        offset, ``sample_time`` is converted to UTC. Times without an offset are
+        then assumed to be UTC, with a warning. If no time has an offset, the
+        column has no time zone.
     BaseMetadata
         Metadata object with the request URL and query time.
 
