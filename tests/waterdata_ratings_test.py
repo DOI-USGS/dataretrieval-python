@@ -370,7 +370,7 @@ def test_get_ratings_skips_a_feature_id_that_is_not_a_file_name(
     httpx_mock.add_response(method="GET", url=_BAD_ASSET, text=_SAMPLE_RDB)
     httpx_mock.add_response(method="GET", url=_GOOD_ASSET, text=_SAMPLE_RDB)
 
-    with pytest.warns(SkippedRatingWarning, match="not a plain file name"):
+    with pytest.warns(SkippedRatingWarning, match=r"ratings catalog\. Retrying"):
         out = get_ratings(
             monitoring_location_id=["USGS-99999999", "USGS-01104475"],
             file_path=str(tmp_path / "ratings"),
