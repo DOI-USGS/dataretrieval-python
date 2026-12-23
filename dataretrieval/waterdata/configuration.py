@@ -22,6 +22,7 @@ from dataretrieval.configuration import (
     _Redirectable,
     _register,
     _Retrying,
+    _Routed,
     _target_chunks_block,
     _Versioned,
 )
@@ -31,7 +32,13 @@ __all__ = ["WaterdataConfiguration", "parallel_chunks", "target_chunks"]
 
 @dataclass(frozen=True)
 class WaterdataConfiguration(
-    _Chunked, _Concurrent, _Redirectable, _Retrying, _Versioned, BaseConfiguration
+    _Chunked,
+    _Concurrent,
+    _Redirectable,
+    _Retrying,
+    _Routed,
+    _Versioned,
+    BaseConfiguration,
 ):
     """Settings for Water Data calls alone.
 
@@ -68,12 +75,29 @@ class WaterdataConfiguration(
     target_chunks : int, optional
         The number of chunks to aim for when splitting a multi-value query. Each
         chunk counts against the rate limit, so raise it only for large queries.
+    auto_routing : bool, optional
+        Whether :func:`~dataretrieval.waterdata.get_daily` and
+        :func:`~dataretrieval.waterdata.get_continuous` read a query's history
+        from the nightly Parquet files USGS publishes, and from the API only
+        the records changed since. ``False`` (the default) always pages the
+        API. ``True`` reads the files for a query large enough to finish
+        sooner that way, and pages the API for the rest, including any query
+        the files cannot answer. With ``True``, the result has no
+        ``daily_id`` / ``continuous_id`` column unless ``properties`` names it,
+        and a result read from the files can include a record since deleted
+        from the API. Reading the
+        files needs ``pyarrow`` (``pip install "dataretrieval[pyarrow]"``);
+        without it, the getters page the API and warn. Set it in code or in
+        the ``[waterdata]`` table of the configuration file. To read the files
+        for every query, call :func:`dataretrieval.waterdata.bulk.get_daily`
+        or :func:`~dataretrieval.waterdata.bulk.get_continuous` instead.
     """
 
     # The settings this service reads, named by the groups they come from:
-    # every adapter's retry settings, a redirectable base, a versioned API, and,
-    # because Water Data queries divide along a URL byte budget and run
-    # concurrently, both fan-out settings. Each group declares the
+    # every adapter's retry settings, a redirectable base, a versioned API,
+    # published files a query can read in bulk, and, because Water Data queries
+    # divide along a URL byte budget and run concurrently, both fan-out
+    # settings. Each group declares the
     # setting itself once, in :mod:`dataretrieval.configuration`, which also
     # defines its grammar and its coercion.
     adapter: ClassVar[str] = "waterdata"

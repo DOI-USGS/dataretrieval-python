@@ -221,6 +221,7 @@ def _arrange_cols(
     properties: list[str] | None,
     output_id: str,
     extra_id_cols: frozenset[str] | set[str] = frozenset(),
+    include_id: bool = True,
 ) -> pd.DataFrame:
     """
     Rearranges and renames DataFrame columns per ``properties`` and the output id.
@@ -238,6 +239,8 @@ def _arrange_cols(
         Synthetic id columns that have no meaning to the user to move to the end of the
         result frame when the API's ``id`` is returned (i.e. ``properties`` was
         not specified). Defaults to an empty set (no reordering).
+    include_id : bool, optional
+        Whether to keep ``output_id`` when ``properties`` was not specified.
 
     Returns
     -------
@@ -251,6 +254,8 @@ def _arrange_cols(
 
     # --- No explicit properties: move extra-id cols with no user meaning to the end ---
     if not properties or all(pd.isna(properties)):
+        if not include_id:
+            df = df.drop(columns=output_id, errors="ignore")
         extra_id_col = set(df.columns).intersection(extra_id_cols)
         if extra_id_col:
             id_col_order = [
@@ -348,7 +353,7 @@ def _warn_unparsed(raw: pd.Series, parsed: pd.Series, col: str, kind: str) -> No
         )
 
 
-def _sort_rows(df: pd.DataFrame, dialect: OgcDialect) -> pd.DataFrame:
+def sort_rows(df: pd.DataFrame, dialect: OgcDialect) -> pd.DataFrame:
     """
     Sorts rows by the API ``dialect``'s ``sort_cols`` (in priority order).
 
@@ -416,6 +421,7 @@ def _finalize_ogc(
     extra_id_cols: frozenset[str] | set[str] = frozenset(),
     dialect: OgcDialect | None = None,
     base_url: str,
+    include_id: bool = True,
 ) -> tuple[pd.DataFrame, BaseMetadata]:
     """Shape a combined OGC result into the user-facing ``(df, md)``.
 
@@ -460,8 +466,8 @@ def _finalize_ogc(
         frame = frame.rename(columns=renames)
     if convert_type:
         frame = _type_cols(frame, dialect)
-    frame = _arrange_cols(frame, properties, output_id, extra_id_cols)
-    frame = _sort_rows(frame, dialect)
+    frame = _arrange_cols(frame, properties, output_id, extra_id_cols, include_id)
+    frame = sort_rows(frame, dialect)
     if max_rows is not None:
         frame = frame.head(max_rows)
     return frame, BaseMetadata(response)

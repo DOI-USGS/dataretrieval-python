@@ -16,8 +16,8 @@ from typing import Any
 
 import httpx2
 
-from dataretrieval.ogc.dates import _DATE_RANGE_PARAMS, _format_api_dates
-from dataretrieval.ogc.filters import _cql_in_clause
+from dataretrieval.ogc.dates import _DATE_RANGE_PARAMS, format_api_dates
+from dataretrieval.ogc.filters import cql_in_clause
 from dataretrieval.ogc.policy import DEFAULT_DIALECT, OgcDialect
 from dataretrieval.transport.http import default_headers as _default_headers
 
@@ -157,7 +157,7 @@ _FOLD_REMEDY = (
 def _and_in_clauses(predicates: dict[str, Any], filter_text: str) -> str:
     """``prop IN ('a', 'b') AND ... AND (filter_text)``."""
     clauses = [
-        _cql_in_clause(key, values, remedy=_FOLD_REMEDY)
+        cql_in_clause(key, values, remedy=_FOLD_REMEDY)
         for key, values in predicates.items()
     ]
     return " AND ".join([*clauses, f"({filter_text})"])
@@ -205,7 +205,7 @@ def _construct_api_requests(
         dialect = DEFAULT_DIALECT
     for key in _DATE_RANGE_PARAMS:
         if key in kwargs:
-            kwargs[key] = _format_api_dates(
+            kwargs[key] = format_api_dates(
                 kwargs[key],
                 name=key,
                 date=(
@@ -319,7 +319,7 @@ def _as_str_list(
     return normalized
 
 
-def _check_monitoring_location_id(
+def check_monitoring_location_id(
     monitoring_location_id: str | Iterable[str] | None,
 ) -> str | list[str] | None:
     """Validate and normalize a ``monitoring_location_id`` value."""
@@ -349,7 +349,7 @@ def _normalize_arg(
 ) -> Any:
     """Normalize a single request argument value based on its key."""
     if key == "monitoring_location_id":
-        return _check_monitoring_location_id(value)
+        return check_monitoring_location_id(value)
     if key == "properties":
         return _as_str_list(value, key)
     if (
