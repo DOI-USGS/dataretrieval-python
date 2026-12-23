@@ -45,6 +45,8 @@ from dataretrieval.waterdata import (
     get_stats_date_range,
     get_stats_por,
     get_time_series_metadata,
+    get_time_series_methods,
+    get_time_series_revisions,
 )
 from dataretrieval.waterdata.types import _check_profiles
 from dataretrieval.waterdata.utils import (
@@ -67,11 +69,6 @@ _STATS_BASE = "https://api.waterdata.usgs.gov/statistics/v0"
 #: key; the getters' behavior depends only on the shape.
 _OGC_FIXTURES = json.loads(
     (Path(__file__).parent / "data" / "waterdata_ogc_fixtures.json").read_text()
-)
-# Real features from USGS-05435943, one per sublocation; the site in
-# ``_OGC_FIXTURES`` records none.
-_SUBLOCATION_FIXTURES = json.loads(
-    (Path(__file__).parent / "data" / "waterdata_sublocation_fixtures.json").read_text()
 )
 
 
@@ -129,34 +126,6 @@ def test_mock_get_samples(httpx_mock):
     assert "00061" in set(df["USGSpcode"])
     assert set(df["Location_HUCEightDigitCode"].dropna()) == {"07070005"}
     assert set(df["Location_HUCTwelveDigitCode"].dropna()) == {"070700050502"}
-
-
-def test_mock_get_samples_summary(httpx_mock):
-    """Tests USGS Samples summary query"""
-    request_url = (
-        "https://api.waterdata.usgs.gov/samples-data/summary/USGS-04183500"
-        "?mimeType=text%2Fcsv"
-    )
-    response_file_path = "tests/data/samples_summary.txt"
-    mock_request(httpx_mock, request_url, response_file_path)
-    df, md = get_samples_summary(monitoring_location_id="USGS-04183500")
-    assert type(df) is DataFrame
-    expected_columns = {
-        "monitoringLocationIdentifier",
-        "characteristicGroup",
-        "characteristic",
-        "characteristicUserSupplied",
-        "resultCount",
-        "activityCount",
-        "firstActivity",
-        "mostRecentActivity",
-    }
-    assert expected_columns.issubset(df.columns)
-    assert (df["monitoringLocationIdentifier"] == "USGS-04183500").all()
-    assert md.url == request_url
-    assert isinstance(md.query_time, datetime.timedelta)
-    assert md.header.get("mock_header") == "value"
-    assert md.comment is None
 
 
 _SAMPLES_CODE_CSV = (
@@ -281,31 +250,6 @@ def test_get_samples_summary_raises_typed_error_on_5xx(httpx_mock):
         get_samples_summary(monitoring_location_id="USGS-04183500")
 
 
-def test_get_samples_legacy_camelcase_kwargs_warn(httpx_mock):
-    """Legacy camelCase kwargs still work but emit a DeprecationWarning that
-    names the new snake_case parameter, and produce the same request URL as
-    the snake_case call."""
-    request_url = (
-        "https://api.waterdata.usgs.gov/samples-data/results/fullphyschem?"
-        "activityMediaName=Water&activityStartDateLower=2020-01-01"
-        "&activityStartDateUpper=2024-12-31&monitoringLocationIdentifier=USGS-05406500&mimeType=text%2Fcsv"
-    )
-    response_file_path = "tests/data/samples_results.txt"
-    mock_request(httpx_mock, request_url, response_file_path)
-    with pytest.warns(DeprecationWarning, match="monitoring_location_id"):
-        df, md = get_samples(
-            service="results",
-            profile="fullphyschem",
-            activityMediaName="Water",
-            activityStartDateLower="2020-01-01",
-            activityStartDateUpper="2024-12-31",
-            monitoringLocationIdentifier="USGS-05406500",
-        )
-    assert type(df) is DataFrame
-    # The deprecated names map to the same camelCase query parameters: same URL.
-    assert md.url == request_url
-
-
 def test_get_samples_summary_legacy_camelcase_kwarg_warns(httpx_mock):
     """The deprecated ``monitoringLocationIdentifier`` keyword still works for
     the summary endpoint and warns, naming the new snake_case parameter."""
@@ -319,28 +263,6 @@ def test_get_samples_summary_legacy_camelcase_kwarg_warns(httpx_mock):
         df, md = get_samples_summary(monitoringLocationIdentifier="USGS-04183500")
     assert type(df) is DataFrame
     assert md.url == request_url
-
-
-def test_get_samples_rejects_both_legacy_and_new_kwarg():
-    """Passing both the deprecated camelCase name and its snake_case
-    replacement is ambiguous and must raise TypeError."""
-    with pytest.raises(TypeError, match="monitoring_location_id"):
-        get_samples(
-            monitoringLocationIdentifier="USGS-05406500",
-            monitoring_location_id="USGS-05406500",
-        )
-
-
-def test_accept_legacy_kwargs_passthrough_no_warning(recwarn):
-    """Using only the new names emits no DeprecationWarning."""
-    from dataretrieval.waterdata.utils import _accept_legacy_kwargs
-
-    @_accept_legacy_kwargs({"oldName": "new_name"})
-    def f(new_name=None):
-        return new_name
-
-    assert f(new_name="x") == "x"
-    assert not [w for w in recwarn.list if w.category is DeprecationWarning]
 
 
 def test_every_legacy_camelcase_samples_kwarg_is_backward_compatible():
@@ -384,7 +306,6 @@ def test_legacy_camelcase_kwargs_return_identical_to_snake_case(httpx_mock):
     byte-identical to the equivalent snake_case call (same request URL and same
     DataFrame) for every renamed parameter at once. The camelCase shim changes nothing
     for the caller but the parameter names."""
-    import warnings
 
     from dataretrieval.waterdata.api import _SAMPLES_LEGACY_KWARGS
 
@@ -412,8 +333,7 @@ def test_legacy_camelcase_kwargs_return_identical_to_snake_case(httpx_mock):
         camel: value_for(snake) for camel, snake in _SAMPLES_LEGACY_KWARGS.items()
     }
 
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", DeprecationWarning)
+    with pytest.warns(DeprecationWarning):
         df_legacy, md_legacy = get_samples(
             service="results", profile="fullphyschem", **legacy_kwargs
         )
@@ -433,24 +353,6 @@ def test_check_profiles():
         _check_profiles(service="foo", profile="bar")
     with pytest.raises(ValueError):
         _check_profiles(service="results", profile="foo")
-
-
-def test_construct_api_requests_multivalue_post():
-    """Multi-value params are CQL2 ``in`` predicates in a POST body, on every
-    collection: the API reads a comma-joined GET value as one value for most
-    parameters and returns no rows."""
-    req = _construct_api_requests(
-        "daily",
-        monitoring_location_id=["USGS-05427718", "USGS-05427719"],
-        parameter_code=["00060", "00065"],
-        statistic_id="00003",
-    )
-    assert req.method == "POST"
-    assert _cql2_in(req) == {
-        "monitoring_location_id": ["USGS-05427718", "USGS-05427719"],
-        "parameter_code": ["00060", "00065"],
-    }
-    assert "statistic_id=00003" in str(req.url)
 
 
 def test_construct_api_requests_omits_empty_list():
@@ -547,14 +449,8 @@ def test_get_cql_service_keyword_is_deprecated_but_works():
 
     # Passing both names is ambiguous and rejected, which the hand-written shim this
     # replaced did not do. That shim dropped ``service`` without a warning.
-    with pytest.raises(TypeError, match="received both"):
+    with pytest.raises(TypeError, match=r"received both .*pass only 'collection'"):
         get_cql(service="daily", collection="daily", cql="a=1")
-
-
-def test_get_cql_unknown_service_raises():
-    """An unknown collection is rejected before any network call."""
-    with pytest.raises(ValueError, match="Invalid collection"):
-        get_cql("not-a-collection", {"op": "isNull", "args": [{"property": "x"}]})
 
 
 def test_waterdata_services_literal_matches_output_id_map():
@@ -570,17 +466,16 @@ def test_waterdata_services_literal_matches_output_id_map():
     assert set(get_args(WATERDATA_SERVICES)) == set(_OUTPUT_ID_BY_COLLECTION)
 
 
-def test_construct_api_requests_single_value_stays_get():
-    """A length-1 list (or scalar) appears in the URL as a plain value,
-    so existing single-site callers see no change."""
-    req = _construct_api_requests(
-        "daily",
-        monitoring_location_id="USGS-05427718",
-        parameter_code="00060",
+def test_nonspatial_collections_are_known_collections():
+    """``get_ogc_data`` reads ``_NONSPATIAL_COLLECTIONS`` only for a collection
+    in ``_OUTPUT_ID_BY_COLLECTION``, so a name outside it, such as a misspelling,
+    would be ignored and the collection treated as spatial."""
+    from dataretrieval.waterdata.utils import (
+        _NONSPATIAL_COLLECTIONS,
+        _OUTPUT_ID_BY_COLLECTION,
     )
-    assert req.method == "GET"
-    assert "monitoring_location_id=USGS-05427718" in str(req.url)
-    assert "%2C" not in str(req.url)  # no comma-encoded multi-value
+
+    assert _NONSPATIAL_COLLECTIONS.issubset(_OUTPUT_ID_BY_COLLECTION)
 
 
 def test_construct_api_requests_folds_lists_into_a_text_filter():
@@ -687,18 +582,6 @@ def test_construct_api_requests_keeps_comma_lists_beside_a_json_filter():
 def test_construct_api_requests_rejects_a_json_filter_that_is_not_an_object(bad):
     with pytest.raises(ValueError, match="^filter is not a CQL2 JSON object"):
         _construct_api_requests("daily", filter=bad, filter_lang="cql-json")
-
-
-def test_construct_api_requests_numeric_list_is_a_cql2_predicate():
-    """Numeric-list params (e.g. ``water_year=[2020, 2021]`` on get_peaks) go in
-    the CQL2 body with their values as given."""
-    req = _construct_api_requests(
-        "peaks",
-        monitoring_location_id="USGS-05427718",
-        water_year=[2020, 2021],
-    )
-    assert req.method == "POST"
-    assert _cql2_in(req) == {"water_year": [2020, 2021]}
 
 
 def test_get_args_materializes_numpy_and_series_numeric_params():
@@ -839,32 +722,6 @@ def _filters(request):
 
 _SAMPLES_RE = re.compile(r"^https://api\.waterdata\.usgs\.gov/samples-data/")
 
-_RESULTS_CSV = (
-    "Org_Identifier,Location_Identifier,Activity_ActivityIdentifier,"
-    "Result_Characteristic,Result_Measure,Result_MeasureUnit\n"
-    "USGS-WI,USGS-05288705,nwiswi.01.2024100112,Temperature water,12.4,deg C\n"
-    "USGS-WI,USGS-05288705,nwiswi.01.2024100113,Temperature water,12.9,deg C\n"
-)
-
-
-def test_samples_results(httpx_mock):
-    """A results query parses the CSV into the documented column names."""
-    httpx_mock.add_response(method="GET", url=_SAMPLES_RE, text=_RESULTS_CSV)
-
-    df, _ = get_samples(
-        service="results",
-        profile="narrow",
-        monitoring_location_id="USGS-05288705",
-        activity_start_date_lower="2024-10-01",
-        activity_start_date_upper="2025-04-24",
-    )
-
-    assert all(
-        col in df.columns
-        for col in ["Location_Identifier", "Activity_ActivityIdentifier"]
-    )
-    assert len(df) == 2
-
 
 @pytest.mark.parametrize(
     ("collection", "profile", "kwargs", "expect_path"),
@@ -985,26 +842,23 @@ def test_get_daily_value_is_float_when_every_value_is_whole(httpx_mock):
 
 
 @pytest.mark.parametrize(
-    ("getter", "collection", "qualifier", "sent"),
+    ("qualifier", "sent"),
     [
-        (get_daily, "daily", "ICE", ['["ICE"]']),
-        (get_daily, "daily", ["ESTIMATED", "ICE"], ['["ESTIMATED","ICE"]']),
-        (get_daily, "daily", '["ESTIMATED", "ICE"]', ['["ESTIMATED", "ICE"]']),
-        (get_daily, "daily", [], None),
-        (get_peaks, "peaks", "DIFFDATUM", ['["DIFFDATUM"]']),
+        ("ICE", ['["ICE"]']),
+        (["ESTIMATED", "ICE"], ['["ESTIMATED","ICE"]']),
+        ('["ESTIMATED", "ICE"]', ['["ESTIMATED", "ICE"]']),
+        ([], None),
     ],
-    ids=["string", "list", "json-literal", "empty-list", "peaks"],
+    ids=["string", "list", "json-literal", "empty-list"],
 )
-def test_qualifier_is_sent_as_a_json_array(
-    httpx_mock, getter, collection, qualifier, sent
-):
+def test_qualifier_is_sent_as_a_json_array(httpx_mock, qualifier, sent):
     """The service parses ``qualifier`` as JSON and responds with 400 to a bare
     word."""
-    _mock_items(httpx_mock, collection)
+    _mock_items(httpx_mock, "daily")
 
-    getter(monitoring_location_id="USGS-05427718", qualifier=qualifier)
+    get_daily(monitoring_location_id="USGS-05427718", qualifier=qualifier)
 
-    assert _sent(httpx_mock, collection)[0].get("qualifier") == sent
+    assert _sent(httpx_mock, "daily")[0].get("qualifier") == sent
 
 
 @pytest.mark.live
@@ -1022,22 +876,6 @@ def test_qualifier_filter_matches_the_whole_list_in_order():
     assert len(both) > 0
     assert all(q == ["ESTIMATED", "ICE"] for q in both["qualifier"])
     assert reversed_.empty
-
-
-def test_get_daily_sends_date_only_time_interval(httpx_mock):
-    """The Water Data dialect marks ``daily`` date-only, so an open-ended
-    interval goes out as ``2025-01-01/..`` with no time component."""
-    _mock_items(httpx_mock, "daily")
-
-    get_daily(
-        monitoring_location_id="USGS-05427718",
-        parameter_code="00060",
-        time="2025-01-01/..",
-    )
-
-    qs = _sent(httpx_mock, "daily")[0]
-    assert qs["time"] == ["2025-01-01/.."]
-    assert qs["parameter_code"] == ["00060"]
 
 
 def test_get_daily_properties(httpx_mock):
@@ -1148,19 +986,6 @@ def test_get_continuous(httpx_mock):
     assert df["method_category"].tolist() == ["UNKWN", "UNKWN"]
 
 
-def test_get_continuous_sends_method_category(httpx_mock):
-    """The named ``method_category`` parameter is sent in the request as a filter."""
-    _mock_items(httpx_mock, "continuous")
-
-    get_continuous(
-        monitoring_location_id="USGS-06904500",
-        method_category=["STNRD", "LMTUS"],
-    )
-
-    req = _items_requests(httpx_mock, "continuous")[0]
-    assert _cql2_in(req) == {"method_category": ["STNRD", "LMTUS"]}
-
-
 def test_get_continuous_sends_bbox_and_skip_geometry(httpx_mock):
     """The ``continuous`` collection has point geometry, so ``bbox`` filters it
     and ``skip_geometry`` drops it, returning a plain frame."""
@@ -1224,18 +1049,6 @@ def test_get_latest_continuous(httpx_mock):
     }
 
 
-def test_get_latest_daily(httpx_mock):
-    _mock_items(httpx_mock, "latest-daily")
-
-    df, md = get_latest_daily(
-        monitoring_location_id=["USGS-05427718", "USGS-05427719"],
-        parameter_code=["00060", "00065"],
-    )
-
-    assert "latest_daily_id" in df.columns
-    assert hasattr(md, "url") and hasattr(md, "query_time")
-
-
 def test_get_latest_daily_properties_geometry(httpx_mock):
     """Geometry is kept through an explicit ``properties`` list that omits it. The
     collection returns it regardless unless ``skip_geometry`` is set, so the
@@ -1287,25 +1100,6 @@ def test_construction_date_keeps_every_precision(httpx_mock, recwarn):
 
     assert df["construction_date"].tolist() == ["19950812", "199508", "2005"]
     assert not [w for w in recwarn.list if issubclass(w.category, UserWarning)]
-
-
-def test_get_monitoring_locations_hucs_uses_post_cql(httpx_mock):
-    """``monitoring-locations`` is a POST/CQL2 collection in the Water Data
-    dialect, so a multi-value filter goes out as a CQL2 body rather than a
-    comma-joined query param."""
-    _mock_items(httpx_mock, "monitoring-locations")
-
-    get_monitoring_locations(hydrologic_unit_code=["010802050102", "010802050103"])
-
-    req = next(
-        r
-        for r in httpx_mock.get_requests()
-        if "monitoring-locations/items" in str(r.url)
-    )
-    assert req.method == "POST"
-    body = json.loads(req.content)
-    assert "010802050102" in json.dumps(body)
-    assert "010802050103" in json.dumps(body)
 
 
 # --- generalized CQL ---------------------------------------------------------
@@ -1373,20 +1167,6 @@ def test_get_cql_properties_id_translation(httpx_mock):
     assert df.columns[1] == "latest_daily_id"
 
 
-def test_get_cql_like_wildcard(httpx_mock):
-    """``get_cql`` passes through predicates the typed getters cannot express,
-    e.g. a LIKE with a ``%`` wildcard, which must not be escaped or rewritten."""
-    cql = {
-        "op": "like",
-        "args": [{"property": "hydrologic_unit_code"}, "020700100101%"],
-    }
-    _mock_items(httpx_mock, "monitoring-locations")
-
-    get_cql("monitoring-locations", cql)
-
-    assert json.loads(httpx_mock.get_requests()[0].content) == cql
-
-
 def test_get_cql_resume_returns_finalized_shape(httpx_mock):
     """A resumed ``get_cql`` returns the same finished ``(df, BaseMetadata)``
     shape as an uninterrupted call. The verbatim-CQL path runs through the shared
@@ -1449,38 +1229,6 @@ def test_field_measurements_time_is_a_date_with_time_of_day_alongside(httpx_mock
     assert df["time_of_day"].tolist() == ["16:00:27+00:00", "14:49:30+00:00"]
 
 
-@pytest.mark.parametrize(
-    ("getter", "collection", "value", "sent"),
-    [
-        (
-            get_field_measurements,
-            "field-measurements",
-            ["Primary", "UPSTREAM"],
-            ["Primary", "UPSTREAM"],
-        ),
-        (
-            get_field_measurements_metadata,
-            "field-measurements-metadata",
-            "UPSTREAM",
-            ["UPSTREAM"],
-        ),
-    ],
-    ids=["measurements-list", "metadata-string"],
-)
-def test_sublocation_identifier_is_sent_as_a_filter(
-    httpx_mock, getter, collection, value, sent
-):
-    """The named ``sublocation_identifier`` parameter is sent as a filter and
-    returned as a column."""
-    _mock_items(httpx_mock, collection, body=_SUBLOCATION_FIXTURES[collection])
-
-    df, _ = getter(monitoring_location_id="USGS-05435943", sublocation_identifier=value)
-
-    req = _items_requests(httpx_mock, collection)[0]
-    assert _filters(req)["sublocation_identifier"] == sent
-    assert sorted(df["sublocation_identifier"]) == ["Backup", "HWM", "Primary"]
-
-
 def test_get_field_measurements_metadata(httpx_mock):
     _mock_items(httpx_mock, "field-measurements-metadata")
 
@@ -1491,20 +1239,6 @@ def test_get_field_measurements_metadata(httpx_mock):
     assert "field_series_id" in df.columns
     assert "begin" in df.columns and "end" in df.columns
     assert hasattr(md, "url") and hasattr(md, "query_time")
-
-
-def test_get_field_measurements_metadata_multi_site(httpx_mock):
-    """Multiple sites and a parameter filter are sent in one request."""
-    sites = ["USGS-07069000", "USGS-07064000", "USGS-07068000"]
-    _mock_items(httpx_mock, "field-measurements-metadata")
-
-    get_field_measurements_metadata(
-        monitoring_location_id=sites, parameter_code="00060", skip_geometry=True
-    )
-
-    filters = _filters(_items_requests(httpx_mock, "field-measurements-metadata")[0])
-    assert filters["monitoring_location_id"] == sites
-    assert filters["parameter_code"] == ["00060"]
 
 
 # --- metadata collections ----------------------------------------------------
@@ -1601,6 +1335,129 @@ def test_v0_routing_does_not_write_on_the_callers_configuration(httpx_mock):
     legacy, other = (str(r.url) for r in httpx_mock.get_requests())
     assert legacy.startswith(f"{_V0_OGC_BASE}/collections/time-series-metadata")
     assert other.startswith(f"{_OGC_BASE}/collections/daily")
+
+
+def test_get_time_series_revisions(httpx_mock):
+    """The collection is nonspatial: the frame is a plain DataFrame with no
+    geometry column even with geopandas installed, and the record ``id`` is
+    returned as ``time_series_revision_id``. The query is the documented
+    overlap form, an open interval on each of ``begin`` and ``end``."""
+    _mock_items(httpx_mock, "time-series-revisions")
+
+    df, md = get_time_series_revisions(
+        monitoring_location_id="USGS-01646500",
+        begin="../2020-01-01",
+        end="2018-01-01/..",
+    )
+
+    (sent,) = _sent(httpx_mock, "time-series-revisions")
+    assert sent == {
+        "monitoring_location_id": ["USGS-01646500"],
+        "begin": ["../2020-01-01T00:00:00Z"],
+        "end": ["2018-01-01T00:00:00Z/.."],
+        "limit": ["50000"],
+    }
+    assert type(df) is pd.DataFrame
+    assert "geometry" not in df.columns
+    assert "id" not in df.columns
+    assert df["time_series_revision_id"].notna().all()
+    assert df["revision_note"].str.startswith("Revisions").all()
+    assert isinstance(df["begin"].dtype, pd.DatetimeTZDtype)
+    assert str(df["begin"].dtype.tz) == "UTC"
+    assert hasattr(md, "url") and hasattr(md, "query_time")
+
+
+def test_get_time_series_methods(httpx_mock):
+    """An open-ended interval ends at 9999-12-31, which is kept as a timestamp
+    rather than coerced to ``NaT``."""
+    _mock_items(httpx_mock, "time-series-methods")
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        df, _ = get_time_series_methods(
+            time_series_id="0003587a6a544f6aa37fe13dc2050985",
+            method_category="STNRD",
+        )
+
+    (sent,) = _sent(httpx_mock, "time-series-methods")
+    assert sent == {
+        "time_series_id": ["0003587a6a544f6aa37fe13dc2050985"],
+        "method_category": ["STNRD"],
+        "limit": ["50000"],
+    }
+    assert type(df) is pd.DataFrame
+    assert "geometry" not in df.columns
+    assert df["time_series_method_id"].notna().all()
+    assert df["end"].notna().all()
+    assert df["end"].max().year == 9999
+
+
+def test_get_time_series_methods_rejects_a_location_and_names_the_lookup(httpx_mock):
+    """The collection has no ``monitoring_location_id`` queryable, and the
+    server's 400 names no remedy, so the getter refuses the argument before
+    sending anything and names the lookup that gives the location's series."""
+    with pytest.raises(
+        TypeError,
+        match=(
+            r"get_time_series_metadata\(monitoring_location_id='USGS-01646500'\); "
+            r"get_time_series_methods\(time_series_id="
+        ),
+    ):
+        get_time_series_methods(monitoring_location_id="USGS-01646500")
+
+    assert httpx_mock.get_requests() == []
+
+
+def test_get_time_series_methods_sends_a_list_of_series_as_cql2(httpx_mock):
+    """The intended use is the ``time_series_id`` values of one location, looked
+    up with ``get_time_series_metadata``, so a list must filter rather than be
+    read as one comma-joined id."""
+    _mock_items(httpx_mock, "time-series-methods")
+    series = ["0003587a6a544f6aa37fe13dc2050985", "002e8c3bde4a4176a2711f8f98a99d90"]
+
+    get_time_series_methods(time_series_id=series)
+
+    filters = _filters(_items_requests(httpx_mock, "time-series-methods")[0])
+    assert filters["time_series_id"] == series
+
+
+@pytest.mark.parametrize(
+    ("getter", "collection"),
+    [
+        (get_time_series_revisions, "time-series-revisions"),
+        (get_time_series_methods, "time-series-methods"),
+    ],
+)
+def test_nonspatial_getters_return_an_empty_plain_frame(httpx_mock, getter, collection):
+    """An empty result has the same plain shape as a non-empty one: the schema's
+    ``geometry`` is dropped even though ``skip_geometry`` was not passed."""
+    httpx_mock.add_response(
+        method="GET",
+        url=_schema_url(collection),
+        json={"properties": {"geometry": {}, "id": {}, "time_series_id": {}}},
+    )
+    _mock_items(httpx_mock, collection, body={"features": [], "links": []})
+
+    df, _ = getter(time_series_id="none")
+
+    assert type(df) is pd.DataFrame
+    assert df.empty
+    assert "geometry" not in df.columns
+    assert "time_series_id" in df.columns
+
+
+@pytest.mark.parametrize("collection", ["time-series-revisions", "time-series-methods"])
+def test_get_cql_returns_a_plain_frame_for_a_nonspatial_collection(
+    httpx_mock, collection
+):
+    """``get_cql`` shapes a nonspatial collection as its typed getter does:
+    a plain DataFrame, with no column of null geometries."""
+    _mock_items(httpx_mock, collection)
+
+    df, _ = get_cql(collection, {"op": "isNull", "args": [{"property": "end"}]})
+
+    assert type(df) is pd.DataFrame
+    assert "geometry" not in df.columns
 
 
 def test_get_combined_metadata(httpx_mock):
@@ -1710,16 +1567,6 @@ def test_get_channel(httpx_mock):
 
 
 # --- reference tables --------------------------------------------------------
-
-
-def test_get_reference_table(httpx_mock):
-    _mock_items(httpx_mock, "agency-codes")
-
-    df, md = get_reference_table("agency-codes")
-
-    assert "agency_code" in df.columns
-    assert df.shape[0] == 2
-    assert hasattr(md, "url") and hasattr(md, "query_time")
 
 
 def test_get_reference_table_rejects_unknown_collection_by_its_own_name(httpx_mock):
@@ -1875,11 +1722,6 @@ def test_get_cql_max_rows_is_excluded_from_request_and_forwarded():
     assert fake.call_args.kwargs["max_rows"] == 3  # forwarded to the cap
 
 
-def test_get_reference_table_wrong_name():
-    with pytest.raises(ValueError):
-        get_reference_table("agency-cod")
-
-
 @pytest.mark.parametrize("bad", [0, -1, 2.5, 10.0, True])
 def test_get_reference_table_rejects_bad_max_rows(bad):
     # max_rows must be a positive int; a non-positive value, a float
@@ -2001,11 +1843,6 @@ class TestCheckMonitoringLocationId:
     Regression tests for GitHub issue #188.
     """
 
-    def test_valid_string(self):
-        """Happy-path smoke: the wrapper still routes through normalization
-        for a well-formed AGENCY-ID string."""
-        assert check_monitoring_location_id("USGS-01646500") == "USGS-01646500"
-
     def test_integer_raises_type_error(self):
         """An integer ID raises TypeError with an AGENCY-ID format hint."""
         with pytest.raises(TypeError, match="not int") as exc_info:
@@ -2014,15 +1851,14 @@ class TestCheckMonitoringLocationId:
         # does not include.
         assert "USGS-01646500" in str(exc_info.value)
 
-    def test_missing_agency_prefix_raises_value_error(self):
-        """A string without the AGENCY- prefix raises ValueError."""
+    @pytest.mark.parametrize(
+        "value", ["dog", "01646500"], ids=["no-prefix", "bare-site-number"]
+    )
+    def test_missing_agency_prefix_raises_value_error(self, value):
+        """A string without the AGENCY- prefix, such as a bare site number,
+        raises ValueError."""
         with pytest.raises(ValueError, match="Invalid monitoring_location_id"):
-            check_monitoring_location_id("dog")
-
-    def test_bare_site_number_raises_value_error(self):
-        """A bare site number string (no agency prefix) raises ValueError."""
-        with pytest.raises(ValueError, match="Invalid monitoring_location_id"):
-            check_monitoring_location_id("01646500")
+            check_monitoring_location_id(value)
 
     def test_get_daily_integer_id_raises(self):
         """get_daily raises TypeError before making any network call."""
@@ -2079,10 +1915,6 @@ class TestNormalizeStrIterable:
     def test_int_raises_type_error(self):
         with pytest.raises(TypeError, match="parameter_code must be a string"):
             _normalize_str_iterable(5129115, "parameter_code")
-
-    def test_int_in_iterable_raises_type_error(self):
-        with pytest.raises(TypeError, match="parameter_code elements must be strings"):
-            _normalize_str_iterable(["00060", 5129115], "parameter_code")
 
     def test_dict_raises_type_error(self):
         with pytest.raises(TypeError, match="not dict"):

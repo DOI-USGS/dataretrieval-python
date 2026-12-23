@@ -34,24 +34,47 @@ one table with the columns and types of ``waterdata.get_daily`` and
 
    from dataretrieval.waterdata import bulk
 
+   # The monitoring locations to read, by id.
+   sites = ["USGS-02037500", "USGS-0208458892"]
+
    # The whole period of record: omit ``time``.
    df, md = bulk.get_continuous("USGS-0208458892")
 
    # Or a bounded time interval.
    df, md = bulk.get_daily(sites, parameter_code="00060", time="1990-01-01/..")
 
+.. tip::
+
+   A query over a large area or a long time can return far more data than expected.
+   Before you download it, use
+   :func:`~dataretrieval.waterdata.get_combined_metadata` to see how many time series
+   match, and when each begins and ends:
+
+   .. code-block:: python
+
+      from dataretrieval.waterdata import bulk, get_combined_metadata
+
+      # One row per time series: 12 gages in December 2026.
+      series, md = get_combined_metadata(
+          hydrologic_unit_code="10020007", parameter_code="00065", statistic_id="00011"
+      )
+      sites = series["monitoring_location_id"].unique().tolist()
+
+      df, md = bulk.get_continuous(sites, parameter_code="00065")
+
 Two things differ from the API's result:
 
 - The files contain no ``daily_id`` or ``continuous_id``. ``(time_series_id, time)``
   identifies a unique record.
 - A record deleted from the API is still returned until its location's file is next
-  written, which can take weeks.
+  written. USGS updates the files nightly, but does not rewrite every file each night:
+  one whose records have not changed can stay as it is for weeks.
 
 Read the files yourself
 -----------------------
 
 :func:`~dataretrieval.waterdata.bulk.get_urls` searches the STAC catalog and returns one
-row per file, with its URL. It downloads nothing:
+row per file, with its URL. It does not download the data files themselves:
 
 .. code-block:: python
 

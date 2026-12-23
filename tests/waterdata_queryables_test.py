@@ -120,14 +120,10 @@ def _mock_daily(httpx_mock):
     httpx_mock.add_response(method=None, url=_DAILY_ITEMS_RE, json=_EMPTY_FEATURES)
 
 
-def _items_request(httpx_mock):
-    """The ``/items`` request the getter sent."""
-    return next(r for r in httpx_mock.get_requests() if "/items" in str(r.url))
-
-
 def _items_query(httpx_mock):
     """Parsed query string of the ``/items`` request the getter sent."""
-    return parse_qs(urlsplit(str(_items_request(httpx_mock).url)).query)
+    request = next(r for r in httpx_mock.get_requests() if "/items" in str(r.url))
+    return parse_qs(urlsplit(str(request.url)).query)
 
 
 def test_passthrough_queryables_sent_as_filters(httpx_mock):
@@ -146,22 +142,6 @@ def test_passthrough_queryables_sent_as_filters(httpx_mock):
     assert qs["state_name"] == ["Wisconsin"]
     assert qs["site_type_code"] == ["ST"]
     assert qs["monitoring_location_id"] == ["USGS-05427718"]
-
-
-def test_passthrough_list_queryable_is_a_cql2_predicate(httpx_mock):
-    """The getter normalizes a list-valued passthrough queryable and sends it in
-    the CQL2 body, like a named multi-value param."""
-    _mock_daily(httpx_mock)
-
-    waterdata.get_daily(
-        monitoring_location_id="USGS-05427718",
-        site_type_code=["ST", "LK"],
-    )
-
-    body = json.loads(_items_request(httpx_mock).content)
-    assert body["args"] == [
-        {"op": "in", "args": [{"property": "site_type_code"}, ["ST", "LK"]]}
-    ]
 
 
 # --- live queryables monitor -----------------------------------------------

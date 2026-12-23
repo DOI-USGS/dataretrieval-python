@@ -73,10 +73,10 @@ def get_ratings(
     file_type : ``"exsa"``, ``"base"``, ``"corr"``, or a list, default ``"exsa"``
         Which rating file(s) to request.
     file_path : string, optional
-        Directory the downloaded RDB files are written to. If ``None``
-        (the default), the parsed ``DataFrame`` is returned without
-        persisting the bytes to disk; ``df.attrs["url"]`` still records
-        where each rating came from.
+        Directory the downloaded RDB files are written to, each named for its
+        feature ID. If ``None`` (the default), the parsed ``DataFrame`` is
+        returned without persisting the bytes to disk; ``df.attrs["url"]``
+        still records where each rating came from.
     time : string, date, datetime, or pandas.Timestamp, or a list of them, optional
         STAC ``datetime`` filter: a single date / datetime, an interval
         (``"start/end"``, optionally half-bounded with ``..``), or a list of
@@ -131,7 +131,8 @@ def get_ratings(
     -----
     SkippedRatingWarning
         One feature of the batch failed *permanently*: a stale catalog entry
-        (404 on its data asset), a feature with no data asset, or a malformed RDB file.
+        (404 on its data asset), a feature with no data asset, a malformed RDB file,
+        or, with ``file_path``, a feature ID that is not a plain file name.
         That feature is skipped and its id is absent from the returned dict; the rest of
         the batch is unaffected. A monitoring location with no published rating never
         produces a warning, because it matches no feature in the search and there is
@@ -229,6 +230,22 @@ def _asset_href(feature: dict[str, Any]) -> str | None:
     return href
 
 
+def _rating_file_path(directory: str, fid: str) -> str:
+    """The path feature *fid* is saved to under *directory*.
+
+    The ID comes from the catalog response. One with a path separator or drive
+    names a file outside *directory*, and ``""``, ``.`` and ``..`` name a directory.
+    """
+    if fid in ("", os.curdir, os.pardir) or os.path.basename(fid) != fid:
+        raise ValueError(
+            f"Rating feature {fid!r} cannot be saved under file_path, because its "
+            "ID is not a plain file name that would exist in the ratings catalog."
+            "directory. Retrying will not help; call get_ratings without "
+            "file_path to return the parsed rating without saving it."
+        )
+    return os.path.join(directory, fid)
+
+
 def _write_rating(path: str, body: str) -> None:
     """Write one rating to disk as UTF-8, preserving line endings."""
     with open(path, "w", encoding="utf-8", newline="") as f:
@@ -252,6 +269,7 @@ async def _fetch_rating(
             "to fetch. Retrying will not help; exclude this monitoring "
             "location, or report it if a rating curve file is expected."
         )
+    path = None if file_path is None else _rating_file_path(file_path, fid)
     headers = _default_headers(href)
     session = active_client()
     if session is None:
@@ -259,10 +277,8 @@ async def _fetch_rating(
     response = await session.get(href, headers=headers)
     raise_for_non_200(response)
 
-    if file_path is not None:
-        await anyio.to_thread.run_sync(
-            _write_rating, os.path.join(file_path, fid), response.text
-        )
+    if path is not None:
+        await anyio.to_thread.run_sync(_write_rating, path, response.text)
 
     df = read_rdb(response.text)
     df.attrs["comment"] = extract_rdb_comment(response.text)

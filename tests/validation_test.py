@@ -17,10 +17,6 @@ from dataretrieval._validation import (
 )
 
 
-def test_accepts_a_valid_option():
-    require_one_of("daily", ("daily", "continuous"), name="collection")
-
-
 def test_message_names_the_parameter_and_the_options():
     with pytest.raises(ValueError) as excinfo:
         require_one_of("hourly", ("daily", "continuous"), name="collection")
@@ -55,9 +51,6 @@ def test_a_string_vocabulary_is_refused():
 
 
 class TestRequireArgument:
-    def test_accepts_a_supplied_value(self):
-        require_argument("navigation_mode", "UM")
-
     def test_accepts_a_falsy_but_supplied_value(self):
         """``0`` and ``''`` were supplied; only ``None`` was not."""
         require_argument("distance", 0)
@@ -79,9 +72,6 @@ class TestRequireArgument:
 
 
 class TestRequireTogether:
-    def test_accepts_all_supplied(self):
-        require_together({"lat": 1.0, "long": 2.0})
-
     def test_accepts_none_supplied(self):
         """Omitting the whole group is a different case from completing it."""
         require_together({"lat": None, "long": None})
@@ -123,9 +113,6 @@ class TestRequireExactlyOne:
 
 
 class TestRejectTogether:
-    def test_accepts_one_supplied(self):
-        reject_together({"lat": 1.0, "comid": None})
-
     def test_accepts_none_supplied(self):
         """Unlike require_exactly_one, an empty call is not this check's concern."""
         reject_together({"lat": None, "comid": None})

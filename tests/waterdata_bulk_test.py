@@ -278,6 +278,18 @@ def test_locations_without_a_file_get_the_whole_query(httpx_mock, ogc):
     ]
 
 
+def test_the_progress_line_counts_the_files_rows(httpx_mock, ogc, monkeypatch, capsys):
+    """Only the API's pages were counted, so a table of millions said thousands."""
+    monkeypatch.setenv("API_USGS_PROGRESS", "1")
+    rows = [{"time": date(2020, 1, d), "value": "1"} for d in range(1, 4)]
+    _daily_file(httpx_mock, "USGS-01", rows)
+
+    bulk.get_daily(monitoring_location_id="USGS-01", skip_geometry=True)
+
+    # The file's three rows, and the page that lists the file in the catalog.
+    assert "1 page · 4 rows" in capsys.readouterr().err
+
+
 def test_a_missing_file_falls_back_to_the_api(httpx_mock, ogc):
     site = "USGS-01"
     _daily_file(httpx_mock, site, status_code=404)
@@ -980,7 +992,7 @@ def test_a_change_query_reaches_the_api_divided_by_location(httpx_mock, monkeypa
     )
 
 
-def test_a_callers_parallel_chunks_does_not_split_a_change_query_further(
+def test_a_callers_target_chunks_does_not_split_a_change_query_further(
     httpx_mock, monkeypatch
 ):
     """The change query is divided already. The setting would split
@@ -988,7 +1000,7 @@ def test_a_callers_parallel_chunks_does_not_split_a_change_query_further(
     sites = _two_files_with_different_cutoffs(httpx_mock, monkeypatch)
     httpx_mock.add_response(url=ITEMS_RE, json=_changed(sites[0]), is_reusable=True)
 
-    with waterdata.parallel_chunks(8):
+    with waterdata.target_chunks(8):
         bulk.get_daily(sites, parameter_code=["00060", "00065"], skip_geometry=True)
 
     # Two beside the downloads and two after them.

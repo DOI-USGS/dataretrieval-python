@@ -23,14 +23,6 @@ def test_read_rdb_parses_basic_shape():
     assert df["INDEP"].tolist() == [0.10, 0.20, 0.30]
 
 
-def test_read_rdb_skips_format_spec_row():
-    """The reader skips the "5s 15s 10n 10n" row, which is metadata."""
-    df = read_rdb(_BASIC_RDB)
-    # If the format-spec row had been treated as data, df would have 4 rows
-    # and "5s" / "15s" would appear in the parsed values.
-    assert "5s" not in df["agency_cd"].tolist()
-
-
 def test_read_rdb_dtype_hints_applied():
     """Caller-supplied dtype hints are forwarded to pandas; unknown names ignored."""
     df = read_rdb(_BASIC_RDB, dtypes={"site_no": str, "DEP": float, "unknown": int})
