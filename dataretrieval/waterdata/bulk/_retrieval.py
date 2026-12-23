@@ -13,7 +13,8 @@ point for the router (ADR 0014). In short:
 2. Keep the files the catalog lists, and download any it lists elsewhere.
 3. Take each location's *cutoff*: the largest ``last_modified`` in its
    ``current`` file, or in its only file, which is the newest change the
-   snapshot contains. A record changed later has a larger ``last_modified``.
+   file contains, but no later than a day before the file was written. A record
+   changed later has a larger ``last_modified``.
    This assumes USGS rewrites a ``historical`` file after one of its records
    changes: a revision that an older ``historical`` file lacks would be missed.
 4. Add to the change query what its guess left out: the changes at a location

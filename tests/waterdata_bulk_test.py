@@ -11,6 +11,7 @@ import os
 import re
 import urllib.parse
 from datetime import UTC, date, datetime, timedelta
+from email.utils import format_datetime
 
 import httpx2
 import pandas as pd
@@ -25,6 +26,7 @@ from dataretrieval.configuration import Configuration
 from dataretrieval.exceptions import HTTPError
 from dataretrieval.interruptions import FanOutInterrupted, ServiceInterrupted
 from dataretrieval.ogc.filters import _split_top_level_or
+from dataretrieval.transport import retry
 from dataretrieval.transport.fanout import FanOut, empty_response
 from dataretrieval.waterdata import bulk
 from dataretrieval.waterdata.bulk import _changes, _retrieval
@@ -35,6 +37,8 @@ ITEMS_RE = re.compile(
     r"^https://api\.waterdata\.usgs\.gov/ogcapi/v\d+/collections/daily/items(\?.*)?$"
 )
 SNAPSHOT = datetime(2026, 11, 21, 4, 0, tzinfo=UTC)
+#: Written long enough after ``SNAPSHOT`` that the cutoff is exact.
+WRITTEN = {"last-modified": "Mon, 23 Nov 2026 04:00:00 GMT"}
 
 
 def _parquet(rows, collection="daily"):
@@ -170,11 +174,11 @@ def _no_file(httpx_mock, *paths):
         httpx_mock.add_response(url=f"{FILES}/{path}.parquet", status_code=404)
 
 
-def _changes_of(*sites, day="2026-11-21", **time):
-    """The request for the records of ``sites`` changed since ``day``."""
+def _changes_of(*sites, since="2026-11-21T04:00:00Z", **time):
+    """The request for the records of ``sites`` changed after ``since``."""
     return {
         "monitoring_location_id": list(sites),
-        "filter": f"last_modified >= '{day}T00:00:00Z'",
+        "filter": f"last_modified > '{since}'",
         "filter_lang": "cql-text",
         **time,
     }
@@ -217,7 +221,7 @@ def test_file_rows_merge_with_api_changes_and_the_api_wins(httpx_mock, ogc):
     assert "daily_id" not in df.columns
     _, query = ogc.queries[0]
     assert query["parameter_code"] == "00060"
-    # The snapshot time, floored to the day so the window has a margin.
+    # From the file's newest change exactly, so none of its rows are sent again.
     assert ogc.requests == [_changes_of("USGS-01")]
 
 
@@ -397,14 +401,14 @@ def test_continuous_cutoff_is_the_current_files(httpx_mock, ogc):
     assert len(df) == 2
     # ``historical`` contains only old records, so its newest change is months
     # older than the night both files were written.
-    assert "'2026-11-21T00:00:00Z'" in ogc.requests[0]["filter"]
+    assert "'2026-11-21T04:00:00Z'" in ogc.requests[0]["filter"]
 
 
 def _daily_file(httpx_mock, site, rows=None, **response):
     """Mock a location's catalog item and its daily file: ``rows``, or ``response``."""
     httpx_mock.add_response(url=SEARCH_RE, json={"features": [_item(site)]})
     if rows is not None:
-        response["content"] = _parquet(rows)
+        response = {"headers": WRITTEN, **response, "content": _parquet(rows)}
     httpx_mock.add_response(url=f"{FILES}/daily/{site}/{site}.parquet", **response)
 
 
@@ -419,7 +423,43 @@ def _continuous_pair(httpx_mock, site, *, historical, current, **response):
         (f"{base}-hot.parquet", current),
     ):
         content = _parquet([{**row, **r} for r in rows], "continuous")
-        httpx_mock.add_response(url=url, content=content, **response)
+        httpx_mock.add_response(url=url, content=content, headers=WRITTEN, **response)
+
+
+@pytest.mark.parametrize(
+    ("headers", "since"),
+    [
+        # Written 15 s after its newest change: one stamped earlier may have been
+        # stored too late for the file.
+        ({"last-modified": "Sat, 21 Nov 2026 04:00:15 GMT"}, "2026-11-20T04:00:15Z"),
+        ({"last-modified": "Sun, 22 Nov 2026 03:00:00 GMT"}, "2026-11-21T03:00:00Z"),
+        # Written months later: every row up to the change is in it.
+        ({"last-modified": "Fri, 18 Dec 2026 08:29:42 GMT"}, "2026-11-21T04:00:00Z"),
+        # Unknown, so as if written at its newest change.
+        ({}, "2026-11-20T04:00:00Z"),
+        ({"last-modified": "yesterday"}, "2026-11-20T04:00:00Z"),
+    ],
+)
+def test_changes_are_asked_from_a_day_before_the_file_was_written_at_the_latest(
+    httpx_mock, ogc, headers, since
+):
+    rows = [{"time": date(2020, 1, 1), "value": "1"}]
+    _daily_file(httpx_mock, "USGS-01", rows, headers=headers)
+
+    bulk.get_daily(monitoring_location_id="USGS-01", skip_geometry=True)
+
+    assert ogc.requests == [_changes_of("USGS-01", since=since)]
+
+
+def test_a_cutoff_keeps_its_microseconds(httpx_mock, ogc):
+    """Rounding it down sends again every row stamped in the last second."""
+    modified = SNAPSHOT.replace(microsecond=679070)
+    rows = [{"time": date(2020, 1, 1), "value": "1", "modified": modified}]
+    _daily_file(httpx_mock, "USGS-01", rows)
+
+    bulk.get_daily(monitoring_location_id="USGS-01", skip_geometry=True)
+
+    assert ogc.requests == [_changes_of("USGS-01", since="2026-11-21T04:00:00.67907Z")]
 
 
 def test_a_stale_current_file_sets_the_cutoff(httpx_mock, ogc):
@@ -444,7 +484,7 @@ def test_a_stale_current_file_sets_the_cutoff(httpx_mock, ogc):
 
     bulk.get_continuous(monitoring_location_id="USGS-01")
 
-    assert ogc.requests[0]["filter"] == "last_modified >= '2026-11-20T00:00:00Z'"
+    assert ogc.requests[0]["filter"] == "last_modified > '2026-11-20T04:00:00Z'"
 
 
 def test_a_gap_between_the_two_files_is_asked_of_the_api(httpx_mock, ogc):
@@ -518,7 +558,7 @@ def test_a_time_over_the_api_limit_is_asked_one_window_at_a_time(httpx_mock, ogc
         ("2011-12-24", "2014-12-28"),
         ("2010-01-01", "2011-12-24"),
     ]
-    assert all("last_modified >= " in request["filter"] for request in requests)
+    assert all("last_modified > " in request["filter"] for request in requests)
     # Those beside the downloads span the same windows.
     assert [r["time"] for r in ogc.guessed] == [r["time"] for r in requests]
     _, query = ogc.queries[-1]
@@ -565,21 +605,21 @@ def test_a_time_before_every_record_still_sends_a_request(httpx_mock, ogc):
     assert df.empty
 
 
-def test_locations_with_different_cutoffs_share_a_windowed_request():
-    """One per cutoff day would send a request for nearly every location."""
-    days = {
+def test_a_change_filter_has_a_clause_for_each_cutoff():
+    """One per cutoff would send a request for every location."""
+    cutoffs = {
         "A": pd.Timestamp("2026-12-20", tz="UTC"),
         "B": pd.Timestamp("2025-03-01", tz="UTC"),
     }
 
-    request = _changes._changed_since(days, ["A", "B"])
+    request = _changes._changed_since(cutoffs, ["A", "B"])
 
     assert request["monitoring_location_id"] == ["A", "B"]
     assert request["filter"] == (
         "((monitoring_location_id IN ('B') AND "
-        "last_modified >= '2025-03-01T00:00:00Z') OR "
+        "last_modified > '2025-03-01T00:00:00Z') OR "
         "(monitoring_location_id IN ('A') AND "
-        "last_modified >= '2026-12-20T00:00:00Z'))"
+        "last_modified > '2026-12-20T00:00:00Z'))"
     )
     # The chunker splits a filter at a top-level OR; this one has none.
     assert _split_top_level_or(request["filter"]) == [request["filter"]]
@@ -897,8 +937,26 @@ def test_a_change_query_is_divided_by_location(
     assert _change_sizes(locations) == sizes
 
 
-def _two_files_with_different_cutoffs(httpx_mock):
-    """Two locations whose files were written a day apart: two change requests."""
+@pytest.mark.parametrize("locations", [40, 1700])
+def test_daily_locations_with_different_cutoffs_share_requests(monkeypatch, locations):
+    """Each names few enough that its filter fits the API's limit on a request."""
+    monkeypatch.setenv("API_USGS_CONCURRENT", "32")
+    cutoffs = {
+        f"USGS-{i:015d}": pd.Timestamp(SNAPSHOT) + timedelta(microseconds=i + 1)
+        for i in range(locations)
+    }
+    query = _retrieval.parse("daily", {"monitoring_location_id": [*cutoffs]})
+
+    sent = _changes.change_requests(query, cutoffs, {})
+
+    assert len(sent) == (8 if locations == 40 else 68)
+    # The engine splits a request over the limit, and rejects one it cannot split.
+    assert len(_changes.ChangeQuery(query)._divided(sent).plan) == len(sent)
+
+
+def _two_files_with_different_cutoffs(httpx_mock, monkeypatch):
+    """Two locations whose newest changes are a day apart: two change requests."""
+    monkeypatch.setenv("API_USGS_CONCURRENT", "2")  # with 1, they would share one
     sites = ["USGS-01", "USGS-02"]
     httpx_mock.add_response(
         url=SEARCH_RE, json={"features": [_item(site) for site in sites]}
@@ -910,6 +968,7 @@ def _two_files_with_different_cutoffs(httpx_mock):
         httpx_mock.add_response(
             url=f"{FILES}/daily/{site}/{site}.parquet",
             content=_parquet([{**row, "modified": modified}]),
+            headers=WRITTEN,
         )
     return sites
 
@@ -941,42 +1000,45 @@ def _change_requests(httpx_mock, items=ITEMS_RE):
     return [r for r in httpx_mock.get_requests() if items.match(str(r.url))]
 
 
-def test_a_change_query_reaches_the_api_as_one_request_per_cutoff_day(httpx_mock):
+def test_a_change_query_reaches_the_api_divided_by_location(httpx_mock, monkeypatch):
     """Through the OGC engine, which sends the requests as they are divided."""
-    sites = _two_files_with_different_cutoffs(httpx_mock)
+    sites = _two_files_with_different_cutoffs(httpx_mock, monkeypatch)
     httpx_mock.add_response(url=ITEMS_RE, json=_changed(sites[0]), is_reusable=True)
 
     bulk.get_daily(sites, skip_geometry=True)
 
     urls = [str(r.url) for r in _change_requests(httpx_mock)]
-    assert sorted([site in url for site in sites] for url in urls) == [
-        [False, True],
-        [True, False],
-        [True, True],  # beside the downloads, from one guessed day
-    ]
+    # One each beside the downloads, and one each after them.
+    one_each = [[False, True], [True, False]]
+    assert sorted([site in url for site in sites] for url in urls) == sorted(
+        one_each * 2
+    )
 
 
-def test_a_callers_parallel_chunks_does_not_split_a_change_query_further(httpx_mock):
+def test_a_callers_parallel_chunks_does_not_split_a_change_query_further(
+    httpx_mock, monkeypatch
+):
     """The change query is divided already. The setting would split
     it on ``parameter_code`` too."""
-    sites = _two_files_with_different_cutoffs(httpx_mock)
+    sites = _two_files_with_different_cutoffs(httpx_mock, monkeypatch)
     httpx_mock.add_response(url=ITEMS_RE, json=_changed(sites[0]), is_reusable=True)
 
     with waterdata.parallel_chunks(8):
         bulk.get_daily(sites, parameter_code=["00060", "00065"], skip_geometry=True)
 
-    # One beside the downloads and two after them.
-    assert len(_change_requests(httpx_mock)) == 3
+    # Two beside the downloads and two after them.
+    assert len(_change_requests(httpx_mock)) == 4
 
 
 def test_resuming_an_interrupted_change_query_sends_only_its_unfinished_requests(
-    httpx_mock,
+    httpx_mock, monkeypatch
 ):
     """The change requests that completed are kept, as the downloads are, so
     a resume after a 429 does not send them again on the same quota."""
-    sites = _two_files_with_different_cutoffs(httpx_mock)
+    sites = _two_files_with_different_cutoffs(httpx_mock, monkeypatch)
     nothing = {"type": "FeatureCollection", "features": []}
-    httpx_mock.add_response(url=ITEMS_RE, json=nothing)  # beside the downloads
+    for _ in sites:  # beside the downloads
+        httpx_mock.add_response(url=ITEMS_RE, json=nothing)
     httpx_mock.add_response(url=ITEMS_RE, json=_changed(sites[0]))
     httpx_mock.add_response(url=ITEMS_RE, status_code=503)
 
@@ -985,13 +1047,36 @@ def test_resuming_an_interrupted_change_query_sends_only_its_unfinished_requests
     httpx_mock.add_response(url=ITEMS_RE, json=_changed(sites[1]))
     df, _ = excinfo.value.call.resume()
 
-    assert len(_change_requests(httpx_mock)) == 4
+    assert len(_change_requests(httpx_mock)) == 5
     assert sorted(zip(df["monitoring_location_id"], df["value"], strict=True)) == [
         (sites[0], 1.0),
         (sites[0], 2.0),
         (sites[1], 1.0),
         (sites[1], 2.0),
     ]
+
+
+def test_a_failed_schema_request_keeps_the_downloads(httpx_mock, monkeypatch):
+    """When nothing has changed since the files, the engine asks for the
+    collection's schema. That request is retried, and a resume sends only it."""
+    monkeypatch.setenv("API_USGS_RETRIES", "1")
+    monkeypatch.setattr(retry.time, "sleep", lambda _: None)
+    _daily_file(httpx_mock, "USGS-01", [{"time": date(2020, 1, 1), "value": "1"}])
+    nothing = {"type": "FeatureCollection", "features": []}
+    httpx_mock.add_response(url=ITEMS_RE, json=nothing, is_reusable=True)
+    schema = re.compile(r".*/collections/daily/schema(\?.*)?$")
+    for _ in range(2):  # the request and its retry
+        httpx_mock.add_response(url=schema, status_code=503)
+
+    with pytest.raises(ServiceInterrupted) as excinfo:
+        bulk.get_daily("USGS-01", skip_geometry=True)
+    sent = len(httpx_mock.get_requests())
+    columns = ["id", "time_series_id", "monitoring_location_id", "time", "value"]
+    httpx_mock.add_response(url=schema, json={"properties": dict.fromkeys(columns, {})})
+    df, _ = excinfo.value.call.resume()
+
+    assert df["value"].tolist() == [1.0]
+    assert len(httpx_mock.get_requests()) == sent + 1
 
 
 def test_requests_for_locations_without_a_file_name_at_most_100_each():
@@ -1155,7 +1240,7 @@ def test_a_file_the_catalog_lists_elsewhere_is_read(httpx_mock, ogc):
     with pytest.raises(ServiceInterrupted) as excinfo:
         bulk.get_daily(site, skip_geometry=True)
     content = _parquet([{"time": date(2020, 1, 1), "value": "1"}])
-    httpx_mock.add_response(url=moved, content=content)
+    httpx_mock.add_response(url=moved, content=content, headers=WRITTEN)
     df, _ = excinfo.value.call.resume()
 
     assert df["value"].tolist() == [1.0]
@@ -1197,12 +1282,13 @@ def test_resuming_an_interrupted_replacement_keeps_the_gaps(httpx_mock, ogc):
 def test_a_file_newer_than_the_guess_needs_no_second_query(httpx_mock, ogc):
     now = datetime.now(tz=UTC)
     row = {"time": date(2020, 1, 1), "value": "1", "modified": now}
-    _daily_file(httpx_mock, "USGS-01", [row])
+    written = {"last-modified": format_datetime(now, usegmt=True)}
+    _daily_file(httpx_mock, "USGS-01", [row], headers=written)
 
     bulk.get_daily("USGS-01", skip_geometry=True)
 
-    day = (now - timedelta(days=2)).strftime("%Y-%m-%d")
-    assert ogc.guessed == [_changes_of("USGS-01", day=day)]
+    since = (now - timedelta(days=2)).strftime("%Y-%m-%dT00:00:00Z")
+    assert ogc.guessed == [_changes_of("USGS-01", since=since)]
     assert ogc.requests == []
 
 

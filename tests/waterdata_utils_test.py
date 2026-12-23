@@ -1424,7 +1424,7 @@ def test_error_body_handles_non_json_html_response():
         ("/ogcapi/v0/collections/daily/items", "(see API_USGS_PAT)"),
         (
             "/stac-files/daily/USGS-01/USGS-01.parquet",
-            "(see STAC_USGS_PAT, or API_USGS_PAT when it is unset)",
+            "(see STAC_USGS_PAT, or API_USGS_PAT when it is not set)",
         ),
     ],
 )
