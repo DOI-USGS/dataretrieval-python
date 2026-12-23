@@ -104,8 +104,18 @@ divides, so it is an argument to ``FanOut``. ``ChunkPlan`` computes one while
 planning and the OGC call site passes it through; Water Use passes its first
 location's URL, since the service has no request expressing "all of these".
 
+**Calls that do not depend on each other can share one fan-out.** ``JointFanOut``
+runs the pending chunks of several ``FanOut`` calls under one semaphore. Each
+chunk is fetched by the call it belongs to, which keeps the result, so a resume
+sends only what did not complete in any of them. The bulk getters use it for the
+catalog search, the file downloads and the change query, which otherwise ran one
+after another. Running each call in a thread of its own would multiply the
+concurrency cap by the number of calls and leave no single call to resume. A
+call can also gain chunks after it has run (``FanOut.add``), for the requests
+that depend on the files.
+
 ``dataretrieval.ogc`` keeps chunk planning: the byte budget, the axis
-partitioning, the CQL2 filter split, the ``parallel_chunks`` setting. Those are
+partitioning, the CQL2 filter split, the ``target_chunks`` setting. Those are
 division, and division is protocol-specific.
 
 The interruption taxonomy moves to ``dataretrieval.interruptions``, a top-level
@@ -181,7 +191,8 @@ Notes
 -----
 
 The ``finalize``, semaphore, and CQL2-JSON clauses were added after the original
-decision, consolidating under ADR 0000 rules the code documented in prose.
+decision, consolidating under ADR 0000 rules the code documented in prose. The
+shared fan-out clause was added with the bulk getters.
 The semaphore rule was stated four times in ``transport/fanout.py`` alone, and
 that file now states it once and cites this record.
 

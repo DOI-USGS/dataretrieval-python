@@ -42,6 +42,7 @@ __all__ = [
     "URLTooLong",
     "Unchunkable",
     "NetworkError",
+    "ResultTooLarge",
     "ConfigurationError",
     "DataCurrencyWarning",
     "SkippedItemWarning",
@@ -245,6 +246,19 @@ class Unchunkable(RequestTooLarge):
     """
 
 
+# --- Result over the caller's limit --------------------------------------
+
+
+class ResultTooLarge(DataRetrievalError):
+    """The rows a call read take more memory than ``max_result_size`` allows.
+
+    Raised by the :mod:`dataretrieval.waterdata.bulk` getters, which stop
+    downloading. Nothing is returned. Request less per call, or set a larger
+    ``max_result_size`` on
+    :class:`~dataretrieval.waterdata.WaterdataConfiguration`.
+    """
+
+
 # --- Connection failure (no HTTP response) -------------------------------
 
 
@@ -365,6 +379,15 @@ def error_for_status(
     return HTTPError(message, status_code=status)
 
 
+def _parse_http_date(value: str) -> datetime | None:
+    """An HTTP header's date, in UTC when it names no zone; ``None`` if unreadable."""
+    try:
+        date = parsedate_to_datetime(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return date if date.tzinfo is not None else date.replace(tzinfo=UTC)
+
+
 def parse_retry_after(value: str | None) -> float | None:
     """Parse a ``Retry-After`` header into seconds, or ``None`` for no usable value.
 
@@ -401,11 +424,8 @@ def parse_retry_after(value: str | None) -> float | None:
         # meaningless: an infinite value would prevent retry forever and reach the
         # caller on ``.retry_after``. Treat them as no value.
         return max(0.0, seconds) if math.isfinite(seconds) else None
-    try:
-        retry_at = parsedate_to_datetime(raw)
-    except (TypeError, ValueError, OverflowError):
+    retry_at = _parse_http_date(raw)
+    if retry_at is None:
         return None
-    if retry_at.tzinfo is None:
-        retry_at = retry_at.replace(tzinfo=UTC)
     delay = (retry_at - datetime.now(UTC)).total_seconds()
     return delay if delay > 0 else None

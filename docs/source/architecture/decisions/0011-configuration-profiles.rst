@@ -264,3 +264,7 @@ Notes
   ``ConfigurationError`` when written in the file is therefore keyed on a
   separate ``BLOCK_ONLY_SETTINGS`` list, while an environment variable for any
   adapter-only setting still raises, because a variable is package-wide.
+- ``max_result_size`` was added on 2026-12-22 as an adapter-only setting,
+  because only the Water Data bulk getters read whole files. It is a setting and not an argument of the bulk getters because the right value depends on
+  the computer, not the query, and because a getter that comes to read the files
+  itself needs the same limit without another argument.
