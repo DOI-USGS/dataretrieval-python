@@ -18,7 +18,12 @@ import pandas as pd
 
 from dataretrieval import configuration as _configuration
 from dataretrieval.combining import _combine_chunk_frames
-from dataretrieval.exceptions import HTTPError, ResultTooLarge, TransientError
+from dataretrieval.exceptions import (
+    HTTPError,
+    ResultTooLarge,
+    TransientError,
+    _parse_http_date,
+)
 from dataretrieval.ogc import raise_for_non_200
 from dataretrieval.transport.fanout import FanOut, active_client, empty_response
 from dataretrieval.transport.http import default_headers
@@ -45,6 +50,12 @@ __all__ = [
 _BOUNDARY_GAP = timedelta(hours=12)
 
 
+#: How long before a file was written it is sure to be complete. A record can be
+#: stamped just before the file is written and stored just after. No file lacked
+#: a record stamped before its newest one (118 files, 2026-12-22).
+_WRITE_MARGIN = timedelta(days=1)
+
+
 @dataclass(frozen=True)
 class _File:
     """One Parquet file to download: a plan item of the fan-out."""
@@ -59,7 +70,7 @@ class _File:
 class _FileMetadata:
     """The metadata of one whole file, whichever of its rows the query read."""
 
-    #: The largest ``last_modified``: the newest change the file contains.
+    #: The file has every change up to this time (:func:`_cutoff`).
     cutoff: pd.Timestamp
     #: The smallest and largest ``time``.
     first: pd.Timestamp
@@ -175,7 +186,9 @@ class Downloads(FanOut[_File]):
         if self.too_large is not None:
             raise ResultTooLarge(self.too_large)
 
-    def _decode(self, item: _File, content: bytes) -> None:
+    def _decode(
+        self, item: _File, content: bytes, written: pd.Timestamp | None
+    ) -> None:
         """Keep a file's rows, or drop every row if they are over the limit.
 
         Runs in a worker thread. Does not raise over the limit, because the
@@ -185,7 +198,7 @@ class Downloads(FanOut[_File]):
             if self.too_large is not None:
                 return
             contents = _read_file(
-                content, _arrow_filters(self.query), self.query.layout.dated
+                content, _arrow_filters(self.query), self.query.layout.dated, written
             )
             self.contents[item] = contents
             self.size += _memory_size(contents.rows)
@@ -229,7 +242,9 @@ class Downloads(FanOut[_File]):
             return pd.DataFrame(), empty
         content = response.content
         del response  # only ``empty`` is kept; the body is released with ``content``
-        await anyio.to_thread.run_sync(self._decode, item, content)
+        await anyio.to_thread.run_sync(
+            self._decode, item, content, _written(empty.headers)
+        )
         del content  # else the traceback of an error raised below keeps the file
         self._check_size()
         # The rows are in ``contents``.
@@ -340,8 +355,27 @@ def _arrow_filters(query: Query) -> list[tuple[str, str, Any]]:
     return filters
 
 
+def _written(headers: httpx2.Headers) -> pd.Timestamp | None:
+    """When a file was written, or ``None`` when its response does not say."""
+    date = _parse_http_date(headers.get("last-modified", ""))
+    return None if date is None else pd.Timestamp(date)
+
+
+def _cutoff(newest: pd.Timestamp, written: pd.Timestamp | None) -> pd.Timestamp:
+    """The time up to which a file has every change.
+
+    That is its ``newest`` change, unless the file was ``written`` too soon after
+    it. The margin applies only then: USGS can reload a location's whole record
+    in an hour, and a margin before that change would send most of it again.
+    """
+    return min(newest, (written or newest) - _WRITE_MARGIN)
+
+
 def _read_file(
-    content: bytes, filters: list[tuple[str, str, Any]], dated: bool
+    content: bytes,
+    filters: list[tuple[str, str, Any]],
+    dated: bool,
+    written: pd.Timestamp | None,
 ) -> _Contents:
     """The matching rows of one file, and the file's metadata.
 
@@ -359,10 +393,9 @@ def _read_file(
     metadata = None
     if source.metadata.num_rows:
         first, last = _column_range(source, "time")
+        newest = pd.Timestamp(_column_range(source, "last_modified")[1])
         metadata = _FileMetadata(
-            cutoff=pd.Timestamp(_column_range(source, "last_modified")[1]).tz_convert(
-                "UTC"
-            ),
+            cutoff=_cutoff(newest.tz_convert("UTC"), written),
             first=pd.Timestamp(first),
             last=pd.Timestamp(last),
         )
