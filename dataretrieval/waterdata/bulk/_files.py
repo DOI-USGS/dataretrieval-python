@@ -15,6 +15,7 @@ import httpx2
 import numpy as np
 import pandas as pd
 
+from dataretrieval import progress
 from dataretrieval.combining import _combine_chunk_frames
 from dataretrieval.exceptions import HTTPError, TransientError, _parse_http_date
 from dataretrieval.ogc import raise_for_non_200
@@ -185,6 +186,9 @@ class Downloads(FanOut[_File]):
             _written(empty.headers),
         )
         self.contents[item] = read
+        reporter = progress.current()
+        if reporter is not None:
+            reporter.add_rows(len(read.rows))
         return read.rows, empty
 
     def _combine_frames(self) -> pd.DataFrame:

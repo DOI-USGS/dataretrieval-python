@@ -8,20 +8,25 @@ so adding one does not edit a service-neutral file (ADR 0011).
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
 from typing import ClassVar
 
+from dataretrieval._deprecation import REMOVALS, warn_deprecated
 from dataretrieval.configuration import (
     BaseConfiguration,
     _Chunked,
     _Concurrent,
+    _package_target_chunks,
     _Redirectable,
     _register,
     _Retrying,
+    _target_chunks_block,
     _Versioned,
 )
 
-__all__ = ["WaterdataConfiguration"]
+__all__ = ["WaterdataConfiguration", "parallel_chunks", "target_chunks"]
 
 
 @dataclass(frozen=True)
@@ -60,8 +65,8 @@ class WaterdataConfiguration(
         version's columns as the service sends them.
     concurrency : int or str, optional
         Maximum number of chunks fetched concurrently, or ``"unbounded"``.
-    parallel_chunks : int, optional
-        The maximum number of chunks to split a multi-value query into. Each
+    target_chunks : int, optional
+        The number of chunks to aim for when splitting a multi-value query. Each
         chunk counts against the rate limit, so raise it only for large queries.
     """
 
@@ -75,3 +80,113 @@ class WaterdataConfiguration(
 
 
 _register(WaterdataConfiguration)
+
+
+def target_chunks(n: int) -> AbstractContextManager[None]:
+    """Split the Water Data getters' multi-value queries into about ``n`` chunks.
+
+    Applies to the Water Data calls inside the ``with`` block. By default a getter
+    splits a query only as far as the service's ~8 KB limit on request size (URL
+    and body together) requires, so the plan has the fewest chunks that fit.
+    Large queries benefit from more
+    chunks. Because every chunk paginates, a finer split costs little or no extra
+    quota *as long as each chunk still spans many pages*: a request for ten states
+    takes nearly as many pages as ten requests for one state each. When a split
+    leaves each chunk only a page or two, its partial final page is extra, so finer
+    chunks do add some requests. This context manager requests the finer split for
+    a query the caller knows is large. The result is roughly the same pages in
+    more, smaller chunks. With smaller chunks, the progress line advances in
+    smaller steps, the work is distributed more evenly across the concurrent
+    requests, and a retry or resume repeats less.
+
+    A per-call setting that applies inside a ``with`` block, with no environment
+    variable (ADR 0009). Outside any block the getters use the conservative default. It
+    applies only to Water Data calls; :func:`dataretrieval.ngwmn.target_chunks`
+    sets it for NGWMN calls, and a call to any other adapter ignores it.
+
+    Parameters
+    ----------
+    n : int
+        The number of chunks to aim for across the whole call: a positive integer
+        such as ``2``, ``8``, or ``32``. It counts the plan's *total* chunks (the
+        cartesian product across every multi-value argument), so several
+        multi-value arguments cannot multiply past it. The planner makes fewer
+        chunks when no further split fits: it stops at one chunk per value, and
+        with several multi-value arguments whole splits may not reach ``n``
+        exactly. It makes more when the byte limit alone requires more.
+        ``n=1`` requests no extra splitting.
+
+        Each chunk fetches at least one page, so each counts as at least one
+        request against your hourly rate limit, and a larger ``n`` uses more
+        quota. How many chunks run concurrently is capped separately by
+        the ``concurrency`` setting (default 32), so an ``n`` beyond that
+        adds quota without adding concurrency; the useful range is roughly
+        ``2`` up to the effective ``concurrency``.
+
+    Returns
+    -------
+    contextlib.AbstractContextManager
+        A context manager to use in a ``with`` statement.
+
+    Raises
+    ------
+    ValueError
+        If ``n`` is not a positive integer. Raised on ``with`` entry, before
+        any request is issued.
+
+    Notes
+    -----
+    Splitting further has the same consequences as the byte-limit chunking the
+    getters already do for oversized requests; opting in applies them to a
+    request that would otherwise be a single call:
+
+    - ``max_rows``: each chunk paginates up to ``max_rows`` rows
+      independently, then the combined result is sorted and truncated to
+      ``max_rows``. So a call with ``max_rows`` set returns a *different*
+      (though still valid and deterministically sorted) row set inside a
+      ``target_chunks`` block than without one. The cap applies to the
+      union of the chunks. Do not combine a small
+      ``max_rows`` preview with ``target_chunks`` if you need exactly the
+      rows the unsplit call would return.
+    - Resumability: a single request either fully succeeds or fully fails,
+      but a split call can fail partway (e.g. a mid-call rate-limit) and
+      raise a resumable :class:`~dataretrieval.interruptions.ChunkInterrupted`
+      (or ``QuotaExhausted``) with the completed chunks. Finish the
+      call with ``exc.call.resume()``.
+    - Cross-chunk deduplication keys on the feature ``id``; features
+      with no ``id`` cannot be deduplicated, so overlapping filter clauses
+      split across chunks may yield duplicate rows.
+
+    Examples
+    --------
+    >>> from dataretrieval import waterdata
+    >>> with waterdata.target_chunks(32):
+    ...     df, md = waterdata.get_daily(
+    ...         monitoring_location_id=many_sites, parameter_code="00060"
+    ...     )  # doctest: +SKIP
+    """
+    return _target_chunks_block(
+        n, scope=WaterdataConfiguration, label="waterdata.target_chunks(n)"
+    )
+
+
+@contextmanager
+def parallel_chunks(n: int) -> Iterator[None]:
+    """Deprecated name for :func:`target_chunks`.
+
+    It keeps the old name's effect until its removal (ADR 0015): it sets the value
+    package-wide, so it also applies to NGWMN calls in the block, where
+    :func:`target_chunks` applies to Water Data calls alone. Use
+    ``waterdata.target_chunks(n)``, and ``ngwmn.target_chunks(n)`` for NGWMN
+    calls.
+    """
+    warn_deprecated(
+        "`waterdata.parallel_chunks`",
+        replacement=(
+            "`waterdata.target_chunks`, and `ngwmn.target_chunks` for NGWMN calls"
+        ),
+        removal=REMOVALS["parallel_chunks"],
+        stacklevel=3,
+    )
+    with _package_target_chunks(n):
+        yield

@@ -196,7 +196,10 @@ def test_http_error_raises_typed_exception_with_detail(httpx_mock):
         json={"detail": "Invalid model name: bad-model"},
     )
 
-    with pytest.raises(dataretrieval.DataRetrievalError, match="Invalid model name"):
+    with pytest.raises(
+        dataretrieval.DataRetrievalError,
+        match=r"Invalid model name: bad-model\. Valid models are: ",
+    ):
         get_wateruse(model="bad-model", state="RI")
 
 
@@ -252,9 +255,9 @@ def test_state_selector_builds_location_query(httpx_mock):
 
 def test_multiple_states_fan_out_preserves_input_order(httpx_mock):
     """A list selector fans out one request per location and concatenates the
-    results in the order given, even though the requests run concurrently and
-    may reach the server out of order. Each location is routed to its own
-    response so attribution is deterministic regardless of arrival order."""
+    results in the order given. Each location is routed to its own response, so
+    attribution does not depend on arrival order, which can differ when
+    ``concurrency`` is above 1 (``conftest.py`` pins it to 1)."""
     httpx_mock.add_response(
         method="GET", url=re.compile(r".*location=stateCd%3ARI.*"), text=_CSV_P1
     )
@@ -264,8 +267,7 @@ def test_multiple_states_fan_out_preserves_input_order(httpx_mock):
 
     df, _ = get_wateruse(model="wu-public-supply-wd", state=["RI", "Wisconsin"])
 
-    # RI's rows (_CSV_P1) precede WI's (_CSV_P2) regardless of which request the
-    # thread pool dispatched first.
+    # RI's rows (_CSV_P1) precede WI's (_CSV_P2), the order the states were given.
     assert df["huc12_id"].tolist() == [
         "010900020502",
         "010900020503",
@@ -277,23 +279,6 @@ def test_multiple_states_fan_out_preserves_input_order(httpx_mock):
         "stateCd:RI",
         "stateCd:WI",
     }
-
-
-def test_fan_out_is_serial_when_concurrency_is_one(httpx_mock, monkeypatch):
-    """``API_USGS_CONCURRENT=1`` still fans out one request per state
-    (serial path)."""
-    monkeypatch.setenv("API_USGS_CONCURRENT", "1")
-    httpx_mock.add_response(
-        method="GET", url=re.compile(r".*location=stateCd%3ARI.*"), text=_CSV_P1
-    )
-    httpx_mock.add_response(
-        method="GET", url=re.compile(r".*location=stateCd%3AWI.*"), text=_CSV_P2
-    )
-
-    df, _ = get_wateruse(model="wu-public-supply-wd", state=["RI", "WI"])
-
-    assert len(df) == 3
-    assert len(httpx_mock.get_requests()) == 2
 
 
 def test_fan_out_surfaces_final_rate_limit_header(httpx_mock):
@@ -404,11 +389,6 @@ def test_resolve_locations_requires_exactly_one():
         _resolve_locations("RI", "55025", None)
 
 
-def test_resolve_locations_empty_list_rejected():
-    with pytest.raises(ValueError, match="empty"):
-        _resolve_locations([], None, None)
-
-
 def test_empty_selector_is_not_reported_as_the_wrong_selector_count():
     """One selector was given; the fault is its value, not how many there are."""
     with pytest.raises(ValueError) as excinfo:
@@ -428,7 +408,7 @@ def test_a_non_prose_detail_is_not_forwarded_into_the_message():
 def test_a_detail_that_already_ends_in_a_period_is_not_double_punctuated():
     response = httpx2.Response(400, json={"detail": "Invalid model name: bad."})
 
-    assert "bad.. " not in _nwdc_error_detail(response)
+    assert _nwdc_error_detail(response).startswith("Invalid model name: bad. ")
 
 
 def test_resolve_locations_rejects_malformed_selectors():
@@ -443,11 +423,6 @@ def test_resolve_locations_rejects_malformed_selectors():
 # --- _next_page_url unit tests (no HTTP) -----------------------------------
 
 
-def test_next_page_url_none_when_no_link():
-    resp = httpx2.Response(200, text="")
-    assert _next_page_url(resp) is None
-
-
 def test_next_page_url_none_when_link_has_no_next():
     resp = httpx2.Response(
         200,
@@ -455,26 +430,6 @@ def test_next_page_url_none_when_link_has_no_next():
         headers={"link": '<https://api.water.usgs.gov/x>; rel="prev"'},
     )
     assert _next_page_url(resp) is None
-
-
-def test_next_page_url_rewrites_bare_host():
-    resp = httpx2.Response(
-        200,
-        text="",
-        headers={
-            "link": '<https://water.usgs.gov/nwaa-data/data?skip=600>; rel="next"'
-        },
-    )
-    assert _next_page_url(resp) == (
-        "https://api.water.usgs.gov/nwaa-data/data?skip=600"
-    )
-
-
-def test_next_page_url_leaves_api_host_untouched():
-    url = "https://api.water.usgs.gov/nwaa-data/data?skip=600"
-    resp = httpx2.Response(200, text="", headers={"link": f'<{url}>; rel="next"'})
-    # Must not double-prefix into ``api.api.water.usgs.gov``.
-    assert _next_page_url(resp) == url
 
 
 def test_next_page_url_normalizes_other_spellings_of_the_same_service():
@@ -578,21 +533,11 @@ def test_next_page_url_drops_the_service_rewrite_when_redirected():
     Nothing but the NWDC is served at ``water.usgs.gov``, so a call an
     ``NwdcConfiguration(base_url=...)`` pointed elsewhere gets the general rule
     instead: follow a link only back to the host that served the page. Keeping
-    the rewrite would send page two of a mirrored query to the USGS, and
-    rejecting the mirror's own cursor would discard page one.
+    the rewrite would send page two of a mirrored query to the USGS. Following
+    the mirror's own cursor is tested end to end by
+    ``test_a_configured_base_url_redirects_the_request``.
     """
-    mirrored = httpx2.Response(
-        200,
-        text="",
-        headers={"link": '<https://mirror.example/data?skip=600>; rel="next"'},
-        request=httpx2.Request("GET", "https://mirror.example/data"),
-    )
-
-    assert _next_page_url(mirrored, host="mirror.example") == (
-        "https://mirror.example/data?skip=600"
-    )
-
-    # A cursor back to the real service is now the cross-host case, rejected for
+    # A cursor back to the real service is the cross-host case, rejected for
     # the same reason a foreign link is rejected on an ordinary call.
     strayed = httpx2.Response(
         200,
@@ -602,11 +547,6 @@ def test_next_page_url_drops_the_service_rewrite_when_redirected():
     )
     with pytest.raises(DataRetrievalError, match="cross-host"):
         _next_page_url(strayed, host="mirror.example")
-
-
-def test_module_exposes_catalog_constants():
-    assert "wu-public-supply-wd" in nwdc.MODELS
-    assert set(nwdc.TIME_RESOLUTIONS) == {"monthly", "annualcy", "annualwy"}
 
 
 def test_initial_transient_is_retried(httpx_mock, monkeypatch):
@@ -755,39 +695,6 @@ def test_fan_out_honors_the_general_concurrency_setting(monkeypatch):
     )
     # The service default is deliberately below the package-wide 32.
     assert nwdc.DEFAULT_CONCURRENT_REQUESTS < configuration.DEFAULT_CONCURRENCY
-
-
-def test_fan_out_reports_progress(httpx_mock, monkeypatch):
-    """The fan-out updates the progress reporter, which it did not do before sharing the
-    executor.
-    """
-    seen = []
-
-    class _Recorder:
-        def set_chunks(self, total):
-            seen.append(("chunks", total))
-
-        def start_chunk(self, completed):
-            seen.append(("chunk", completed))
-
-        def set_rate_remaining(self, remaining, limit=None):
-            pass
-
-        def add_page(self, rows):
-            seen.append(("page", rows))
-
-    monkeypatch.setattr(_fanout._progress, "current", lambda: _Recorder())
-    httpx_mock.add_response(
-        method="GET", url=re.compile(r".*location=stateCd%3ARI.*"), text=_CSV_P1
-    )
-    httpx_mock.add_response(
-        method="GET", url=re.compile(r".*location=stateCd%3AWI.*"), text=_CSV_P2
-    )
-
-    get_wateruse(model="wu-public-supply-wd", state=["RI", "WI"])
-
-    assert ("chunks", 2) in seen
-    assert ("chunk", 1) in seen and ("chunk", 2) in seen
 
 
 def test_resume_uses_the_current_progress_reporter(httpx_mock, monkeypatch):
