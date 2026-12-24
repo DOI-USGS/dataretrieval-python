@@ -31,6 +31,20 @@ from dataretrieval.waterdata.endpoints import statistics_api_url
 
 __all__ = ["get_data"]
 
+# The columns that identify a statistic and hold its value. The service sends more
+# with each statistic.
+_STATISTIC_COLUMNS = [
+    "monitoring_location_id",
+    "parameter_code",
+    "unit_of_measure",
+    "parent_time_series_id",
+    "parent_statistic_id",
+    "parent_statistic_name",
+    "computation_id",
+    "computation",
+    "value",
+]
+
 
 def _handle_nesting(
     body: dict[str, Any],
@@ -53,7 +67,7 @@ def _handle_nesting(
     -------
     pd.DataFrame
         A DataFrame containing the flattened statistical data. A location
-        without statistics has one row, with no values.
+        without statistics has one row, whose statistics columns are missing.
 
     Notes
     -----
@@ -90,8 +104,8 @@ def _handle_nesting(
         errors="ignore",
     )
     if dat.empty:
-        # No location has statistics. ``dat`` then has no columns to merge on.
-        return df
+        # No location has statistics, so there is no record to name the columns.
+        dat = pd.DataFrame(columns=_STATISTIC_COLUMNS)
     dat.columns = dat.columns.str.split(".").str[-1]
 
     return df.merge(dat, on="monitoring_location_id", how="left")
@@ -152,8 +166,7 @@ def _expand_percentiles(df: pd.DataFrame) -> pd.DataFrame:
     pd.DataFrame
         A DataFrame containing the flattened percentile data.
     """
-    # A result without statistics has no "computation" column.
-    if len(df) > 0 and "computation" in df.columns:
+    if len(df) > 0:
         if "percentile" in df["computation"].unique():
             # Explode percentile lists into rows called "value" and "percentile"
             percentiles = df.loc[df["computation"] == "percentile"]

@@ -1,4 +1,4 @@
-**12/24/2026:** **Bug fix:** `waterdata.get_stats_por()` and `waterdata.get_stats_date_range()` raised `AttributeError: Can only use .str accessor with string values` when the service returned monitoring locations and none of them had statistics. They now return one row for each location, without the statistics columns.
+**12/24/2026:** **Bug fix:** `waterdata.get_stats_por()` and `waterdata.get_stats_date_range()` raised `AttributeError: Can only use .str accessor with string values` when the service returned monitoring locations and none of them had statistics. They now return one row for each location, with its statistics columns missing (`NaN`).
 
 **12/11/2026:** **Bug fix:** `waterdata.get_ratings(file_path=...)` names each saved file for its feature ID, which comes from the catalog response, and wrote the file outside `file_path` when the ID was a path such as `../name.rdb`. Such a feature is now skipped with a `SkippedRatingWarning`, before its file is downloaded. An ID of `.` or `..`, which used to fail the whole call, is skipped the same way.
 

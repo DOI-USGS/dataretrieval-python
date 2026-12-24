@@ -606,8 +606,8 @@ def test_stats_keep_locations_when_none_has_statistics(
     httpx_mock, data, expand_percentiles
 ):
     """With no record to flatten, ``json_normalize`` names no columns, and the
-    getter raised ``AttributeError``. Each location keeps one row, as a location
-    without statistics does beside one that has them."""
+    getter raised ``AttributeError``. Each location keeps one row without values,
+    as a location without statistics does beside one that has them."""
     locations = ["USGS-1", "USGS-2"]
     httpx_mock.add_response(
         json={
@@ -628,6 +628,8 @@ def test_stats_keep_locations_when_none_has_statistics(
     )
 
     assert df["monitoring_location_id"].tolist() == locations
+    assert df[["parameter_code", "computation", "value"]].isna().all(axis=None)
+    assert ("percentile" in df.columns) is expand_percentiles
     assert "data" not in df.columns
 
 
