@@ -24,3 +24,4 @@ dataretrieval.waterdata.lake
 
 .. automodule:: dataretrieval.waterdata.lake
     :members:
+    :no-private-members:

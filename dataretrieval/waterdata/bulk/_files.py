@@ -35,6 +35,7 @@ __all__ = [
     "Downloads",
     "catalog_call",
     "catalog_points",
+    "cutoff",
 ]
 
 
@@ -64,7 +65,7 @@ class _File:
 class _FileMetadata:
     """The metadata of one whole file, whichever of its rows the query read."""
 
-    #: The file has every change up to this time (:func:`_cutoff`).
+    #: The file has every change up to this time (:func:`cutoff`).
     cutoff: pd.Timestamp
     #: The smallest and largest ``time``.
     first: pd.Timestamp
@@ -302,7 +303,7 @@ def _written(headers: httpx2.Headers) -> pd.Timestamp | None:
     return None if date is None else pd.Timestamp(date)
 
 
-def _cutoff(newest: pd.Timestamp, written: pd.Timestamp | None) -> pd.Timestamp:
+def cutoff(newest: pd.Timestamp, written: pd.Timestamp | None) -> pd.Timestamp:
     """The time up to which a file has every change.
 
     That is its ``newest`` change, unless the file was ``written`` too soon after
@@ -336,7 +337,7 @@ def _read_file(
         first, last = _column_range(source, "time")
         newest = pd.Timestamp(_column_range(source, "last_modified")[1])
         metadata = _FileMetadata(
-            cutoff=_cutoff(newest.tz_convert("UTC"), written),
+            cutoff=cutoff(newest.tz_convert("UTC"), written),
             first=pd.Timestamp(first),
             last=pd.Timestamp(last),
         )

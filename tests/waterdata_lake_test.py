@@ -1,17 +1,16 @@
 """``waterdata.lake``: a lazy query over the published daily files.
 
-The catalog, the file headers, and the API are mocked over HTTP. DuckDB reads
-the files itself, outside pytest-httpx, so ``_open`` reads local copies here,
-and its own tests read them from a local web server.
+The catalog, the files, and the API are mocked over HTTP. DuckDB is not: it reads
+the copies the scan downloads.
 """
 
+import gc
+import hashlib
 import io
 import json
 import re
 import sys
-import threading
 from datetime import UTC, date, datetime
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import httpx2
 import pandas as pd
@@ -19,12 +18,12 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-import dataretrieval
-from dataretrieval.configuration import Configuration
 from dataretrieval.exceptions import DataRetrievalError
+from dataretrieval.interruptions import FanOutInterrupted
+from dataretrieval.transport import retry
 from dataretrieval.waterdata import lake
 
-duckdb = pytest.importorskip("duckdb")
+pytest.importorskip("duckdb")
 
 FILES = "https://api.waterdata.usgs.gov/stac-files/daily"
 FILES_RE = re.compile(rf"^{re.escape(FILES)}/")
@@ -67,22 +66,20 @@ def _row(series, day, value, **columns):
 class _Service:
     """The published files, by location, and their versions."""
 
-    def __init__(self, directory, httpx_mock):
-        self.directory = directory
-        self.etags = {}
-        httpx_mock.add_callback(self._search, url=SEARCH_RE)
-        httpx_mock.add_callback(self._head, url=FILES_RE, method="HEAD")
+    def __init__(self, httpx_mock):
+        self.files = {}
+        self.downloads = []
+        self.unavailable = set()
+        httpx_mock.add_callback(self._search, url=SEARCH_RE, is_reusable=True)
+        httpx_mock.add_callback(self._download, url=FILES_RE, is_reusable=True)
 
     def publish(self, location, *rows):
         """Write the location's file, as a new version if it has one."""
         rows = [{"monitoring_location_id": location, **row} for row in rows]
         buffer = io.BytesIO()
         pq.write_table(pa.Table.from_pylist(rows, schema=SCHEMA), buffer)
-        self.path(location).write_bytes(buffer.getvalue())
-        self.etags[location] = f'"{location}-{len(self.etags)}-{len(rows)}"'
-
-    def path(self, location):
-        return self.directory / f"{location}.parquet"
+        content = buffer.getvalue()
+        self.files[location] = content, f'"{hashlib.md5(content).hexdigest()}"'
 
     def _search(self, request):
         asked = re.findall(r"'([^']+)'", request.url.params["filter"])
@@ -98,29 +95,23 @@ class _Service:
                 },
             }
             for location in asked
-            if location in self.etags
+            if location in self.files
         ]
         return httpx2.Response(200, json={"features": items, "links": []})
 
-    def _head(self, request):
+    def _download(self, request):
         location = request.url.path.split("/")[-2]
-        headers = {
-            "etag": self.etags[location],
-            "last-modified": WRITTEN,
-            "content-length": str(self.path(location).stat().st_size),
-        }
-        return httpx2.Response(200, headers=headers)
+        self.downloads.append(location)
+        if location in self.unavailable:
+            return httpx2.Response(503)
+        content, etag = self.files[location]
+        headers = {"etag": etag, "last-modified": WRITTEN}
+        return httpx2.Response(200, headers=headers, content=content)
 
 
 @pytest.fixture
-def service(tmp_path, httpx_mock, monkeypatch):
-    service = _Service(tmp_path, httpx_mock)
-
-    def open_local(connection, files):
-        paths = [str(service.path(file.monitoring_location_id)) for file in files]
-        return connection.read_parquet(paths)
-
-    monkeypatch.setattr(lake, "_open", open_local)
+def service(httpx_mock):
+    service = _Service(httpx_mock)
     service.publish("USGS-01", _row("a", 1, "1.10"), _row("a", 2, "2.0"))
     service.publish("USGS-02", _row("b", 1, "3.0"), _row("other", 1, "9.0"))
     return service
@@ -131,10 +122,6 @@ def _rows(scan):
     df = scan.relation.df()
     columns = (df["time_series_id"], df["time"].dt.day, df["value"])
     return sorted(zip(*columns, strict=True))
-
-
-def _head_requests(httpx_mock):
-    return [r for r in httpx_mock.get_requests() if r.method == "HEAD"]
 
 
 # --- which rows a scan has -------------------------------------------------
@@ -150,12 +137,10 @@ def test_locations_select_every_series(service):
     ]
 
 
-@pytest.mark.parametrize("id_column", ["time_series_id", "combined_meta_id"])
-def test_a_metadata_frame_selects_its_series(service, id_column):
-    """The frame of ``get_time_series_metadata`` or ``get_combined_metadata``."""
+def test_a_time_series_metadata_table_selects_its_series(service):
     series = pd.DataFrame(
         {
-            id_column: ["a", "b"],
+            "time_series_id": ["a", "b"],
             "monitoring_location_id": ["USGS-01", "USGS-02"],
         }
     )
@@ -166,7 +151,7 @@ def test_a_metadata_frame_selects_its_series(service, id_column):
     ]
 
 
-def test_a_combined_metadata_frame_keeps_only_its_daily_series(service):
+def test_a_combined_metadata_table_selects_only_its_daily_series(service):
     series = pd.DataFrame(
         {
             "combined_meta_id": ["a", "b"],
@@ -199,6 +184,37 @@ def test_scans_that_share_a_connection_can_be_joined(service):
     assert len(joined.fetchall()) == 2
 
 
+def test_each_file_is_downloaded_once(service, httpx_mock):
+    _api(httpx_mock)
+    scan = lake.scan("daily", ["USGS-01", "USGS-02"])
+    scan.relation.fetchall()
+    scan.relation.fetchall()
+    scan.check()
+    assert sorted(service.downloads) == ["USGS-01", "USGS-02"]
+
+
+def test_a_scan_keeps_its_rows_when_usgs_rewrites_a_file(service):
+    scan = lake.scan("daily", "USGS-01")
+    service.publish("USGS-01", _row("a", 1, "5.0"))
+    assert _rows(scan) == [("a", 1, 1.1), ("a", 2, 2.0)]
+
+
+def test_a_relation_can_outlive_its_scan(service):
+    relation = lake.scan("daily", "USGS-01").relation
+    gc.collect()
+    assert len(relation.fetchall()) == 2
+
+
+def test_an_interrupted_scan_resumes_with_the_files_it_lacks(service):
+    service.unavailable = {"USGS-02"}
+    with pytest.raises(FanOutInterrupted) as error:
+        lake.scan("daily", ["USGS-01", "USGS-02"])
+    service.unavailable = set()
+    _, scan = error.value.call.resume()
+    assert len(_rows(scan)) == 4
+    assert service.downloads.count("USGS-01") == 1
+
+
 # --- what a scan refuses ---------------------------------------------------
 
 
@@ -229,15 +245,14 @@ def test_continuous_is_refused_with_the_getter_to_use(service):
         lake.scan("continuous", "USGS-01")
 
 
-def test_too_many_files_for_the_shared_quota_is_an_error(
-    service, httpx_mock, monkeypatch
-):
-    monkeypatch.setattr(lake, "_MAX_FILES", 1)
-    with pytest.raises(ValueError, match="2 files.*stac_api_key"):
-        lake.scan("daily", ["USGS-01", "USGS-02"])
-    assert not _head_requests(httpx_mock)
-    with dataretrieval.configure(Configuration(stac_api_key="files-key")):
-        assert len(_rows(lake.scan("daily", ["USGS-01", "USGS-02"]))) == 4
+@pytest.mark.parametrize(
+    "series",
+    [[], pd.DataFrame({"time_series_id": [], "monitoring_location_id": []})],
+    ids=["list", "table"],
+)
+def test_an_empty_selection_is_an_error_that_names_series(service, series):
+    with pytest.raises(ValueError, match="series.*get_combined_metadata"):
+        lake.scan("daily", series)
 
 
 def test_without_duckdb_the_error_names_the_install_command(service, monkeypatch):
@@ -246,125 +261,14 @@ def test_without_duckdb_the_error_names_the_install_command(service, monkeypatch
         lake.scan("daily", "USGS-01")
 
 
-# --- reading one version of a file over HTTP -------------------------------
-
-
-class _FileHandler(BaseHTTPRequestHandler):
-    """Serves ``server.body`` in ranges, and honors ``If-Match`` as USGS does."""
-
-    protocol_version = "HTTP/1.1"
-
-    def do_GET(self):
-        body, etag = self.server.body, self.server.etag
-        self.server.seen.append(self.headers)
-        if self.headers.get("If-Match") not in (None, etag):
-            return self._send(412, b"")
-        sent = re.fullmatch(r"bytes=(\d+)-(\d*)", self.headers.get("Range", ""))
-        if sent is None:
-            return self._send(200, body)
-        first, last = int(sent[1]), int(sent[2] or len(body) - 1)
-        last = min(last, len(body) - 1)
-        span = f"bytes {first}-{last}/{len(body)}"
-        return self._send(206, body[first : last + 1], span)
-
-    do_HEAD = do_GET
-
-    def _send(self, status, content, span=None):
-        self.send_response(status)
-        self.send_header("Content-Length", str(len(content)))
-        self.send_header("ETag", self.server.etag)
-        self.send_header("Accept-Ranges", "bytes")
-        if span:
-            self.send_header("Content-Range", span)
-        self.end_headers()
-        if self.command == "GET":
-            self.wfile.write(content)
-
-    def log_message(self, *args):
-        pass
-
-
-@pytest.fixture
-def server():
-    with ThreadingHTTPServer(("127.0.0.1", 0), _FileHandler) as server:
-        server.seen = []
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        yield server
-        server.shutdown()
-
-
-@pytest.fixture
-def connection():
-    connection = duckdb.connect()
-    try:
-        connection.install_extension("httpfs")
-        connection.load_extension("httpfs")
-    except duckdb.Error as e:
-        pytest.skip(f"DuckDB could not download its httpfs extension: {e}")
-    return connection
-
-
-def _publish(server, etag, *rows):
-    buffer = io.BytesIO()
-    rows = [{"monitoring_location_id": "USGS-01", **row} for row in rows]
-    pq.write_table(pa.Table.from_pylist(rows, schema=SCHEMA), buffer)
-    server.body, server.etag = buffer.getvalue(), etag
-
-
-def _file(server, etag):
-    url = f"http://127.0.0.1:{server.server_port}/USGS-01.parquet"
-    return lake._File("USGS-01", url, etag, "2026-11-23T04:00:00+00:00", 0)
-
-
-def test_a_file_is_read_as_the_version_the_scan_found(server, connection):
-    _publish(server, '"one"', _row("a", 1, "1.0"))
-    rows = lake._open(connection, [_file(server, '"one"')])
-    assert rows.project("value").fetchall() == [("1.0",)]
-    assert {headers["If-Match"] for headers in server.seen} == {'"one"'}
-
-
-def test_a_rewritten_file_is_an_error_even_at_the_same_length(server, connection):
-    _publish(server, '"one"', _row("a", 1, "1.0"))
-    rows = lake._open(connection, [_file(server, '"one"')])
-    rows.fetchall()
-    _publish(server, '"two"', _row("a", 1, "2.0"))
-    with pytest.raises(duckdb.HTTPException, match="412"):
-        rows.fetchall()
-
-
-def test_a_connection_reads_one_version_of_a_file(server, connection):
-    """A second version would replace the first in the earlier scan."""
-    _publish(server, '"one"', _row("a", 1, "1.0"))
-    lake._open(connection, [_file(server, '"one"')])
-    lake._open(connection, [_file(server, '"one"')])
-    with pytest.raises(ValueError, match="new connection"):
-        lake._open(connection, [_file(server, '"two"')])
-
-
-def test_the_api_key_goes_only_to_the_usgs_host(server, connection):
-    _publish(server, '"one"', _row("a", 1, "1.0"))
-    with dataretrieval.configure(Configuration(api_key="secret-key")):
-        assert lake._headers(_file(server, '"one"')) == {"If-Match": '"one"'}
-        usgs = lake._File("USGS-01", f"{FILES}/USGS-01/USGS-01.parquet", '"x"', "", 0)
-        assert lake._headers(usgs) == {"If-Match": '"x"', "X-Api-Key": "secret-key"}
-        lake._open(connection, [_file(server, '"one"')]).fetchall()
-    assert all(headers["X-Api-Key"] is None for headers in server.seen)
-
-
-def test_the_connection_does_not_show_the_api_key(connection):
-    usgs = lake._File("USGS-01", f"{FILES}/USGS-01/USGS-01.parquet", '"x"', "", 0)
-    with dataretrieval.configure(Configuration(api_key="secret-key")):
-        lake._pin(connection, [usgs])
-    secrets = connection.execute("FROM duckdb_secrets()").fetchall()
-    assert len(secrets) == 1
-    assert "secret-key" not in str(secrets)
-
-
 # --- rows newer than the files ---------------------------------------------
 
 ITEMS_RE = re.compile(
     r"^https://api\.waterdata\.usgs\.gov/ogcapi/v\d+/collections/daily/items"
 )
+
+
+SCHEMA_RE = re.compile(ITEMS_RE.pattern.replace("items", "schema"))
 
 
 def _api(httpx_mock, *rows):
@@ -392,8 +296,7 @@ def _api(httpx_mock, *rows):
     httpx_mock.add_response(url=ITEMS_RE, json=body, is_reusable=True)
     # With no rows to name the columns, the engine asks for the schema.
     schema = {"properties": {name: {"type": "string"} for name in SCHEMA.names}}
-    url = re.compile(ITEMS_RE.pattern.replace("items", "schema"))
-    httpx_mock.add_response(url=url, json=schema, is_reusable=True)
+    httpx_mock.add_response(url=SCHEMA_RE, json=schema, is_reusable=True)
 
 
 def _api_requests(httpx_mock):
@@ -450,7 +353,20 @@ def test_recent_gets_a_location_without_a_file_from_the_api(service, httpx_mock)
     _api(httpx_mock, ("USGS-03", _row("c", 1, "8.0")))
     scan = lake.scan("daily", ["USGS-01", "USGS-03"], recent=True)
     assert _rows(scan) == [("a", 1, 1.1), ("a", 2, 2.0), ("c", 1, 8.0)]
-    assert scan.missing == []
+    assert scan.missing == ["USGS-03"]
+
+
+def test_recent_gets_a_location_whose_file_is_empty_from_the_api(service, httpx_mock):
+    service.publish("USGS-01")
+    _api(httpx_mock, ("USGS-01", _row("a", 1, "8.0")))
+    assert _rows(lake.scan("daily", "USGS-01", recent=True)) == [("a", 1, 8.0)]
+
+
+def test_check_does_not_count_a_location_it_was_told_to_leave_out(service, httpx_mock):
+    _api(httpx_mock)
+    lake.scan("daily", ["USGS-01", "USGS-03"], allow_missing=True).check()
+    (request,) = _api_requests(httpx_mock)
+    assert "USGS-03" not in str(request.url) + request.content.decode()
 
 
 # --- what is wrong with the rows -------------------------------------------
@@ -513,6 +429,17 @@ def test_changed_counts_only_rows_that_differ(service, httpx_mock):
     assert "recent=True" in checks.set_index("finding").loc["changed", "remedy"]
 
 
+def test_check_retries_when_nothing_changed_and_the_schema_request_fails(
+    service, httpx_mock, monkeypatch
+):
+    """The engine asks for the schema after the fan-out, which does not retry it."""
+    monkeypatch.setenv("API_USGS_RETRIES", "3")
+    monkeypatch.setattr(retry.time, "sleep", lambda _: None)
+    httpx_mock.add_response(url=SCHEMA_RE, status_code=503)
+    _api(httpx_mock)
+    assert _status(lake.scan("daily", "USGS-01").check())["changed"] == "none"
+
+
 def test_changed_is_none_once_the_changes_are_included(service, httpx_mock):
     _api(httpx_mock, ("USGS-01", _row("a", 3, "4.0")))
     checks = lake.scan("daily", "USGS-01", recent=True).check()
@@ -545,21 +472,11 @@ def test_a_record_names_each_files_version_and_what_was_left_out(service):
         {
             "monitoring_location_id": "USGS-01",
             "url": f"{FILES}/USGS-01/USGS-01.parquet",
-            "etag": service.etags["USGS-01"],
+            "etag": service.files["USGS-01"][1],
             "written": "2026-11-23T04:00:00+00:00",
-            "bytes": service.path("USGS-01").stat().st_size,
         }
     ]
     assert _rows(lake.repeat(_through_json(record))) == _rows(scan)
-
-
-def test_a_record_says_which_checks_were_made(service, httpx_mock):
-    _api(httpx_mock)
-    scan = lake.scan("daily", "USGS-01")
-    assert scan.record()["checks"] is None
-    scan.check()
-    assert scan.record()["checks"]["changed"] == "none"
-    assert scan.record()["checks"]["deleted"] == "not_checked"
 
 
 def test_repeat_names_the_files_that_changed(service):

@@ -11,17 +11,17 @@ Context
 -------
 
 USGS publishes daily values as 40,055 Parquet files, one per monitoring location,
-about 3 GB in all (2026-12-23). ``waterdata.bulk`` downloads the files a query needs
-into one table. That suits a caller who wants every row, and not one who wants a
-summary of many locations.
+about 3 GB in all (2026-12-23). ``waterdata.bulk`` reads the files a query needs into
+one table. That suits a caller who wants every row, and not one who wants a summary
+of many locations.
 
 More callers are now programs that can write SQL. They can read the files without
 this package, but several failures return a plausible result and no error:
 
 - A file can lack revisions. Of three files written on 2026-10-27, two still lacked
   qualifiers that USGS added on 2026-11-04 or later (2026-12-23).
-- USGS rewrites a file at the same URL. A reader that kept the old file's layout got
-  different values, without an error, when the new file had the same length.
+- USGS rewrites a file at the same URL, so the same code can give another answer a
+  day later.
 - Some locations have no file: 17 of 300 in Idaho.
 - Some locations have several series for one parameter and statistic, and an average
   over the location mixes them.
@@ -33,10 +33,14 @@ Decision
 result's ``relation`` is a DuckDB relation. The caller adds SQL to it and converts
 the answer to pandas, Polars, or Arrow, so there is no new query interface to learn.
 
-**Read one version of each file.** ``scan`` requests each file's ETag, and every
-later request for the file sends it as ``If-Match``. The service answers HTTP 412
-once the file is rewritten. ``record`` returns the query and the ETags as JSON, and
-``repeat`` prepares the same query, or names the files that have changed.
+**Download each file once, and let DuckDB read the copies.** The published files are
+small, about 75 KB on average, and DuckDB fetches a file of that size whole. Reading
+them in place would cost three requests a file: one for its version, and two when
+DuckDB opens and reads it. Each request counts against the hourly quota.
+
+**Record what was read.** ``record`` returns the query and each file's ETag as JSON.
+``repeat`` downloads the files again and prepares the same query, or names the files
+that have changed.
 
 **Report problems, and what was not checked.** ``check`` returns a table of the
 problems found. A problem that no service gives a way to detect, such as a deleted
@@ -46,24 +50,25 @@ row, is reported as ``not_checked``.
 changed since the files were written, with the same cutoffs and requests.
 
 **Keep it in this package, with DuckDB optional.** It uses the package's catalog
-search, change query, API keys, and retries. ``get_combined_metadata`` already finds
-time series, so ``scan`` accepts its table and there is no function of its own for that.
+search, change query, API keys, retries, and resumable downloads.
+``get_combined_metadata`` already finds time series, so ``scan`` accepts its table.
 
 Consequences
 ------------
 
 - A summary of many locations does not load every row into memory.
-- A scan is limited to 300 files, or 1,000 with ``stac_api_key``, because each file
-  takes about three requests and the files share the API's hourly quota.
-- Each run of a relation reads the files again.
-- DuckDB sends the file requests, so this package's retries, progress, and
-  concurrency setting do not apply to them.
-- DuckDB downloads its ``httpfs`` extension on first use.
+- The files stay on disk until Python exits.
+- ``repeat`` succeeds only until USGS rewrites one of the files, which is the next
+  night for an active location. A caller who needs the rows later must save them.
 - ``check`` cannot find a missing revision that is older than the newest change in
   the file, or a deleted row.
 
 Rejected alternatives:
 
+- **Read the files in place.** Besides the requests, DuckDB would need the API key,
+  its ``httpfs`` extension, and an ``If-Match`` header for each file, because a file
+  rewritten at the same length gives other values and no error. It may suit the
+  ``continuous`` files, which are larger.
 - **Route** ``get_daily`` **to the files** (#476). It makes existing calls faster and
   does not change what they return. It can be added independently of this.
 - **Return a DataFrame.** ``waterdata.bulk`` does.
@@ -71,15 +76,14 @@ Rejected alternatives:
   package's private modules.
 
 If USGS published each collection as one table with versions, such as an Apache
-Iceberg table whose files never change, then the file limit, the ETags, and
-``allow_missing`` would not be needed, and a record would name a version of the
-table. ``scan`` could then cover the country without a change to its interface.
+Iceberg table whose files never change, DuckDB could read the table in place, and a
+record would name a version that can still be read. ``scan`` could then cover the
+country without a change to its interface.
 
 Compliance
 ----------
 
-``tests/waterdata_lake_test.py`` covers each behavior above. Its tests of ``If-Match``
-read from a local web server.
+``tests/waterdata_lake_test.py`` covers each behavior above.
 
 Accept this decision only if it helps. Give an agent about 20 hydrology questions
 with known answers, once with ``waterdata.lake`` and once without it, and compare
@@ -90,4 +94,4 @@ Notes
 -----
 
 ``continuous`` is not covered. A location has two files for it that can both contain
-a row, and a national scan would read about 89 GB.
+a row, and all of them take about 89 GB.

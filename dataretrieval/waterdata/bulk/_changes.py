@@ -46,6 +46,7 @@ from dataretrieval.waterdata.utils import (
 __all__ = [
     "ChangeQuery",
     "call_metadata",
+    "changes_since",
     "merge",
 ]
 
@@ -301,6 +302,35 @@ def change_requests(
     return _whole_requests(query, cutoffs, missing, gaps)
 
 
+def _finished(call: FanOut[Any]) -> tuple[pd.DataFrame, BaseMetadata]:
+    """The whole call's rows and metadata.
+
+    When nothing has changed, the engine asks for the collection's schema once
+    every request is done. The fan-out neither retries that request nor makes
+    its failure resumable, so it is done here, to keep the downloads.
+    """
+    try:
+        return retry_sync(call.resume, call.retry_policy)
+    except (TransientError, NetworkError) as e:
+        interrupted = call.wrap_failure(e)
+        if interrupted is None:
+            raise
+        raise interrupted from e
+
+
+def changes_since(
+    query: Query, cutoffs: dict[str, pd.Timestamp], missing: Set[str]
+) -> pd.DataFrame:
+    """The API's rows changed after ``cutoffs``, and every row of ``missing``.
+
+    As published, without type conversion or geometry, for a caller that has read
+    the files itself.
+    """
+    requests = change_requests(query, cutoffs, {}, missing=missing)
+    as_published = {"convert_type": False, "skip_geometry": True}
+    return _finished(ogc_call(as_published, query.collection, requests=requests))[0]
+
+
 class ChangeQuery:
     """The change query, sent in two rounds.
 
@@ -355,22 +385,7 @@ class ChangeQuery:
             if requests:
                 self.call.add(self._divided(requests).plan)
             self._completed = True
-        return self._result()
-
-    def _result(self) -> tuple[pd.DataFrame, BaseMetadata]:
-        """The whole call's rows and metadata.
-
-        When nothing has changed, the engine asks for the collection's schema once
-        every request is done. The fan-out neither retries that request nor makes
-        its failure resumable, so it is done here, to keep the downloads.
-        """
-        try:
-            return retry_sync(self.call.resume, self.call.retry_policy)
-        except (TransientError, NetworkError) as e:
-            interrupted = self.call.wrap_failure(e)
-            if interrupted is None:
-                raise
-            raise interrupted from e
+        return _finished(self.call)
 
     def _divided(self, requests: list[dict[str, Any]]) -> FanOut[Any]:
         """The change query, divided into ``requests``."""

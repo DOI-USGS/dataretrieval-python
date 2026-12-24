@@ -6,14 +6,14 @@
     deprecation.
 
 USGS publishes daily values as one Parquet file per monitoring location.
-:func:`dataretrieval.waterdata.bulk.get_daily` downloads them into one table.
-:func:`scan` returns a DuckDB query over them that has not run, so a caller can
-filter or summarize the files of many locations without loading every row.
+:func:`dataretrieval.waterdata.bulk.get_daily` reads them into one table.
+:func:`scan` downloads them to a temporary directory and returns a DuckDB query over
+them that has not run, so a caller can filter or summarize the values of many
+locations without loading every row into memory.
 
-The files can be out of date, and USGS rewrites them in place. So a :class:`Scan`
-reads one version of each file or raises an error, :meth:`Scan.check` reports
-problems in the rows, and :meth:`Scan.record` saves what :func:`repeat` needs to
-read the same versions again.
+The files can be out of date. :meth:`Scan.check` reports problems in the rows, and
+:meth:`Scan.record` saves the query and the version of each file, so :func:`repeat`
+can read the same versions or name the files that have changed.
 
 For example, the mean discharge of each year at Rhode Island streamgages:
 
@@ -40,56 +40,48 @@ It needs DuckDB: ``pip install "dataretrieval[lake]"``.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+import atexit
+import shutil
+import tempfile
+from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
+import anyio
 import httpx2
 import pandas as pd
 
-from dataretrieval import configuration, credentials
-from dataretrieval._validation import require_one_of
+from dataretrieval._validation import require_argument, require_one_of
 from dataretrieval.exceptions import DataRetrievalError
-from dataretrieval.ogc import check_monitoring_location_id, raise_for_non_200
-from dataretrieval.transport.fanout import FanOut, active_client
+from dataretrieval.ogc import raise_for_non_200
+from dataretrieval.transport.fanout import FanOut, active_client, empty_response
 from dataretrieval.transport.http import USER_AGENT, default_headers
 from dataretrieval.transport.retry import RetryPolicy
-from dataretrieval.waterdata.bulk._changes import change_requests
-from dataretrieval.waterdata.bulk._files import _cutoff
+from dataretrieval.waterdata.bulk import get_urls
+from dataretrieval.waterdata.bulk._changes import changes_since
+from dataretrieval.waterdata.bulk._files import cutoff
 from dataretrieval.waterdata.bulk._query import Query, parse
-from dataretrieval.waterdata.catalog import (
-    MAX_PAGE_SIZE,
-    data_assets,
-    format_time,
-    location_of,
-    search,
-)
+from dataretrieval.waterdata.catalog import format_time
 from dataretrieval.waterdata.endpoints import published_files_url
-from dataretrieval.waterdata.utils import ogc_call
 
 if TYPE_CHECKING:
     from duckdb import DuckDBPyConnection, DuckDBPyRelation
 
 __all__ = ["Scan", "repeat", "scan"]
 
-#: The most files one scan reads. Each costs one request here and about two each time
-#: the relation runs, and they count against the API's 1,000 an hour, unless
-#: ``stac_api_key`` gives the files a count of their own (10,000).
-_MAX_FILES = 300
-_MAX_FILES_OWN_KEY = 1_000
-
 
 @dataclass(frozen=True)
 class _File:
-    """One version of a published file."""
+    """One version of a published file, and the copy of it a scan reads."""
 
     monitoring_location_id: str
     url: str
     etag: str
     #: When it was written, as an ISO 8601 time.
     written: str
-    bytes: int
+    path: str
 
 
 #: What :meth:`Scan.check` looks for, and what to do about each.
@@ -129,41 +121,37 @@ class Scan:
     ----------
     relation : duckdb.DuckDBPyRelation
         The rows. ``relation.df()`` returns them as a table, and
-        ``relation.query("name", sql)`` runs SQL on them. Each run reads the files
-        again. If USGS has rewritten one since the scan, DuckDB raises an
-        ``HTTPException`` with HTTP 412: call :func:`scan` again.
-
-        The columns are the files', except that ``value`` is a number, null where
-        the published text is not one, and ``value_text`` has that text.
+        ``relation.query("name", sql)`` runs SQL on them. The columns are the
+        files', except that ``value`` is a number, null where the published text is
+        not one, and ``value_text`` has that text. The rows are the same each time,
+        even if USGS rewrites a file.
     connection : duckdb.DuckDBPyConnection
         The connection the relation runs on. Pass it to another :func:`scan` to
         join the two.
     missing : list of str
-        The requested locations that have no file and are not in the rows.
+        The requested locations that have no file. Their rows are left out, or with
+        ``recent=True`` are the API's.
     """
 
     def __init__(
         self,
         query: Query,
-        series: list[str] | None,
         files: list[_File],
         connection: DuckDBPyConnection,
         *,
         recent: bool = False,
     ) -> None:
         located = {file.monitoring_location_id for file in files}
-        missing = [x for x in query.locations if x not in located]
         self.connection = connection
-        self.missing = [] if recent else missing
+        self.missing = [x for x in query.locations if x not in located]
         self._query = query
-        self._series = series
         self._files = files
         self._recent = recent
-        self._checks: dict[str, str] | None = None
-        self._published = _open(connection, files)
+        self._retrieved = datetime.now(UTC)
+        self._published = connection.read_parquet([file.path for file in files])
         self.relation = self._select(self._published)
         if recent:
-            newer = self._newer(missing)
+            newer = self._newer()
             key = "time_series_id, time"
             kept = self.relation.join(newer.project(key), key, how="anti")
             self.relation = kept.union(newer)
@@ -171,8 +159,8 @@ class Scan:
     def check(self) -> pd.DataFrame:
         """Look for problems in the scan's rows.
 
-        Reads the files, and queries the API for the rows changed since they were
-        written.
+        Queries the API for the rows changed since the files were written, unless
+        the scan already has them.
 
         Returns
         -------
@@ -193,12 +181,10 @@ class Scan:
             if found.empty:
                 rows.append((finding, "none", None, 0, None))
             rows += [(finding, "found", x, int(n), remedy) for x, n in found.items()]
-        checks = pd.DataFrame(
+        return pd.DataFrame(
             rows,
             columns=["finding", "status", "monitoring_location_id", "rows", "remedy"],
         ).astype({"rows": "Int64"})
-        self._checks = dict(zip(checks["finding"], checks["status"], strict=True))
-        return checks
 
     def record(self) -> dict[str, Any]:
         """What the scan reads, for :func:`repeat`.
@@ -206,22 +192,21 @@ class Scan:
         Returns
         -------
         dict
-            Values that ``json.dump`` can save: the query, the URL and version
-            (ETag) of each file, and the result of each check, or ``None`` if
-            :meth:`check` has not run. It has no API key. It does not include SQL
-            the caller ran on ``relation``.
+            Values that ``json.dump`` can save: the query, and the URL and version
+            (ETag) of each file. It does not include SQL the caller ran on
+            ``relation``.
         """
         return {
             "package": USER_AGENT,
-            "retrieved": datetime.now(UTC).isoformat(timespec="seconds"),
+            "retrieved": self._retrieved.isoformat(timespec="seconds"),
             "collection": self._query.collection,
-            "monitoring_location_id": self._query.locations,
-            "time_series_id": self._series,
-            "time": self._query.args["time"],
-            "missing": self.missing,
+            "query": self._query.args,
             "recent": self._recent,
-            "files": [asdict(file) for file in self._files],
-            "checks": self._checks,
+            "missing": self.missing,
+            "files": [
+                {name: value for name, value in asdict(file).items() if name != "path"}
+                for file in self._files
+            ],
         }
 
     def _select(self, rows: DuckDBPyRelation) -> DuckDBPyRelation:
@@ -236,45 +221,36 @@ class Scan:
             rows = rows.filter(time >= ConstantExpression(self._query.start.date()))
         if self._query.end is not None:
             rows = rows.filter(time <= ConstantExpression(self._query.end.date()))
-        if self._series is not None:
-            wanted = [ConstantExpression(x) for x in self._series]
+        if "time_series_id" in self._query.args:
+            wanted = map(ConstantExpression, self._query.args["time_series_id"])
             rows = rows.filter(ColumnExpression("time_series_id").isin(*wanted))
         return rows
 
-    def _newer(self, missing: Iterable[str] = ()) -> DuckDBPyRelation:
-        """The API's rows changed since the files, and all of the ``missing``'s."""
+    def _newer(self) -> DuckDBPyRelation:
+        """The API's rows that changed since the files were written.
+
+        With ``recent``, also every row of a location without a file.
+        """
         import pyarrow as pa
 
+        written = {x.monitoring_location_id: x.written for x in self._files}
         newest = self._published.aggregate(
             "monitoring_location_id, max(last_modified)"
         ).fetchall()
-        written = {x.monitoring_location_id: x.written for x in self._files}
         cutoffs = {
-            location: _cutoff(
+            location: cutoff(
                 pd.Timestamp(time).tz_convert("UTC"), pd.Timestamp(written[location])
             )
             for location, time in newest
         }
-        api, _ = ogc_call(
-            # As text, so ``value_text`` keeps the digits USGS published.
-            {"convert_type": False, "skip_geometry": True},
-            self._query.collection,
-            requests=change_requests(
-                self._query, cutoffs, {}, missing=frozenset(missing)
-            ),
-        ).resume()
-        # DuckDB would type a pandas column from a sample of its rows.
-        rows = self.connection.from_arrow(pa.Table.from_pandas(api))
+        whole = set(self._query.locations) - cutoffs.keys()
+        if not self._recent:
+            whole -= set(self.missing)
+        # Arrow, because DuckDB types a pandas column from a sample of its rows.
+        api = pa.Table.from_pandas(changes_since(self._query, cutoffs, whole))
         published = zip(self._published.columns, self._published.types, strict=True)
-        return self._select(
-            rows.project(
-                ", ".join(
-                    f"CAST({name if name in rows.columns else 'NULL'} AS {type_}) "
-                    f"AS {name}"
-                    for name, type_ in published
-                )
-            )
-        )
+        casts = [f"CAST({name} AS {type_}) AS {name}" for name, type_ in published]
+        return self._select(self.connection.from_arrow(api).project(", ".join(casts)))
 
     def _count_problems(self) -> dict[str, pd.Series]:
         """The number of rows with each problem, by location."""
@@ -286,22 +262,24 @@ class Scan:
         ).df()
         groups["several_series"] = groups["total"].where(groups["series"] > 1, 0)
         groups["changed"] = 0
-        by_location = groups.groupby("monitoring_location_id")
-        counts = {
-            finding: by_location[finding].sum()
-            for finding in ("changed", "provisional", "not_numeric", "several_series")
+        problems = ["changed", "provisional", "not_numeric", "several_series"]
+        by_location = groups.groupby("monitoring_location_id")[problems].sum()
+        return {
+            **{problem: by_location[problem] for problem in problems},
+            **({} if self._recent else {"changed": self._count_changed()}),
         }
-        if not self._recent:
-            # USGS can update ``last_modified`` and nothing else.
-            compared = (
-                "monitoring_location_id, time_series_id, time, value, "
-                "approval_status, qualifier"
-            )
-            changed = self._newer().project(compared)
-            changed = changed.except_(self.relation.project(compared))
-            df = changed.aggregate("monitoring_location_id, count(*) AS n").df()
-            counts["changed"] = df.set_index("monitoring_location_id")["n"]
-        return counts
+
+    def _count_changed(self) -> pd.Series:
+        """The number of the API's rows that the files lack or have otherwise."""
+        key = "time_series_id, time"
+        newer = self._newer()
+        # Only the files' version of those rows, or DuckDB holds every row to compare.
+        files = self.relation.join(newer.project(key), key, how="semi")
+        # USGS can update ``last_modified`` and nothing else.
+        compared = f"monitoring_location_id, {key}, value, approval_status, qualifier"
+        changed = newer.project(compared).except_(files.project(compared))
+        counts = changed.aggregate("monitoring_location_id, count(*) AS n").df()
+        return counts.set_index("monitoring_location_id")["n"]
 
 
 def scan(
@@ -313,10 +291,10 @@ def scan(
     allow_missing: bool = False,
     connection: DuckDBPyConnection | None = None,
 ) -> Scan:
-    """Prepare a query over the published files.
+    """Download the published files of ``series``, and prepare a query over them.
 
-    Sends a catalog search and one request per file for its version. The rows are
-    read when the result's ``relation`` runs.
+    Each file is one request, and counts against the hourly quota of ``stac_api_key``
+    if it is set, else of ``api_key``. The copies are deleted when Python exits.
 
     Parameters
     ----------
@@ -331,8 +309,7 @@ def scan(
         If omitted, the full period of record.
     recent : bool, default False
         Also query the API for the rows changed since the files were written, and
-        for every row of a location without a file. The API is queried once, when
-        the scan is prepared. Such a scan cannot be repeated.
+        for every row of a location without a file. Such a scan cannot be repeated.
     allow_missing : bool, default False
         Leave out the locations that have no file, and list them in ``missing``.
         By default they are an error.
@@ -346,10 +323,12 @@ def scan(
     Raises
     ------
     ValueError
-        For a location without a file, or for more files than the hourly request
-        quota allows: 300, or 1,000 when ``stac_api_key`` is set.
+        For a location without a file, or an empty ``series``.
     ImportError
         If DuckDB is not installed.
+    FanOutInterrupted
+        If the downloads stopped at a rate limit or an outage. ``_, scan =
+        exc.call.resume()`` downloads the rest.
     """
     require_one_of(
         collection,
@@ -358,19 +337,16 @@ def scan(
         remedy="For continuous values, call waterdata.bulk.get_continuous().",
     )
     connection = _connected(connection)
-    locations, series_ids = _selection(series)
-    query = _query(collection, locations, time)
-    items, _ = search(
-        collection,
-        query.locations,
-        limit=MAX_PAGE_SIZE,
-        ssl_check=True,
-        service=f"lake {collection}",
-    )
-    urls = {location_of(item): href for item, _, href in data_assets(items)}
+    time = format_time(time, service=f"lake {collection}")
+    query = parse(collection, {**_selection(series), "time": time})
+    listed, _ = get_urls(collection, monitoring_location_id=query.locations)
+    urls = dict(zip(listed["monitoring_location_id"], listed["url"], strict=True))
     _require_files(query, urls, allow_missing=allow_missing or recent)
-    files = _versions(collection, urls)
-    return Scan(query, series_ids, files, connection, recent=recent)
+    return _download(
+        collection,
+        urls,
+        lambda files: Scan(query, files, connection, recent=recent),
+    )
 
 
 def repeat(
@@ -403,26 +379,21 @@ def repeat(
             "scan.relation.write_parquet('rows.parquet')."
         )
     connection = _connected(connection)
-    files = [_File(**file) for file in record["files"]]
-    root = published_files_url()
-    for file in files:
-        if not file.url.startswith(f"{root}/"):
-            raise ValueError(
-                f"The record names {file.url}, which is not a published file. Use a "
-                f"record whose files are under {root}/."
-            )
-    urls = {file.monitoring_location_id: file.url for file in files}
-    now = {file.url: file.etag for file in _versions(record["collection"], urls)}
-    changed = [x.monitoring_location_id for x in files if now[x.url] != x.etag]
-    if changed:
-        raise DataRetrievalError(
-            f"USGS has rewritten {len(changed)} of the record's files and keeps no "
-            f"earlier version: {', '.join(changed)}. Scan again for the current rows."
+    root = f"{published_files_url()}/"
+    urls = {file["monitoring_location_id"]: file["url"] for file in record["files"]}
+    other = [url for url in urls.values() if not url.startswith(root)]
+    if other:
+        raise ValueError(
+            f"The record names {other[0]}, which is not a published file. Use a "
+            f"record whose files are all under {root}."
         )
-    query = _query(
-        record["collection"], record["monitoring_location_id"], record["time"]
-    )
-    return Scan(query, record["time_series_id"], files, connection)
+    query = parse(record["collection"], record["query"])
+
+    def finish(files: list[_File]) -> Scan:
+        _require_versions(files, record["files"])
+        return Scan(query, files, connection)
+
+    return _download(record["collection"], urls, finish)
 
 
 def _connected(connection: DuckDBPyConnection | None) -> DuckDBPyConnection:
@@ -437,23 +408,36 @@ def _connected(connection: DuckDBPyConnection | None) -> DuckDBPyConnection:
     return duckdb.connect() if connection is None else connection
 
 
-def _query(collection: str, locations: str | list[str] | None, time: Any) -> Query:
-    text = format_time(time, service=f"lake {collection}")
-    return parse(collection, {"monitoring_location_id": locations, "time": text})
+def _selection(series: pd.DataFrame | str | Iterable[str]) -> dict[str, list[str]]:
+    """The query arguments that select ``series``."""
+    if isinstance(series, pd.DataFrame):
+        selected = _table_selection(series)
+    else:
+        locations = [series] if isinstance(series, str) else list(series)
+        selected = {"monitoring_location_id": locations}
+    require_argument(
+        "series",
+        selected["monitoring_location_id"] or None,
+        remedy=(
+            "Pass monitoring location ids, or a table from "
+            "waterdata.get_combined_metadata() with at least one daily series."
+        ),
+    )
+    return selected
 
 
-def _selection(
-    series: pd.DataFrame | str | Iterable[str],
-) -> tuple[str | list[str] | None, list[str] | None]:
-    """The locations ``series`` names, and its time series ids if it has them."""
-    if not isinstance(series, pd.DataFrame):
-        return check_monitoring_location_id(series), None
+def _table_selection(series: pd.DataFrame) -> dict[str, list[str]]:
+    """The query arguments that select the daily series of a metadata table."""
     if "data_type" in series:
         series = series[series["data_type"] == "Daily values"]
     for column in ("time_series_id", "combined_meta_id"):
         if column in series:
-            locations = series["monitoring_location_id"].unique().tolist()
-            return locations, series[column].unique().tolist()
+            return {
+                "monitoring_location_id": series["monitoring_location_id"]
+                .unique()
+                .tolist(),
+                "time_series_id": series[column].unique().tolist(),
+            }
     raise ValueError(
         "The `series` table has no time_series_id or combined_meta_id column. Pass "
         "the table waterdata.get_combined_metadata() returns, or a list of "
@@ -462,7 +446,7 @@ def _selection(
 
 
 def _require_files(query: Query, urls: dict[str, str], *, allow_missing: bool) -> None:
-    """Raise unless ``urls`` has the files the scan needs, and not too many."""
+    """Raise unless ``urls`` has the files the scan needs."""
     missing = [x for x in query.locations if x not in urls]
     if not urls:
         raise ValueError(
@@ -474,83 +458,56 @@ def _require_files(query: Query, urls: dict[str, str], *, allow_missing: bool) -
             f"{len(missing)} monitoring locations have no daily file: "
             f"{', '.join(missing)}. Pass allow_missing=True to leave them out."
         )
-    most = _MAX_FILES if configuration.stac_api_key() is None else _MAX_FILES_OWN_KEY
-    if len(urls) > most:
-        raise ValueError(
-            f"The scan would read {len(urls):,} files, and the limit is {most:,}, to "
-            "stay within the hourly request quota. Pass fewer monitoring locations, "
-            f"or set stac_api_key, which raises the limit to {_MAX_FILES_OWN_KEY:,}."
+
+
+def _require_versions(files: list[_File], recorded: list[dict[str, str]]) -> None:
+    """Raise unless ``files`` are the versions in a record."""
+    etags = {file["url"]: file["etag"] for file in recorded}
+    changed = [x.monitoring_location_id for x in files if etags[x.url] != x.etag]
+    if changed:
+        raise DataRetrievalError(
+            f"USGS has rewritten {len(changed)} of the record's files and keeps no "
+            f"earlier version: {', '.join(changed)}. Scan again for the current rows."
         )
 
 
-def _versions(collection: str, urls: dict[str, str]) -> list[_File]:
-    """The version of each file now, by location, from its response headers."""
+def _download(
+    collection: str, urls: dict[str, str], finish: Callable[[list[_File]], Scan]
+) -> Scan:
+    """``finish`` of a copy of each file in ``urls``, which is by location."""
+    directory = Path(tempfile.mkdtemp(prefix="dataretrieval-"))
+    # Not with the scan, because its relation can still be in use.
+    atexit.register(shutil.rmtree, directory, ignore_errors=True)
 
     async def fetch(
-        item: tuple[str, str],
+        item: tuple[int, tuple[str, str]],
     ) -> tuple[pd.DataFrame, httpx2.Response]:
         client = active_client()
         if client is None:
             raise RuntimeError("fetch must run inside a FanOut run.")
-        location, url = item
-        response = await client.head(url, headers=default_headers(url))
+        number, (location, url) = item
+        response = await client.get(url, headers=default_headers(url))
         raise_for_non_200(response)
+        path = directory / f"{number}.parquet"
+        await anyio.Path(path).write_bytes(response.content)
         file = _File(
             location,
             url,
             response.headers["etag"],
             pd.Timestamp(response.headers["last-modified"]).isoformat(),
-            int(response.headers["content-length"]),
+            str(path),
         )
-        return pd.DataFrame({"file": [file]}), response
+        # The run keeps every response, and need not keep the files' contents.
+        empty = empty_response(200, url, response.headers, response.elapsed)
+        return pd.DataFrame({"file": [file]}), empty
 
     call = FanOut(
-        sorted(urls.items()),
+        list(enumerate(sorted(urls.items()))),
         fetch,
         RetryPolicy.from_configuration(adapter="waterdata"),
+        lambda frame, _: (frame, finish(list(frame["file"]))),
         service=f"lake {collection}",
         adapter="waterdata",
     )
-    return list(call.resume()[0]["file"])
-
-
-def _open(connection: DuckDBPyConnection, files: list[_File]) -> DuckDBPyRelation:
-    """The rows of these versions of the files. Nothing but a schema is read."""
-    connection.install_extension("httpfs")
-    connection.load_extension("httpfs")
-    _pin(connection, files)
-    return connection.read_parquet([file.url for file in files])
-
-
-def _pin(connection: DuckDBPyConnection, files: list[_File]) -> None:
-    """Make every request for a file name its version, with a DuckDB secret each.
-
-    The service then answers HTTP 412 once the file is rewritten. Without this,
-    a file rewritten at the same length gives other values and no error.
-    """
-    secrets = connection.execute("SELECT name FROM duckdb_secrets()").fetchall()
-    pinned = {name for (name,) in secrets}
-    urls = {name.partition(" ")[0] for name in pinned}
-    for file in files:
-        name = f"{file.url} {file.etag}"
-        if name in pinned:
-            continue
-        if file.url in urls:
-            # DuckDB would send one ETag for both, and the earlier scan would read
-            # the newer file without an error.
-            raise ValueError(
-                f"Another scan on this connection reads an earlier version of "
-                f"{file.url}. Use a new connection: omit `connection`."
-            )
-        quoted = name.replace('"', '""')
-        connection.execute(
-            f'CREATE SECRET "{quoted}" '
-            "(TYPE http, SCOPE $scope, EXTRA_HTTP_HEADERS $headers)",
-            {"scope": file.url, "headers": _headers(file)},
-        )
-
-
-def _headers(file: _File) -> dict[str, str]:
-    """The headers of every request for ``file``: its version, and the API key."""
-    key = credentials.api_key(file.url)
-    return {"If-Match": file.etag, **({"X-Api-Key": key} if key else {})}
+    downloaded: Scan = call.resume()[1]
+    return downloaded
