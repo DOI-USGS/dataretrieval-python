@@ -88,7 +88,8 @@ _NGWMN_OUTPUT_ID = "id"
 # sort vocabulary: water-level observations are timestamped by ``sample_time``
 # (Water Data uses ``time``) and report depths/levels in feet. Its firewall
 # rejects ``datetime=../2016-01-01`` with HTTP 403, so an open start is sent
-# empty (``/2016-01-01``), which NGWMN treats as open.
+# empty (``/2016-01-01``), which NGWMN treats as open. It answers a duration
+# (``datetime=P7D``) with HTTP 400.
 NGWMN_DIALECT = OgcDialect(
     time_cols=frozenset({"sample_time"}),
     numerical_cols=frozenset(
@@ -100,6 +101,7 @@ NGWMN_DIALECT = OgcDialect(
     ),
     sort_cols=("sample_time", "monitoring_location_id"),
     open_start="",
+    durations=False,
 )
 
 

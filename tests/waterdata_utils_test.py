@@ -966,6 +966,9 @@ def test_type_cols_mixed_naive_and_aware_still_returns():
         ("2018-02-12T00:00:00Z/..", False, "2018-02-12T00:00:00Z/.."),
         ("P7D", False, "P7D"),
         ("PT36H", False, "PT36H"),
+        # The service reads ``P7DT0H0M0S`` as ``P7D``.
+        (datetime.timedelta(days=7), False, "P7DT0H0M0S"),
+        (pd.Timedelta(hours=36), True, "P1DT12H0M0S"),
         ("2024-01-01", True, "2024-01-01"),
         (["2024-01-01", "2024-02-01"], True, "2024-01-01/2024-02-01"),
         ("2024-01-01 00:00:00", True, "2024-01-01"),
@@ -987,6 +990,8 @@ def test_type_cols_mixed_naive_and_aware_still_returns():
         "utc_interval_string",
         "passthrough_duration",
         "time_only_duration",
+        "timedelta",
+        "pandas_timedelta",
         "date_only",
         "date_only_pair",
         "space_separated",
@@ -1000,8 +1005,8 @@ def test_type_cols_mixed_naive_and_aware_still_returns():
 def test_format_api_dates(value, date, expected):
     """``_format_api_dates`` normalizes ISO 8601 datetimes to UTC (dropping
     fractional seconds, converting offsets), joins a pair into an interval,
-    passes durations through unchanged, and renders a None endpoint as
-    ``..``."""
+    passes duration strings through unchanged, writes a ``timedelta`` as a
+    duration, and renders a None endpoint as ``..``."""
     assert _format_api_dates(value, date=date) == expected
 
 
@@ -1110,7 +1115,14 @@ def test_format_api_dates_rejects_an_unreadable_interval_string(interval, messag
 
 @pytest.mark.parametrize(
     "value",
-    ["2024-13-45", "Jan 1 2024", "Apr", ["2024-01-01", "garbage"], ["garbage", None]],
+    [
+        "2024-13-45",
+        "Jan 1 2024",
+        "Apr",
+        ["2024-01-01", "garbage"],
+        ["garbage", None],
+        ["2024-01-01", datetime.timedelta(days=7)],
+    ],
     ids=[
         "single",
         "unsupported_format",
@@ -1118,6 +1130,8 @@ def test_format_api_dates_rejects_an_unreadable_interval_string(interval, messag
         "word_with_p_not_duration",
         "range_end",
         "range_start",
+        # The services answer a range with a duration on one side with HTTP 400.
+        "timedelta_range_end",
     ],
 )
 def test_format_api_dates_rejects_an_unreadable_bound(value):
@@ -1132,6 +1146,14 @@ def test_format_api_dates_rejects_an_unreadable_bound(value):
     assert "None for an open end" in message
 
 
+@pytest.mark.parametrize("days", [0, -7])
+def test_format_api_dates_rejects_a_timedelta_that_is_not_positive(days):
+    """A duration counts back from now, so the sign is a mistake, and an empty
+    span would match nothing."""
+    with pytest.raises(ValueError, match="^time must be a positive timedelta"):
+        _format_api_dates(datetime.timedelta(days=days), name="time")
+
+
 def test_format_api_dates_rejects_more_than_two_values():
     """A date filter is an instant, a duration, or a closed interval. Three
     values is a caller who meant something else, and the message says which
@@ -1144,15 +1166,12 @@ def test_format_api_dates_rejects_more_than_two_values():
 
 
 def test_the_duration_example_is_withheld_where_durations_are_rejected():
-    """``get_ratings`` rejects ISO 8601 durations, so the shared message must not offer
-    'P7D' on that path, because a caller following it would receive a second
-    rejection."""
+    """NGWMN and ``get_ratings`` reject durations, so the message must not offer
+    'P7D' there, because a caller following it would receive a second rejection."""
     with pytest.raises(ValueError) as allowed:
         _format_api_dates(["a", "b", "c"], name="time")
     with pytest.raises(ValueError) as refused:
-        _format_api_dates(
-            ["a", "b", "c"], name="time", single_value_hint="an instant ('2020-01-01')"
-        )
+        _format_api_dates(["a", "b", "c"], name="time", durations=False)
 
     assert "'P7D'" in str(allowed.value)
     assert "'P7D'" not in str(refused.value)
