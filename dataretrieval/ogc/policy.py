@@ -67,6 +67,10 @@ class OgcDialect:
         OGC API Features allows both, but each service accepts only one: the
         Water Data API rejects an empty start with HTTP 400, and the NGWMN
         firewall rejects ``"../"`` with HTTP 403.
+    durations : bool
+        Whether a time argument may be a duration (``"P7D"`` or a
+        ``timedelta``), as the Water Data API allows. NGWMN answers one with
+        HTTP 400.
     """
 
     lists_as_cql2: bool = False
@@ -75,6 +79,7 @@ class OgcDialect:
     numerical_cols: frozenset[str] = field(default_factory=frozenset)
     sort_cols: tuple[str, ...] = field(default_factory=tuple)
     open_start: str = ".."
+    durations: bool = True
 
 
 # Default dialect: a plain OGC API, with lists comma-joined in the URL and every

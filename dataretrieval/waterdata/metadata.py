@@ -522,7 +522,7 @@ def get_time_series_metadata(
             * A list of two values: ["2018-02-12", "2018-03-18"], with None
                 for an open end: ["2018-02-12", None]
             * Duration objects: "P1M" for data from the past month or "PT36H"
-                for the last 36 hours
+                for the last 36 hours, or a ``datetime.timedelta``
 
     begin : string or iterable of strings, optional
         The datetime of the earliest observation in the time series, in UTC
@@ -542,7 +542,7 @@ def get_time_series_metadata(
             * A list of two values: ["2018-02-12", "2018-03-18"], with None
                 for an open end: ["2018-02-12", None]
             * Duration objects: "P1M" for data from the past month or
-                "PT36H" for the last 36 hours
+                "PT36H" for the last 36 hours, or a ``datetime.timedelta``
 
     end : string or iterable of strings, optional
         The datetime of the most recent observation in the time series, in UTC
@@ -565,7 +565,7 @@ def get_time_series_metadata(
             * A list of two values: ["2018-02-12", "2018-03-18"], with None
                 for an open end: ["2018-02-12", None]
             * Duration objects: "P1M" for data from the past month or
-                "PT36H" for the last 36 hours
+                "PT36H" for the last 36 hours, or a ``datetime.timedelta``
 
     begin_utc : string or iterable of strings, optional
         Deprecated, as ``hydrologic_unit_code`` is: in v1, ``begin`` contains this
@@ -1155,7 +1155,7 @@ def get_time_series_revisions(
             * A list of two values: ["2018-02-12", "2018-03-18"], with None
                 for an open end: ["2018-02-12", None]
             * Duration objects: "P1M" for data from the past month or
-                "PT36H" for the last 36 hours
+                "PT36H" for the last 36 hours, or a ``datetime.timedelta``
 
     end : string or iterable of strings, optional
         The end of the revised interval, in UTC. Same grammar as ``begin``.
@@ -1281,7 +1281,7 @@ def get_time_series_methods(
             * A list of two values: ["2018-02-12", "2018-03-18"], with None
                 for an open end: ["2018-02-12", None]
             * Duration objects: "P1M" for data from the past month or
-                "PT36H" for the last 36 hours
+                "PT36H" for the last 36 hours, or a ``datetime.timedelta``
 
     end : string or iterable of strings, optional
         The end of the interval during which the method was in effect, in UTC.
