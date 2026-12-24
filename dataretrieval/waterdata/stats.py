@@ -52,7 +52,8 @@ def _handle_nesting(
     Returns
     -------
     pd.DataFrame
-        A DataFrame containing the flattened statistical data.
+        A DataFrame containing the flattened statistical data. A location
+        without statistics has one row, with no values.
 
     Notes
     -----
@@ -88,6 +89,9 @@ def _handle_nesting(
         meta_prefix="",
         errors="ignore",
     )
+    if dat.empty:
+        # No location has statistics. ``dat`` then has no columns to merge on.
+        return df
     dat.columns = dat.columns.str.split(".").str[-1]
 
     return df.merge(dat, on="monitoring_location_id", how="left")
@@ -148,7 +152,8 @@ def _expand_percentiles(df: pd.DataFrame) -> pd.DataFrame:
     pd.DataFrame
         A DataFrame containing the flattened percentile data.
     """
-    if len(df) > 0:
+    # A result without statistics has no "computation" column.
+    if len(df) > 0 and "computation" in df.columns:
         if "percentile" in df["computation"].unique():
             # Explode percentile lists into rows called "value" and "percentile"
             percentiles = df.loc[df["computation"] == "percentile"]
