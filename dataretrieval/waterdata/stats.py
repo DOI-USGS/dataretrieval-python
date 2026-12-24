@@ -22,6 +22,7 @@ from dataretrieval.ogc.errors import _raise_for_non_200
 from dataretrieval.ogc.shaping import (
     GEOPANDAS,
     _attach_coordinates,
+    _decode_page,
     _empty_feature_frame,
     _geo_feature_frame,
 )
@@ -263,7 +264,7 @@ def get_data(
     headers = req.headers
 
     def parse_response(resp: httpx2.Response) -> tuple[pd.DataFrame, str | None]:
-        body = resp.json()
+        body = _decode_page(resp)
         # Coerce falsy cursors ("", 0) to None so _paginate terminates.
         # USGS uses "next": null on the last page, but the coercion
         # also covers any "" sentinel a future schema might use.
