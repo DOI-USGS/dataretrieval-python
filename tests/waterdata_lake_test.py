@@ -70,6 +70,8 @@ class _Service:
         self.files = {}
         self.downloads = []
         self.unavailable = set()
+        #: Locations the catalog lists, but whose file is not there.
+        self.removed = set()
         httpx_mock.add_callback(self._search, url=SEARCH_RE, is_reusable=True)
         httpx_mock.add_callback(self._download, url=FILES_RE, is_reusable=True)
 
@@ -104,6 +106,8 @@ class _Service:
         self.downloads.append(location)
         if location in self.unavailable:
             return httpx2.Response(503)
+        if location in self.removed:
+            return httpx2.Response(404)
         content, etag = self.files[location]
         headers = {"etag": etag, "last-modified": WRITTEN}
         return httpx2.Response(200, headers=headers, content=content)
@@ -215,6 +219,26 @@ def test_an_interrupted_scan_resumes_with_the_files_it_lacks(service):
     assert service.downloads.count("USGS-01") == 1
 
 
+def test_an_interrupted_search_resumes_to_the_scan(httpx_mock):
+    httpx_mock.add_response(url=SEARCH_RE, status_code=429)
+    service = _Service(httpx_mock)
+    service.publish("USGS-01", _row("a", 1, "1.10"))
+    with pytest.raises(FanOutInterrupted) as error:
+        lake.scan("daily", "USGS-01")
+    _, scan = error.value.call.resume()
+    assert _rows(scan) == [("a", 1, 1.1)]
+
+
+def test_an_interrupted_change_query_resumes_without_new_downloads(service, httpx_mock):
+    httpx_mock.add_response(url=ITEMS_RE, status_code=429)
+    _api(httpx_mock, ("USGS-01", _row("a", 3, "4.0")))
+    with pytest.raises(FanOutInterrupted) as error:
+        lake.scan("daily", "USGS-01", recent=True)
+    _, scan = error.value.call.resume()
+    assert _rows(scan) == [("a", 1, 1.1), ("a", 2, 2.0), ("a", 3, 4.0)]
+    assert service.downloads == ["USGS-01"]
+
+
 # --- what a scan refuses ---------------------------------------------------
 
 
@@ -232,6 +256,25 @@ def test_allow_missing_names_the_locations_it_leaves_out(service):
 def test_no_file_at_all_is_an_error_even_with_allow_missing(service):
     with pytest.raises(ValueError, match="get_daily"):
         lake.scan("daily", "USGS-03", allow_missing=True)
+
+
+def test_a_listed_file_that_is_not_there_is_a_missing_file(service, httpx_mock):
+    service.removed = {"USGS-02"}
+    locations = ["USGS-01", "USGS-02"]
+    with pytest.raises(ValueError, match="USGS-02.*allow_missing=True"):
+        lake.scan("daily", locations)
+    scan = lake.scan("daily", locations, allow_missing=True)
+    assert scan.missing == ["USGS-02"]
+    assert _rows(scan) == [("a", 1, 1.1), ("a", 2, 2.0)]
+    _api(httpx_mock, ("USGS-02", _row("b", 1, "3.5")))
+    recent = lake.scan("daily", locations, recent=True)
+    assert _rows(recent) == [("a", 1, 1.1), ("a", 2, 2.0), ("b", 1, 3.5)]
+
+
+def test_no_listed_file_there_is_an_error_even_with_allow_missing(service):
+    service.removed = {"USGS-01"}
+    with pytest.raises(ValueError, match="get_daily"):
+        lake.scan("daily", "USGS-01", allow_missing=True)
 
 
 def test_a_frame_without_series_ids_is_an_error(service):
@@ -255,10 +298,21 @@ def test_an_empty_selection_is_an_error_that_names_series(service, series):
         lake.scan("daily", series)
 
 
-def test_without_duckdb_the_error_names_the_install_command(service, monkeypatch):
-    monkeypatch.setitem(sys.modules, "duckdb", None)
-    with pytest.raises(ImportError, match=re.escape("dataretrieval[lake]")):
-        lake.scan("daily", "USGS-01")
+@pytest.mark.parametrize("package", ["duckdb", "pyarrow"])
+def test_without_a_package_the_error_names_the_install_command(
+    service, httpx_mock, monkeypatch, package
+):
+    monkeypatch.setitem(sys.modules, package, None)
+    remedy = re.escape("dataretrieval[lake]")
+    with pytest.raises(ImportError, match=f"needs {package}.*{remedy}"):
+        lake.scan("daily", ["USGS-01"], recent=True)
+    assert httpx_mock.get_requests() == []
+
+
+def test_a_malformed_location_is_refused_before_any_request(service, httpx_mock):
+    with pytest.raises(ValueError, match="AGENCY-ID"):
+        lake.scan("daily", "01646500")
+    assert httpx_mock.get_requests() == []
 
 
 # --- rows newer than the files ---------------------------------------------
@@ -376,7 +430,7 @@ def _found(checks):
     """``{finding: {location: rows}}`` of what was found."""
     found = checks[checks["status"] == "found"]
     return {
-        finding: rows.set_index("monitoring_location_id")["rows"].to_dict()
+        finding: rows.set_index("monitoring_location_id")["count"].to_dict()
         for finding, rows in found.groupby("finding")
     }
 
@@ -393,6 +447,7 @@ def test_check_reports_what_it_could_not_check(service, httpx_mock):
         "provisional": "none",
         "not_numeric": "none",
         "several_series": "none",
+        "absent_series": "none",
         "deleted": "not_checked",
         "incomplete": "not_checked",
     }
@@ -416,6 +471,20 @@ def test_check_counts_the_rows_of_each_problem_by_location(service, httpx_mock):
     ]
 
 
+def test_check_reports_requested_series_that_have_no_rows(service, httpx_mock):
+    """Such as a continuous series, or one newer than the location's file."""
+    _api(httpx_mock)
+    series = pd.DataFrame(
+        {
+            "time_series_id": ["a", "b", "zz"],
+            "monitoring_location_id": ["USGS-01", "USGS-02", "USGS-02"],
+        }
+    )
+    checks = lake.scan("daily", series).check().set_index("finding")
+    assert checks.loc["absent_series", "status"] == "found"
+    assert checks.loc["absent_series", "count"] == 1
+
+
 def test_changed_counts_only_rows_that_differ(service, httpx_mock):
     """USGS can update ``last_modified`` and nothing else."""
     _api(
@@ -427,6 +496,17 @@ def test_changed_counts_only_rows_that_differ(service, httpx_mock):
     checks = lake.scan("daily", "USGS-01").check()
     assert _found(checks) == {"changed": {"USGS-01": 2}}
     assert "recent=True" in checks.set_index("finding").loc["changed", "remedy"]
+
+
+def test_changed_counts_text_that_differs(service, httpx_mock):
+    service.publish("USGS-01", _row("a", 1, "Ice"), _row("a", 2, "Ice"))
+    _api(
+        httpx_mock,
+        ("USGS-01", _row("a", 1, "Eqp")),
+        ("USGS-01", _row("a", 2, "Ice")),
+    )
+    checks = lake.scan("daily", "USGS-01").check()
+    assert _found(checks)["changed"] == {"USGS-01": 1}
 
 
 def test_check_retries_when_nothing_changed_and_the_schema_request_fails(
@@ -485,6 +565,13 @@ def test_repeat_names_the_files_that_changed(service):
     with pytest.raises(DataRetrievalError, match="USGS-02") as error:
         lake.repeat(record)
     assert "USGS-01" not in str(error.value)
+
+
+def test_repeat_names_the_files_that_were_removed(service):
+    record = lake.scan("daily", ["USGS-01", "USGS-02"]).record()
+    service.removed = {"USGS-02"}
+    with pytest.raises(DataRetrievalError, match="removed 1 .*USGS-02"):
+        lake.repeat(record)
 
 
 def test_repeat_refuses_a_scan_with_recent_rows(service, httpx_mock):
