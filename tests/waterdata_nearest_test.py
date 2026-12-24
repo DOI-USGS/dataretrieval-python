@@ -28,7 +28,6 @@ def _fake_df(rows):
             "value": [r["value"] for r in rows],
             "monitoring_location_id": [r.get("site", "USGS-02238500") for r in rows],
             "time_series_id": [r.get("series", r.get("site", "ts")) for r in rows],
-            "parameter_code": [r.get("parameter", "00060") for r in rows],
         }
     )
 
@@ -191,15 +190,13 @@ def test_each_parameter_is_matched_separately(
     """The values are USGS-06904500's on 2024-06-01. Rows were matched per site,
     so one parameter was dropped, and ``"mean"`` returned 589.4575: the average
     of two discharges and two gage heights."""
-    times = ["2024-06-01T12:00:00Z", "2024-06-01T12:15:00Z"]
     patch_get_continuous.return_value = (
         _fake_df(
             [
-                {"time": time, "value": value, "series": code, "parameter": code}
-                for time, values in zip(
-                    times, [(1180, 3.92), (1170, 3.91)], strict=True
-                )
-                for code, value in zip(("00060", "00065"), values, strict=True)
+                {"time": "2024-06-01T12:00:00Z", "value": 1180, "series": "00060"},
+                {"time": "2024-06-01T12:00:00Z", "value": 3.92, "series": "00065"},
+                {"time": "2024-06-01T12:15:00Z", "value": 1170, "series": "00060"},
+                {"time": "2024-06-01T12:15:00Z", "value": 3.91, "series": "00065"},
             ]
         ),
         mock.Mock(),
@@ -212,7 +209,7 @@ def test_each_parameter_is_matched_separately(
         on_tie=on_tie,
     )
 
-    assert result["parameter_code"].tolist() == ["00060", "00065"]
+    assert result["time_series_id"].tolist() == ["00060", "00065"]
     assert result["value"].tolist() == pytest.approx([discharge, stage])
 
 
@@ -670,20 +667,10 @@ def test_caller_properties_keep_the_columns_the_match_needs(patch_get_continuous
     an incomplete result the caller could not detect.
     """
     patch_get_continuous.return_value = (
-        pd.DataFrame(
+        _fake_df(
             [
-                {
-                    "time": "2023-06-15T10:30:00Z",
-                    "value": 1.0,
-                    "monitoring_location_id": "USGS-A",
-                    "time_series_id": "a",
-                },
-                {
-                    "time": "2023-06-15T10:30:00Z",
-                    "value": 2.0,
-                    "monitoring_location_id": "USGS-B",
-                    "time_series_id": "b",
-                },
+                {"time": "2023-06-15T10:30:00Z", "value": 1.0, "site": "USGS-A"},
+                {"time": "2023-06-15T10:30:00Z", "value": 2.0, "site": "USGS-B"},
             ]
         ),
         mock.Mock(),
@@ -749,16 +736,7 @@ def test_no_observation_inside_the_window_returns_the_empty_shape(
     keep the result columns so a caller can concatenate it with a populated
     one."""
     patch_get_continuous.return_value = (
-        pd.DataFrame(
-            [
-                {
-                    "time": "2023-06-15T10:30:00Z",
-                    "value": 1.0,
-                    "monitoring_location_id": "A",
-                    "time_series_id": "a",
-                }
-            ]
-        ),
+        _fake_df([{"time": "2023-06-15T10:30:00Z", "value": 1.0, "site": "A"}]),
         mock.Mock(),
     )
     result, _ = get_nearest_continuous(

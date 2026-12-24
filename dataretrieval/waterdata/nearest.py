@@ -24,11 +24,11 @@ __all__ = ["get_nearest_continuous"]
 
 
 OnTie = Literal["first", "last", "mean"]
+_VALID_ON_TIE: tuple[OnTie, ...] = get_args(OnTie)
 
 # The match needs ``time`` and is made within each ``time_series_id``; the location
 # says where a row is from.
 _REQUIRED_COLUMNS = ("time", "monitoring_location_id", "time_series_id")
-_VALID_ON_TIE: tuple[OnTie, ...] = get_args(OnTie)
 
 # ``pandas.api.types.infer_dtype`` results that ``pandas.to_datetime`` would
 # accept and read as epoch nanoseconds.
@@ -277,12 +277,7 @@ def get_nearest_continuous(
 
 
 def _with_required_properties(kwargs: dict[str, Any]) -> dict[str, Any]:
-    """Add columns needed for matching to an explicit ``properties`` list.
-
-    ``time`` is what the match is computed against and
-    ``monitoring_location_id`` is what it groups by. Omitting either can collapse
-    observations from different sites into one row per target.
-    """
+    """Add the ``_REQUIRED_COLUMNS`` that an explicit ``properties`` list lacks."""
     properties = kwargs.get("properties")
     if properties is None:
         return kwargs
