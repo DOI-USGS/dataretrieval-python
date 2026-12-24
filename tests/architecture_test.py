@@ -412,6 +412,7 @@ _EXPLICIT_EXPORT_MODULES = (
     "waterdata/bulk/_getters.py",
     "waterdata/bulk/_urls.py",
     "waterdata/catalog.py",
+    "waterdata/lake.py",
     "waterdata/nearest.py",
     "waterdata/ratings.py",
     "waterdata/stats.py",

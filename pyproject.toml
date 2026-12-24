@@ -74,12 +74,19 @@ health = [
 pyarrow = [
   "pyarrow",
 ]
+# ``waterdata.lake`` (exploration): DuckDB runs the queries, and pyarrow passes it
+# the API's rows.
+lake = [
+  "duckdb>=2.0.1",
+  "pyarrow",
+]
 test = [
   "pytest > 5.0.0",
   "pytest-cov[all]",
   "pytest-rerunfailures",
   "coverage",
   "pytest-httpx",
+  "dataretrieval[lake]",
   "dataretrieval[pyarrow]",
   "dataretrieval[lint]",  # ruff, pinned once in the lint extra
   "dataretrieval[type-check]",  # mypy, pinned once in the type-check extra

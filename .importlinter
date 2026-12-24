@@ -89,6 +89,7 @@ source_modules =
     dataretrieval.waterdata.bulk
     dataretrieval.waterdata.catalog
     dataretrieval.waterdata.cql
+    dataretrieval.waterdata.lake
     dataretrieval.waterdata.ratings
 ; The wildcard is what makes this durable: a new ``ogc`` submodule is covered
 ; the day it is added, without editing this contract.

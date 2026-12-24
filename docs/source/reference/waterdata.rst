@@ -15,3 +15,12 @@ dataretrieval.waterdata.bulk
 
 .. automodule:: dataretrieval.waterdata.bulk
     :members:
+
+
+.. _waterdata-lake:
+
+dataretrieval.waterdata.lake
+----------------------------
+
+.. automodule:: dataretrieval.waterdata.lake
+    :members:
