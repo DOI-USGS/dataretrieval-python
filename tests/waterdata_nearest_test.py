@@ -18,12 +18,17 @@ _SITE = "USGS-02238500"
 
 
 def _fake_df(rows):
-    """Build a minimal DataFrame with the continuous-response columns."""
+    """Build a minimal DataFrame with the continuous-response columns.
+
+    Each site has one time series unless a row names its ``series``.
+    """
     return pd.DataFrame(
         {
             "time": pd.to_datetime([r["time"] for r in rows], utc=True),
             "value": [r["value"] for r in rows],
             "monitoring_location_id": [r.get("site", "USGS-02238500") for r in rows],
+            "time_series_id": [r.get("series", r.get("site", "ts")) for r in rows],
+            "parameter_code": [r.get("parameter", "00060") for r in rows],
         }
     )
 
@@ -174,6 +179,67 @@ def test_multi_site_returns_row_per_target_per_site(patch_get_continuous):
     )
     assert len(result) == 2
     assert set(result["monitoring_location_id"]) == {"USGS-1", "USGS-2"}
+
+
+@pytest.mark.parametrize(
+    ("on_tie", "discharge", "stage"),
+    [("first", 1180.0, 3.92), ("last", 1170.0, 3.91), ("mean", 1175.0, 3.915)],
+)
+def test_each_parameter_is_matched_separately(
+    patch_get_continuous, on_tie, discharge, stage
+):
+    """The values are USGS-06904500's on 2024-06-01. Rows were matched per site,
+    so one parameter was dropped, and ``"mean"`` returned 589.4575: the average
+    of two discharges and two gage heights."""
+    times = ["2024-06-01T12:00:00Z", "2024-06-01T12:15:00Z"]
+    patch_get_continuous.return_value = (
+        _fake_df(
+            [
+                {"time": time, "value": value, "series": code, "parameter": code}
+                for time, values in zip(
+                    times, [(1180, 3.92), (1170, 3.91)], strict=True
+                )
+                for code, value in zip(("00060", "00065"), values, strict=True)
+            ]
+        ),
+        mock.Mock(),
+    )
+
+    result, _ = get_nearest_continuous(
+        ["2024-06-01T12:07:30Z"],
+        monitoring_location_id="USGS-06904500",
+        parameter_code=["00060", "00065"],
+        on_tie=on_tie,
+    )
+
+    assert result["parameter_code"].tolist() == ["00060", "00065"]
+    assert result["value"].tolist() == pytest.approx([discharge, stage])
+
+
+def test_two_series_of_one_parameter_are_matched_separately(patch_get_continuous):
+    """A site can have two sensors for one parameter. USGS-06891080 has two gage
+    heights, which are not interchangeable: they read -9.40 and 13.62 ft."""
+    patch_get_continuous.return_value = (
+        _fake_df(
+            [
+                {"time": "2026-12-20T12:00:00Z", "value": -9.40, "series": "a"},
+                {"time": "2026-12-20T12:00:00Z", "value": 13.62, "series": "b"},
+                {"time": "2026-12-20T12:15:00Z", "value": -9.41, "series": "a"},
+            ]
+        ),
+        mock.Mock(),
+    )
+
+    result, _ = get_nearest_continuous(
+        ["2026-12-20T12:01:00Z", "2026-12-20T12:14:00Z"],
+        monitoring_location_id="USGS-06891080",
+        parameter_code="00065",
+        window="PT5M",
+    )
+
+    # Series "b" has no observation near the second target.
+    assert result["time_series_id"].tolist() == ["a", "a", "b"]
+    assert result["value"].tolist() == [-9.40, -9.41, 13.62]
 
 
 # --- targets validation ------------------------------------------------------
@@ -596,7 +662,7 @@ def test_nearest_shape_survives_repeated_resume_interruptions(patch_get_continuo
 
 
 def test_caller_properties_keep_the_columns_the_match_needs(patch_get_continuous):
-    """A caller's ``properties`` list gains 'time' and the grouping column.
+    """A caller's ``properties`` list gains the columns that match and identify rows.
 
     Without the injection a list like ``['time', 'value']`` reached the
     service unchanged, the response came back with no
@@ -610,11 +676,13 @@ def test_caller_properties_keep_the_columns_the_match_needs(patch_get_continuous
                     "time": "2023-06-15T10:30:00Z",
                     "value": 1.0,
                     "monitoring_location_id": "USGS-A",
+                    "time_series_id": "a",
                 },
                 {
                     "time": "2023-06-15T10:30:00Z",
                     "value": 2.0,
                     "monitoring_location_id": "USGS-B",
+                    "time_series_id": "b",
                 },
             ]
         ),
@@ -626,20 +694,17 @@ def test_caller_properties_keep_the_columns_the_match_needs(patch_get_continuous
         properties=["time", "value"],
     )
     sent = patch_get_continuous.call_args.kwargs["properties"]
-    assert "monitoring_location_id" in sent
-    assert sent[:2] == ["time", "value"]
+    assert sent == ["time", "value", "monitoring_location_id", "time_series_id"]
     # One row per site.
     assert len(result) == 2
 
 
 def test_properties_are_left_alone_when_already_complete(patch_get_continuous):
     patch_get_continuous.return_value = (
-        pd.DataFrame(
-            [{"time": "2023-06-15T10:30:00Z", "monitoring_location_id": "USGS-A"}]
-        ),
+        _fake_df([{"time": "2023-06-15T10:30:00Z", "value": 1.0}]),
         mock.Mock(),
     )
-    asked = ["time", "monitoring_location_id"]
+    asked = ["time", "monitoring_location_id", "time_series_id"]
     get_nearest_continuous(
         ["2023-06-15T10:30:31Z"], monitoring_location_id="USGS-A", properties=asked
     )
@@ -647,17 +712,12 @@ def test_properties_are_left_alone_when_already_complete(patch_get_continuous):
 
 
 @pytest.mark.parametrize(
-    ("frame", "missing"),
-    [
-        (pd.DataFrame({"monitoring_location_id": ["USGS-A"]}), "time"),
-        (pd.DataFrame({"time": ["2023-06-15T10:30:00Z"]}), "monitoring_location_id"),
-    ],
+    "missing", ["time", "monitoring_location_id", "time_series_id"]
 )
-def test_nonempty_response_requires_matching_columns(
-    patch_get_continuous, frame, missing
-):
+def test_nonempty_response_requires_matching_columns(patch_get_continuous, missing):
     """Required request properties are also validated on the response boundary."""
-    patch_get_continuous.return_value = (frame, mock.Mock())
+    frame = _fake_df([{"time": "2023-06-15T10:30:00Z", "value": 1.0}])
+    patch_get_continuous.return_value = (frame.drop(columns=missing), mock.Mock())
 
     with pytest.raises(DataRetrievalError) as excinfo:
         get_nearest_continuous(
@@ -695,6 +755,7 @@ def test_no_observation_inside_the_window_returns_the_empty_shape(
                     "time": "2023-06-15T10:30:00Z",
                     "value": 1.0,
                     "monitoring_location_id": "A",
+                    "time_series_id": "a",
                 }
             ]
         ),

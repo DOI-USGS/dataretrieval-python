@@ -24,6 +24,10 @@ __all__ = ["get_nearest_continuous"]
 
 
 OnTie = Literal["first", "last", "mean"]
+
+# The match needs ``time`` and is made within each ``time_series_id``; the location
+# says where a row is from.
+_REQUIRED_COLUMNS = ("time", "monitoring_location_id", "time_series_id")
 _VALID_ON_TIE: tuple[OnTie, ...] = get_args(OnTie)
 
 # ``pandas.api.types.infer_dtype`` results that ``pandas.to_datetime`` would
@@ -121,8 +125,10 @@ def get_nearest_continuous(
     Builds one bracketed ``(time >= t-window AND time <= t+window)`` clause
     per target, joins them as a top-level CQL ``OR`` filter, and lets
     ``get_continuous`` (with its auto-chunking) fetch every observation
-    that falls in any window. Then, per ``(monitoring_location_id, target)``
-    pair, picks the single observation with the smallest ``|time - target|``.
+    that falls in any window. Then, per ``(time_series_id, target)`` pair,
+    picks the single observation with the smallest ``|time - target|``. Each
+    parameter at a monitoring location is a time series of its own, and one
+    parameter can have several, such as the stage at two points on a stream.
 
     The USGS continuous endpoint matches ``time`` parameters exactly, with
     no tolerance, and it does not implement ``sortby`` for arbitrary fields;
@@ -173,15 +179,15 @@ def get_nearest_continuous(
         Additional keyword arguments forwarded to ``get_continuous`` (e.g.
         ``statistic_id``, ``approval_status``, ``properties``). Passing ``time``,
         ``filter``, or ``filter_lang`` raises ``TypeError``, because this function
-        builds those itself. A caller-provided ``properties`` list has ``time`` and
-        ``monitoring_location_id`` added when either is omitted: the match is computed
-        against the first and grouped by the second, so the returned frame includes both
-        columns even when they were not requested.
+        builds those itself. A caller-provided ``properties`` list has ``time``,
+        ``monitoring_location_id``, and ``time_series_id`` added when any is omitted, so
+        the returned frame includes them even when they were not requested: the match is
+        computed against ``time`` for each ``time_series_id``.
 
     Returns
     -------
     df : ``pandas.DataFrame``
-        One row per ``(target, monitoring_location_id)`` combination that
+        One row per ``(target, time_series_id)`` combination that
         had at least one observation in its window. Rows are augmented
         with a ``target_time`` column indicating which target they
         correspond to. Targets with no observations in their window are
@@ -281,7 +287,7 @@ def _with_required_properties(kwargs: dict[str, Any]) -> dict[str, Any]:
     if properties is None:
         return kwargs
     names = [properties] if isinstance(properties, str) else list(properties)
-    missing = [c for c in ("time", "monitoring_location_id") if c not in names]
+    missing = [c for c in _REQUIRED_COLUMNS if c not in names]
     if not missing:
         return kwargs
     return {**kwargs, "properties": names + missing}
@@ -297,8 +303,7 @@ def _select_nearest_rows(
     if df.empty:
         return _empty_nearest_result(df)
 
-    required = ("time", "monitoring_location_id")
-    missing = [name for name in required if name not in df.columns]
+    missing = [name for name in _REQUIRED_COLUMNS if name not in df.columns]
     if missing:
         names = ", ".join(repr(name) for name in missing)
         raise DataRetrievalError(
@@ -308,13 +313,13 @@ def _select_nearest_rows(
         )
 
     df = df.assign(time=pd.to_datetime(df["time"], utc=True))
-    site_groups = df.groupby("monitoring_location_id", sort=False)
+    series_groups = df.groupby("time_series_id", sort=False)
 
     selected = [
         row
-        for _, site_df in site_groups
+        for _, series_df in series_groups
         for target in targets
-        if (row := _pick_nearest_row(site_df, target, window_td, on_tie)) is not None
+        if (row := _pick_nearest_row(series_df, target, window_td, on_tie)) is not None
     ]
     if not selected:
         return _empty_nearest_result(df)
@@ -469,7 +474,7 @@ def _build_window_or_filter(targets: pd.DatetimeIndex, window_td: pd.Timedelta) 
 
 
 def _pick_nearest_row(
-    site_df: pd.DataFrame,
+    series_df: pd.DataFrame,
     target: pd.Timestamp,
     window_td: pd.Timedelta,
     on_tie: OnTie,
@@ -480,9 +485,9 @@ def _pick_nearest_row(
     The returned row includes a ``target_time`` column identifying which
     target it was selected for.
     """
-    in_window = site_df[
-        (site_df["time"] >= target - window_td)
-        & (site_df["time"] <= target + window_td)
+    in_window = series_df[
+        (series_df["time"] >= target - window_td)
+        & (series_df["time"] <= target + window_td)
     ]
     if in_window.empty:
         return None
