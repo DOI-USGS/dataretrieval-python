@@ -114,6 +114,16 @@ def test_read_rdb_reads_quotes_as_text():
     assert df["b"].tolist() == ['"OLD" MILL CR', 'WELL 6" CASING', '"X']
 
 
+@pytest.mark.parametrize("end", ["\n", "\r\n", "\r"])
+def test_read_rdb_splits_rows_only_at_line_endings(end):
+    """``str.splitlines`` also splits at characters such as ``\\x85``."""
+    lines = ["# c", "a\tb\tc", "5s\t5s\t5s", "1\tMILL\x85CR\t7", "2\tX\x0cY\t8"]
+
+    df = read_rdb(end.join(lines) + end)
+
+    assert df.to_numpy().tolist() == [[1, "MILL\x85CR", 7], [2, "X\x0cY", 8]]
+
+
 def test_read_rdb_fills_a_short_row_with_missing_values():
     df = read_rdb("a\tb\n5s\t5s\n1\t2\n3\n")
 

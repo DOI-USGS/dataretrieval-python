@@ -68,7 +68,13 @@ def read_rdb(text: str, dtypes: dict[str, type] | None = None) -> pd.DataFrame:
             "https://github.com/DOI-USGS/dataretrieval-python/issues."
         )
 
-    lines = [line for line in text.splitlines() if not line.startswith("#")]
+    # Unlike ``str.splitlines``, this splits only at the ends of lines, not at the
+    # other separators a value can hold, such as ``\x85``.
+    lines = [
+        line.rstrip("\n")
+        for line in StringIO(text, newline=None)
+        if not line.startswith("#")
+    ]
     if not lines:
         # All lines are comments: a legitimate empty result.
         return pd.DataFrame()
