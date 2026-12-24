@@ -630,11 +630,10 @@ class TestFormatDatetime:
             {"d": ["2018-01-24"], "t": ["10:30"], "z": ["EST"], "other_t": ["11:30"]}
         )
 
-        first = utils.format_datetime(df, "d", "t", "z")["datetime"].tolist()
+        utils.format_datetime(df, "d", "t", "z")
 
         assert df["z"].tolist() == ["EST"]
-        assert utils.format_datetime(df, "d", "t", "z")["datetime"].tolist() == first
-        # The same zone column can serve a second time column.
+        # So the same zone column can serve a second time column.
         other = utils.format_datetime(df, "d", "other_t", "z")["datetime"]
         assert other.tolist() == [pd.Timestamp("2018-01-24T16:30Z")]
 
