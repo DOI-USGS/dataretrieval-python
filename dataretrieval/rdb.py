@@ -9,7 +9,7 @@ file has the same shape:
 - A tab-separated header row naming each column.
 - A second tab-separated row giving column format specs (e.g. ``5s 15s``);
   it is informational only and skipped during parsing.
-- Tab-separated data rows.
+- Tab-separated data rows. RDB has no quoting, so a quote is part of the value.
 
 This module exposes the parsing primitives used by
 ``dataretrieval.waterdata.get_ratings``. Callers apply their own
@@ -18,6 +18,7 @@ post-processing (such as ``df.attrs`` provenance) to the raw frame.
 
 from __future__ import annotations
 
+import csv
 from io import StringIO
 
 import pandas as pd
@@ -53,7 +54,9 @@ def read_rdb(text: str, dtypes: dict[str, type] | None = None) -> pd.DataFrame:
     ------
     ValueError
         If the response body looks like HTML, which usually means the
-        service has been moved, is degraded, or returned an error page.
+        service has been moved, is degraded, or returned an error page; or if a
+        data row has more fields than the header names, because its values
+        cannot be matched to columns.
     """
     if "<html>" in text.lower() or "<!doctype html>" in text.lower():
         raise ValueError(
@@ -65,26 +68,41 @@ def read_rdb(text: str, dtypes: dict[str, type] | None = None) -> pd.DataFrame:
             "https://github.com/DOI-USGS/dataretrieval-python/issues."
         )
 
-    lines = text.splitlines()
-    header_idx = next(
-        (i for i, line in enumerate(lines) if not line.startswith("#")),
-        len(lines),
-    )
-    if header_idx == len(lines):
+    lines = [line for line in text.splitlines() if not line.startswith("#")]
+    if not lines:
         # All lines are comments: a legitimate empty result.
         return pd.DataFrame()
 
-    fields = [f.replace(",", "").strip() for f in lines[header_idx].split("\t")]
+    fields = [f.replace(",", "").strip() for f in lines[0].split("\t")]
     fields = [f for f in fields if f]
+    # lines[1] is the format-spec row.
+    rows = [_fit_row(line, i, len(fields)) for i, line in enumerate(lines[2:], start=1)]
 
     return pd.read_csv(
-        StringIO(text),
+        StringIO("\n".join(rows)),
         delimiter="\t",
-        skiprows=header_idx + 2,  # +1 for header, +1 for the format-spec row
         names=fields,
         na_values="NaN",
         dtype=code_columns(fields) | (dtypes or {}),
+        quoting=csv.QUOTE_NONE,
     )
+
+
+def _fit_row(line: str, number: int, width: int) -> str:
+    """Return a data row without the empty fields that follow its last column.
+
+    pandas reads the first field of a longer row as the index, which moves
+    every value one column to the left with no error.
+    """
+    values = line.split("\t")
+    if any(value.strip() for value in values[width:]):
+        raise ValueError(
+            f"RDB data row {number} has {len(values)} fields, but the header "
+            f"names {width} columns, so its values cannot be matched to columns. "
+            "Retrying will not help; report the response at "
+            "https://github.com/DOI-USGS/dataretrieval-python/issues."
+        )
+    return "\t".join(values[:width])
 
 
 def extract_rdb_comment(text: str) -> list[str]:

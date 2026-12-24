@@ -77,3 +77,52 @@ def test_extract_rdb_comment_returns_only_hash_lines():
 
 def test_extract_rdb_comment_empty_when_no_comments():
     assert extract_rdb_comment("a\tb\n1\t2\n") == []
+
+
+def test_read_rdb_refuses_a_row_with_more_fields_than_the_header():
+    """pandas reads the surplus leading field as the index, which moves every
+    value one column to the left with no error."""
+    with pytest.raises(ValueError, match="row 2 has 3 fields.*names 2 columns"):
+        read_rdb("# c\na\tb\n5s\t5s\n1\t2\n1\t2\t3\n")
+
+
+def test_read_rdb_ignores_empty_fields_after_the_last_column():
+    """A trailing tab adds an empty field, which holds no value to misplace."""
+    df = read_rdb("a\tb\t\n5s\t5s\t\n1\t2\t\n3\t4\t\n")
+
+    assert list(df.columns) == ["a", "b"]
+    assert df.to_numpy().tolist() == [[1, 2], [3, 4]]
+    assert df.index.tolist() == [0, 1]
+
+
+def test_read_rdb_skips_comment_lines_after_the_header():
+    df = read_rdb("a\tb\n# c\n5s\t5s\n1\t2\n# another\n3\t4\n")
+
+    assert df.to_numpy().tolist() == [[1, 2], [3, 4]]
+
+
+def test_read_rdb_keeps_a_number_sign_inside_a_value():
+    df = read_rdb("a\tb\n5s\t5s\n1\tWELL #3\n")
+
+    assert df["b"].tolist() == ["WELL #3"]
+
+
+def test_read_rdb_reads_quotes_as_text():
+    """RDB has no quoting, so an unbalanced quote is part of a station name."""
+    df = read_rdb('a\tb\n5s\t5s\n1\t"OLD" MILL CR\n2\tWELL 6" CASING\n3\t"X\n')
+
+    assert df["b"].tolist() == ['"OLD" MILL CR', 'WELL 6" CASING', '"X']
+
+
+def test_read_rdb_fills_a_short_row_with_missing_values():
+    df = read_rdb("a\tb\n5s\t5s\n1\t2\n3\n")
+
+    assert df["a"].tolist() == [1, 3]
+    assert df["b"].isna().tolist() == [False, True]
+
+
+def test_read_rdb_with_no_data_rows_keeps_the_columns():
+    df = read_rdb("a\tb\n5s\t5s\n")
+
+    assert list(df.columns) == ["a", "b"]
+    assert df.empty
