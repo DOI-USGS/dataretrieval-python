@@ -1,6 +1,6 @@
 """Callback-driven cursor pagination independent of any service protocol.
 
-:func:`paginate` is the pagination loop itself; :func:`run_paginated` composes
+:func:`paginate` is the pagination loop itself; :func:`paginated_call` composes
 it with the shared executor, so an adapter supplies only its strategies.
 """
 
@@ -160,7 +160,7 @@ async def paginate(
         return result, final_response
 
 
-def run_paginated(
+def paginated_call(
     requests: list[httpx2.Request],
     *,
     parse_response: Callable[[httpx2.Response], tuple[pd.DataFrame, Any]],
@@ -173,8 +173,10 @@ def run_paginated(
     default_concurrent: int = _configuration.DEFAULT_CONCURRENCY,
     canonical_url: str | None = None,
     adapter: str | None = None,
-) -> tuple[pd.DataFrame, Any]:
-    """Paginate each request to its last page through the shared executor.
+) -> FanOut[httpx2.Request]:
+    """A call that paginates each request to its last page.
+
+    Its :meth:`~dataretrieval.transport.fanout.FanOut.resume` runs it.
 
     The adapter supplies its strategies (``parse_response``, ``follow_up``,
     ``raise_for_status``, and optionally ``finalize``); this driver supplies the
@@ -211,4 +213,4 @@ def run_paginated(
         canonical_url=canonical_url,
         service=service,
         adapter=adapter,
-    ).resume()
+    )

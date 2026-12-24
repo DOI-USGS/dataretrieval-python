@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _pkg_version
@@ -48,15 +48,9 @@ HTTPX_DEFAULTS: dict[str, Any] = {
 
 
 def default_headers(target_url: str | httpx2.URL | None = None) -> dict[str, str]:
-    """Build standard headers, scoping the API key to its authorized host.
+    """Build standard headers, with the API key only for its authorized host.
 
-    The host is checked *before* the key is resolved, and the key is resolved only for
-    the authorized host. Order matters because settings come from a layered chain:
-    resolution reads the config file and can raise
-    :class:`~dataretrieval.exceptions.ConfigurationError` for a malformed file or
-    a profile it no longer defines. Resolving first would let a Water Data
-    configuration problem fail a call to a host that would never have received
-    the key.
+    :func:`~dataretrieval.credentials.api_key` decides which key, if any.
     """
     headers = {
         "Accept-Encoding": "compress, gzip",
@@ -64,10 +58,9 @@ def default_headers(target_url: str | httpx2.URL | None = None) -> dict[str, str
         "User-Agent": USER_AGENT,
         "lang": "en-US",
     }
-    if accepts_api_key(target_url):
-        token = api_key()
-        if token:
-            headers["X-Api-Key"] = token
+    token = api_key(target_url)
+    if token:
+        headers["X-Api-Key"] = token
     return headers
 
 
@@ -75,6 +68,35 @@ HTTPX_ASYNC_DEFAULTS: dict[str, Any] = {
     **HTTPX_DEFAULTS,
     "event_hooks": {"request": [strip_api_key_from_untrusted_host_async]},
 }
+
+
+def _try_build(
+    build_request: Callable[..., httpx2.Request],
+    args: dict[str, Any],
+) -> httpx2.Request | None:
+    """Build a request, or return ``None`` if httpx2 cannot represent its URL.
+
+    ``httpx2.URL`` raises ``httpx2.InvalidURL`` for a URL component over 64 KB.
+    A caller that measures a request before sending it uses this to tell a
+    request that is too large to build from one it can measure.
+
+    Parameters
+    ----------
+    build_request : Callable[..., httpx2.Request]
+        Factory that turns keyword arguments into a request.
+    args : dict[str, Any]
+        Keyword arguments to pass to ``build_request``.
+
+    Returns
+    -------
+    httpx2.Request or None
+        The built request, or ``None`` when construction raised
+        ``httpx2.InvalidURL``.
+    """
+    try:
+        return build_request(**args)
+    except httpx2.InvalidURL:
+        return None
 
 
 def network_error(url: str | httpx2.URL, exc: httpx2.TransportError) -> NetworkError:

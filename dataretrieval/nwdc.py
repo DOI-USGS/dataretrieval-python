@@ -59,7 +59,7 @@ from dataretrieval.configuration import (
 from dataretrieval.exceptions import DataRetrievalError
 from dataretrieval.transport.http import default_headers
 from dataretrieval.transport.links import resolve_next_url
-from dataretrieval.transport.pagination import run_paginated
+from dataretrieval.transport.pagination import paginated_call
 
 __all__ = [
     "NwdcConfiguration",
@@ -346,7 +346,7 @@ def _fan_out(
     This function is only the NWDC-specific half: parse a CSV page and read
     its ``Link`` header cursor, follow that cursor, raise the typed error
     that includes the NWDC ``detail``, and shape the result.
-    :func:`~dataretrieval.transport.pagination.run_paginated` supplies the
+    :func:`~dataretrieval.transport.pagination.paginated_call` supplies the
     pagination loop, the HTTP client, retry, and the fan-out across requests.
 
     The plan is the request list itself: the NWDC accepts one ``location=``
@@ -371,7 +371,7 @@ def _fan_out(
     ) -> tuple[pd.DataFrame, BaseMetadata]:
         return frame, BaseMetadata(response)
 
-    return run_paginated(
+    return paginated_call(
         requests,
         parse_response=parse,
         follow_up=follow,
@@ -381,7 +381,7 @@ def _fan_out(
         default_concurrent=DEFAULT_CONCURRENT_REQUESTS,
         service="nwdc",
         adapter="nwdc",
-    )
+    ).resume()
 
 
 def _read_csv_page(response: httpx2.Response) -> pd.DataFrame:

@@ -46,7 +46,14 @@ from __future__ import annotations
 
 import asyncio
 import functools
-from collections.abc import Awaitable, Callable, Iterator
+from collections.abc import (
+    Awaitable,
+    Callable,
+    Iterable,
+    Iterator,
+    Sequence,
+)
+from datetime import timedelta
 from typing import Any, Generic, Protocol, TypeVar, cast
 
 import httpx2
@@ -62,6 +69,7 @@ from dataretrieval.combining import (
 )
 from dataretrieval.interruptions import (
     FanOutInterrupted,
+    _bind,
     _classify_chunk_error,
     _walk_causes,
 )
@@ -139,6 +147,28 @@ def active_client() -> httpx2.AsyncClient | None:
         ``None`` outside one.
     """
     return _active_client.get()
+
+
+def empty_response(
+    status: int,
+    url: str,
+    headers: httpx2.Headers | None = None,
+    elapsed: timedelta | None = None,
+) -> httpx2.Response:
+    """A response with empty content, for a fetch to return to the executor.
+
+    The executor keeps every completed item's response until the run ends,
+    but its aggregation reads only status, headers, elapsed time, and URL --
+    never the body. A fetch that downloads a file returns this response so a
+    large run does not hold every file in memory. Without ``elapsed``, the
+    aggregate's ``_safe_elapsed`` counts the item as taking no time.
+    """
+    response = httpx2.Response(
+        status, headers=headers, request=httpx2.Request("GET", url)
+    )
+    if elapsed is not None:
+        response.elapsed = elapsed
+    return response
 
 
 # ---------------------------------------------------------------------------
@@ -223,13 +253,18 @@ class FanOut(Generic[_Chunk]):
     Attributes
     ----------
     plan : FanOutPlan
-        The plan being run (read-only after construction).
+        The plan being run. It only grows, through :meth:`add`.
     fetch : Callable
         The async per-chunk fetch function.
     finalize : Callable
         Transform applied to the combined result (see :data:`_Finalize`) at the terminal
         :meth:`_run` return, so a completed call yields the caller's finished shape. The
-        ``partial_*`` accessors skip it and return the raw frame and response.
+        ``partial_*`` accessors skip it and return the raw frame and response. A
+        ``finalize`` may send requests of its own. If those are interrupted, the
+        interruption is bound to this call, so ``exc.call.resume()`` runs
+        ``finalize`` again and returns the finished shape. Its
+        ``completed_chunks`` and ``total_chunks`` still count the requests
+        ``finalize`` sent, and its partial frame is this call's.
     partial_frame : pandas.DataFrame
         Raw combined frame of completed chunks (live; recomputed per access).
         Not finalized; call :meth:`resume` for the finished shape.
@@ -285,9 +320,16 @@ class FanOut(Generic[_Chunk]):
         # values the call was created with without this executor storing adapter
         # state. Completed (frame, response) pairs keyed by sub-args index;
         # sparse (gathered chunks complete out of order; see class docstring).
-        # ``_run``'s ``track`` closure is the only writer, so ``dict`` insertion
-        # order is completion order (relied on by :meth:`_combine_raw`).
+        # A chunk is added when it completes, so ``dict`` insertion order is
+        # completion order (relied on by :meth:`_combine_raw`).
         self._chunks: dict[int, tuple[pd.DataFrame, httpx2.Response]] = {}
+
+    def add(self, items: Iterable[_Chunk]) -> None:
+        """Append chunks to the plan, for the next :meth:`resume` to run.
+
+        Completed work is keyed by position, so what is already done is kept.
+        """
+        self.plan = [*self.plan, *items]
 
     def wrap_failure(self, exc: BaseException) -> FanOutInterrupted | None:
         """
@@ -345,8 +387,7 @@ class FanOut(Generic[_Chunk]):
         aggregated response takes its headers from the response with the
         lowest reported ``x-ratelimit-remaining`` value. If no response
         reports that header, it falls back to the last completed response;
-        ``self._chunks`` preserves completion order because the ``track``
-        closure in :meth:`_run` is its only writer.
+        ``self._chunks`` preserves completion order.
 
         Returns
         -------
@@ -357,7 +398,11 @@ class FanOut(Generic[_Chunk]):
         return self._combine_frames(), self._combine_responses()
 
     def _combine_frames(self) -> pd.DataFrame:
-        """Combine completed frames in deterministic chunk order."""
+        """Combine completed frames in deterministic chunk order.
+
+        A subclass can override this to choose which rows count: the result and
+        :attr:`partial_frame` both use it.
+        """
         return _combine_chunk_frames([self._chunks[i][0] for i in sorted(self._chunks)])
 
     def _combine_responses(self) -> httpx2.Response:
@@ -625,11 +670,63 @@ class FanOut(Generic[_Chunk]):
                 )
                 self._handle_gather_failures(results)
 
-        return self.finalize(*self._combine_raw())
+        try:
+            return self.finalize(*self._combine_raw())
+        except FanOutInterrupted as e:
+            _bind(e, self)
+            raise
+
+
+class JointFanOut(FanOut[tuple[FanOut[Any], int, Any]]):
+    """The pending chunks of several calls, under one concurrency cap.
+
+    For calls that do not depend on each other. Each chunk is fetched by the call
+    it belongs to, which keeps the result, so afterwards every call is complete
+    and its own :meth:`~FanOut.resume` returns its finished shape without a
+    request. ``finalize`` runs once all of them are.
+
+    Parameters
+    ----------
+    calls : sequence of FanOut
+        The calls, in the order their chunks start.
+    rows : FanOut
+        The call whose rows are this one's frame. It need not be in ``calls``.
+        Its settings and labels are used too.
+    finalize : Callable
+        As for :class:`FanOut`; the frame it receives is ``rows``'s.
+    """
+
+    def __init__(
+        self, calls: Sequence[FanOut[Any]], *, rows: FanOut[Any], finalize: _Finalize
+    ) -> None:
+        self.rows = rows
+        super().__init__(
+            [(call, index, item) for call in calls for index, item in call._pending()],
+            self._fetch_for_call,
+            rows.retry_policy,
+            finalize,
+            rows.client_options,
+            rows.default_concurrent,
+            canonical_url=rows.canonical_url,
+            service=rows.service,
+            adapter=rows.adapter,
+        )
+
+    async def _fetch_for_call(
+        self, chunk: tuple[FanOut[Any], int, Any]
+    ) -> tuple[pd.DataFrame, httpx2.Response]:
+        call, index, item = chunk
+        call._chunks[index] = result = await call.fetch(item)
+        return result
+
+    def _combine_frames(self) -> pd.DataFrame:
+        return self.rows._combine_frames()
 
 
 __all__ = [
     "FanOut",
     "FanOutPlan",
+    "JointFanOut",
     "active_client",
+    "empty_response",
 ]
