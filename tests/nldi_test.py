@@ -203,6 +203,53 @@ def test_get_features_rejects_ambiguous_origins(kwargs, problem, remedy):
     assert remedy in str(excinfo.value)
 
 
+@pytest.mark.parametrize("getter", [get_features, search])
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"data_source": "nwissite", "navigation_mode": "UM"},
+        {"data_source": "nwissite"},
+        {"navigation_mode": "UM"},
+        # Refused at its default value too: a caller who passes it expects a navigation.
+        {"distance": 50},
+    ],
+    ids=lambda extra: "-".join(extra),
+)
+def test_a_point_takes_no_navigation_argument(getter, extra):
+    """The service returns the flowline at a point and ignores the rest.
+
+    Each argument was dropped without an error, so a caller asking for the sites
+    upstream of a point received one flowline.
+    """
+    with pytest.raises(ValueError) as excinfo:
+        getter(lat=43.087, long=-89.509, **extra)
+    message = str(excinfo.value)
+    for name in ("lat/long", *extra):
+        assert name in message
+    assert "cannot be combined" in message
+    assert "pass its comid in place of lat and long" in message
+
+
+def test_get_features_at_a_point_rejects_stop_comid():
+    """``search`` has no ``stop_comid``, so only ``get_features`` can receive one."""
+    with pytest.raises(ValueError, match="lat/long and stop_comid cannot be combined"):
+        get_features(lat=43.087, long=-89.509, stop_comid=13294315)
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"comid": 13294314},
+        {"feature_source": "WQP", "feature_id": "USGS-054279485"},
+    ],
+    ids=lambda extra: "-".join(extra),
+)
+def test_search_rejects_a_point_beside_another_origin(extra):
+    """``search`` dropped the second origin; ``get_features`` already refused it."""
+    with pytest.raises(ValueError, match="one origin per call"):
+        search(lat=43.087, long=-89.509, **extra)
+
+
 def test_get_features_includes_stop_comid(httpx_mock):
     """The extracted request builder preserves optional navigation bounds."""
     request_url = (
