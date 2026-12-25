@@ -72,6 +72,16 @@ def _set_response_url(response: httpx2.Response, url: str | httpx2.URL) -> None:
     )
 
 
+def _drop_body(response: httpx2.Response) -> None:
+    """Empty a response's body in place; its status, headers, and URL remain.
+
+    httpx2 caches the body in ``_content`` and its decoded text in ``_text``.
+    Both are emptied so ``.content`` and ``.text`` agree.
+    """
+    response._content = b""
+    response._text = ""
+
+
 def _lowest_remaining(responses: list[httpx2.Response]) -> httpx2.Response:
     """The response reporting the lowest ``x-ratelimit-remaining``.
 
@@ -104,13 +114,15 @@ def _merge_response(
 
     The copy's ``.headers`` are rebuilt as a new ``httpx2.Headers`` from
     ``headers_from``, ``.elapsed`` is set to ``elapsed``, and ``.url`` is
-    overridden when ``url`` is given.  ``base`` and ``headers_from`` are never
-    mutated, and the new ``httpx2.Headers`` means downstream mutations don't
-    back-propagate into any underlying response, so callers may re-merge
-    idempotently.  This is the one low-level merge used by both pagination
+    overridden when ``url`` is given. The copy's body is emptied (ADR 0006).
+    ``base`` and ``headers_from`` are never mutated, and the new
+    ``httpx2.Headers`` means downstream mutations don't back-propagate into any
+    underlying response, so callers may re-merge idempotently.  This is the one
+    low-level merge used by both pagination
     (:func:`~dataretrieval.transport.pagination.paginate`) and the chunked /
     fan-out aggregation (:func:`_combine_chunk_responses`)."""
     merged = copy.copy(base)
+    _drop_body(merged)
     merged.headers = httpx2.Headers(headers_from.headers)
     merged.elapsed = elapsed
     if url is not None:

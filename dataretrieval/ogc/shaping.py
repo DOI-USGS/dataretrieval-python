@@ -12,6 +12,7 @@ change for different reasons.
 from __future__ import annotations
 
 import logging
+import math
 import re
 import warnings
 from typing import Any
@@ -83,28 +84,52 @@ def _attach_coordinates(df: pd.DataFrame, features: list[dict[str, Any]]) -> Non
 
 
 def _geo_feature_frame(features: list[dict[str, Any]]) -> pd.DataFrame:
-    """Build a ``GeoDataFrame`` from GeoJSON features, accepting a missing
-    ``geometry`` key.
+    """Build a ``GeoDataFrame`` from GeoJSON features, with ``geometry`` first.
 
-    ``GeoDataFrame.from_features`` indexes ``feature["geometry"]`` directly, so
-    collections that omit it (NGWMN observation collections, Water Data
-    statistics features) would raise ``KeyError``. Default the key to ``None``
-    for only those features, so features that already include geometry (the
-    common sites case) are passed through without a per-feature dict copy.
-    The one place this upstream-schema workaround is applied.
+    Equals ``GeoDataFrame.from_features``, including nested properties, which
+    remain dicts, and a property named ``geometry``, which replaces the feature's
+    geometry. It also accepts a feature with no ``geometry`` key (NGWMN observation
+    collections, Water Data statistics), where ``from_features`` raises.
     """
-    return gpd.GeoDataFrame.from_features(
-        [f if "geometry" in f else {**f, "geometry": None} for f in features],
-        crs=_CRS,
-    )
+    frame = pd.DataFrame([feature["properties"] or {} for feature in features])
+    if "geometry" not in frame.columns:
+        frame.insert(0, "geometry", _geometries(features))
+    return gpd.GeoDataFrame(frame, crs=_CRS)
+
+
+def _geometries(features: list[dict[str, Any]]) -> Any:
+    """Return each feature's geometry as an array, ``None`` where it has none.
+
+    A page of 2D points is built in one call. For any other page geopandas
+    converts the geometries one at a time, which is several times slower.
+    """
+    geometries = [feature.get("geometry") or None for feature in features]
+    xs: list[float] = []
+    ys: list[float] = []
+    for geometry in geometries:
+        match geometry:
+            case {
+                "type": "Point",
+                "coordinates": [int() | float() as x, int() | float() as y],
+            }:
+                xs.append(x)
+                ys.append(y)
+            case None:
+                xs.append(math.nan)
+                ys.append(math.nan)
+            case _:
+                bare = [{"geometry": g, "properties": None} for g in geometries]
+                return gpd.GeoDataFrame.from_features(bare).geometry.array
+    points = gpd.points_from_xy(xs, ys)
+    points[[geometry is None for geometry in geometries]] = None
+    return points
 
 
 def _plain_feature_frame(
     features: list[dict[str, Any]], *, include_geometry: bool
 ) -> pd.DataFrame:
-    """Build a plain DataFrame from GeoJSON features."""
-    properties = [feature.get("properties") or {} for feature in features]
-    df = pd.json_normalize(properties, sep="_")
+    """Build a plain DataFrame from GeoJSON features; nested properties remain dicts."""
+    df = pd.DataFrame([feature.get("properties") or {} for feature in features])
     df["id"] = [feature.get("id") for feature in features]
     if include_geometry:
         _attach_coordinates(df, features)
@@ -155,8 +180,7 @@ def _get_resp_data(
 
     Notes
     -----
-    The non-geopandas branch normalizes each feature's ``properties`` object,
-    flattening nested dictionaries with an underscore separator, then adds the
+    The non-geopandas branch builds one column per property, then adds the
     top-level ``id`` and a ``geometry`` column containing the coordinates. The
     ``id`` column is always added so the downstream collection-specific rename
     works even when all IDs are missing; ``geometry`` is added only when

@@ -19,6 +19,7 @@ from dataretrieval import progress as _progress
 from dataretrieval.combining import (
     _QUOTA_HEADER,
     _concat_frames,
+    _drop_body,
     _merge_response,
     _safe_elapsed,
 )
@@ -41,17 +42,15 @@ _Cursor = TypeVar("_Cursor")
 
 
 @asynccontextmanager
-async def _client_for(
-    client: httpx2.AsyncClient | None,
-) -> AsyncIterator[httpx2.AsyncClient]:
-    """Choose a client: the caller's, else the running fan-out's, else a new one.
+async def _fanout_or_new_client() -> AsyncIterator[httpx2.AsyncClient]:
+    """Yield the running fan-out's client, or a new one outside a fan-out.
 
-    Preferring the executor's shared client over a new one keeps every
-    page of every request on one connection pool.
+    The fan-out's client keeps every page of every request on one connection
+    pool.
     """
-    borrowed = client if client is not None else active_client()
-    if borrowed is not None:
-        yield borrowed
+    shared = active_client()
+    if shared is not None:
+        yield shared
         return
     async with open_async_client() as new:
         yield new
@@ -80,13 +79,25 @@ def paginated_failure_message(
     )
 
 
+def _finish_page(page: httpx2.Response, frame: pd.DataFrame) -> None:
+    """Report a parsed page, then empty its body."""
+    note_progress()  # pagination still receiving pages is not stalled
+    reporter = _progress.current()
+    if reporter is not None:
+        reporter.set_rate_remaining(
+            page.headers.get(_QUOTA_HEADER),
+            limit=page.headers.get("x-ratelimit-limit"),
+        )
+        reporter.add_page(rows=len(frame))
+    _drop_body(page)
+
+
 async def paginate(
     initial_req: httpx2.Request,
     *,
     parse_response: Callable[[httpx2.Response], tuple[pd.DataFrame, _Cursor | None]],
     follow_up: Callable[[_Cursor, httpx2.AsyncClient], Awaitable[httpx2.Response]],
     raise_for_status: Callable[[httpx2.Response], None],
-    client: httpx2.AsyncClient | None = None,
     row_cap: int | None = None,
 ) -> tuple[pd.DataFrame, httpx2.Response]:
     """Fetch and combine pages until the injected parser returns no cursor.
@@ -97,18 +108,7 @@ async def paginate(
     metadata aggregation.
     """
     logger.debug("Requesting: %s", initial_req.url)
-    reporter = _progress.current()
-
-    def report_page(page: httpx2.Response, frame: pd.DataFrame) -> None:
-        note_progress()  # pagination still receiving pages is not stalled
-        if reporter is not None:
-            reporter.set_rate_remaining(
-                page.headers.get(_QUOTA_HEADER),
-                limit=page.headers.get("x-ratelimit-limit"),
-            )
-            reporter.add_page(rows=len(frame))
-
-    async with _client_for(client) as session:
+    async with _fanout_or_new_client() as session:
         response = await session.send(initial_req)
         raise_for_status(response)
         initial_response = response
@@ -125,7 +125,7 @@ async def paginate(
         frames = [frame]
         nrows = len(frame)
         seen: set[Any] = set()
-        report_page(response, frame)
+        _finish_page(response, frame)
 
         while (
             cursor is not None
@@ -140,7 +140,7 @@ async def paginate(
                 frames.append(frame)
                 nrows += len(frame)
                 total_elapsed += _safe_elapsed(response)
-                report_page(response, frame)
+                _finish_page(response, frame)
             except Exception as exc:
                 logger.warning(
                     "Request failed at cursor %r. Data download interrupted.", cursor
@@ -168,7 +168,6 @@ def run_paginated(
     raise_for_status: Callable[[httpx2.Response], None],
     service: str,
     finalize: _Finalize = _passthrough_result,
-    client: httpx2.AsyncClient | None = None,
     client_options: dict[str, Any] | None = None,
     default_concurrent: int = _configuration.DEFAULT_CONCURRENCY,
     canonical_url: str | None = None,
@@ -179,9 +178,8 @@ def run_paginated(
     The adapter supplies its strategies (``parse_response``, ``follow_up``,
     ``raise_for_status``, and optionally ``finalize``); this driver supplies the
     rest: each request paginated on the client the executor sets on
-    ``_active_client`` unless ``client`` is injected, the retry policy, bounded
-    concurrency, and the canonical URL the aggregate reports (the first request's,
-    unless overridden).
+    ``_active_client``, the retry policy, bounded concurrency, and the canonical
+    URL the aggregate reports (the first request's, unless overridden).
 
     Raw transport errors need no mapping in the strategies: the executor
     retries them and normalizes a permanent one into the typed
@@ -195,7 +193,6 @@ def run_paginated(
             request,
             parse_response=parse_response,
             follow_up=follow_up,
-            client=client,
             raise_for_status=raise_for_status,
         )
 

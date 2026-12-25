@@ -56,15 +56,9 @@ def _handle_nesting(
 
     Notes
     -----
-    The non-geopandas branch uses the same schema-aware extraction as
-    :func:`engine._get_resp_data`: it builds the per-feature outer frame
-    directly from each feature's ``properties`` (minus the nested
-    ``data`` field, which is unrolled separately below via the
-    ``record_path`` json_normalize), then adds ``geometry`` only when
-    present. Unlike :func:`engine._get_resp_data`, no top-level ``id``
-    column is added. Stats features do not have one, so this matches the
-    geopandas branch. Skipping the GeoJSON envelope keeps newly-added
-    fields like ``geometry.type`` from leaking into the result.
+    The outer frame has one row per feature, built from its ``properties``. The
+    nested ``data`` field is unrolled separately by ``json_normalize`` and merged
+    onto the outer frame by monitoring location.
     """
     features = _extract_features(body)
     if features is None:
@@ -109,25 +103,14 @@ def _extract_features(body: dict[str, Any] | None) -> list[dict[str, Any]] | Non
 def _build_outer_frame(features: list[dict[str, Any]], geopd: bool) -> pd.DataFrame:
     """Build the outer (per-monitoring-location) frame from GeoJSON features.
 
-    The geopd-missing warning is emitted once at import (see engine module);
-    doing it here would log per page.
+    It has no ``id`` column, because stats features have no top-level ``id``.
     """
-    if not geopd:
-        outer_props = [
-            {k: v for k, v in (f.get("properties") or {}).items() if k != "data"}
-            for f in features
-        ]
-        df = pd.json_normalize(outer_props, sep=".")
-        df.columns = df.columns.str.split(".").str[-1]
-        # Stats features do not have a top-level ``id`` field, and the
-        # geopandas branch (``GeoDataFrame.from_features``) doesn't
-        # add one, so the non-geopd branch adds no id column.
+    if geopd:
+        df = _geo_feature_frame(features)
+    else:
+        df = pd.DataFrame([feature.get("properties") or {} for feature in features])
         _attach_coordinates(df, features)
-        return df
-
-    # Stats features may omit ``geometry`` entirely; ``_geo_feature_frame``
-    # applies that upstream-schema workaround for every caller.
-    return _geo_feature_frame(features).drop(columns=["data"], errors="ignore")
+    return df.drop(columns=["data"], errors="ignore")
 
 
 def _expand_percentiles(df: pd.DataFrame) -> pd.DataFrame:
@@ -203,7 +186,6 @@ def get_data(
     args: dict[str, Any],
     service: str,
     expand_percentiles: bool,
-    client: httpx2.AsyncClient | None = None,
 ) -> tuple[pd.DataFrame, BaseMetadata]:
     """Retrieve statistical data from a statistics endpoint.
 
@@ -224,10 +206,6 @@ def get_data(
         its own row in the returned dataframe. If True and the caller requests a
         computation_type other than percentiles, a percentile column is still
         returned.
-    client : httpx2.AsyncClient, optional
-        Caller-supplied async client. ``None`` (default) uses the one this
-        call's :class:`~dataretrieval.transport.fanout.FanOut` opened, which
-        runs in the same event loop as pagination. Primarily a test seam.
 
     Returns
     -------
@@ -281,7 +259,6 @@ def get_data(
         parse_response=parse_response,
         follow_up=follow_up,
         raise_for_status=_raise_for_non_200,
-        client=client,
         service=service,
         adapter="waterdata",
     )

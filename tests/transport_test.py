@@ -6,6 +6,7 @@ import asyncio
 import datetime
 import itertools
 import socket
+from contextlib import nullcontext
 from unittest import mock
 
 import httpx2
@@ -14,6 +15,7 @@ import pytest
 
 import dataretrieval.exceptions as exceptions
 import dataretrieval.transport.liveness as liveness
+import dataretrieval.transport.pagination as pagination
 import dataretrieval.transport.retry as retry
 from dataretrieval._querying import _raise_for_status
 from dataretrieval.exceptions import (
@@ -24,7 +26,7 @@ from dataretrieval.exceptions import (
     RateLimited,
     ServiceUnavailable,
 )
-from dataretrieval.transport.fanout import FanOut
+from dataretrieval.transport.fanout import FanOut, _active_client
 from dataretrieval.transport.pagination import paginate
 
 
@@ -52,19 +54,53 @@ def test_paginate_follows_cursor_and_aggregates_response() -> None:
         assert cursor == "next"
         return await session.get("https://example.test/page/2")
 
-    frame, response = asyncio.run(
-        paginate(
-            httpx2.Request("GET", first.url),
-            parse_response=parse,
-            follow_up=follow,
-            raise_for_status=_raise_for_status,
-            client=client,
+    with _active_client(client):
+        frame, response = asyncio.run(
+            paginate(
+                httpx2.Request("GET", first.url),
+                parse_response=parse,
+                follow_up=follow,
+                raise_for_status=_raise_for_status,
+            )
         )
-    )
 
     assert frame["value"].tolist() == [str(first.url), str(second.url)]
     assert response.url == first.url
     assert response.headers["x-ratelimit-remaining"] == "8"
+
+
+@pytest.mark.parametrize("client_source", ["fanout", "new"])
+def test_paginate_releases_page_bodies(monkeypatch, client_source) -> None:
+    pages = [_response(url=f"https://example.test/{number}") for number in (1, 2)]
+    for page in pages:
+        page._content = b"body"
+    client = mock.AsyncMock(spec=httpx2.AsyncClient)
+    client.send.return_value, client.get.return_value = pages
+    fanout_client = client if client_source == "fanout" else None
+    monkeypatch.setattr(pagination, "active_client", lambda: fanout_client)
+    monkeypatch.setattr(pagination, "open_async_client", lambda: nullcontext(client))
+
+    def parse(response: httpx2.Response) -> tuple[pd.DataFrame, str | None]:
+        cursor = "next" if response is pages[0] else None
+        return pd.DataFrame({"value": [response.text]}), cursor
+
+    async def follow(cursor: str, session: httpx2.AsyncClient) -> httpx2.Response:
+        # The first page is released before the second is requested.
+        assert pages[0].content == b""
+        return await session.get(cursor)
+
+    frame, aggregate = asyncio.run(
+        paginate(
+            httpx2.Request("GET", pages[0].url),
+            parse_response=parse,
+            follow_up=follow,
+            raise_for_status=_raise_for_status,
+        )
+    )
+
+    assert frame["value"].tolist() == ["body", "body"]
+    assert [page.text for page in pages] == ["", ""]
+    assert aggregate.text == ""
 
 
 def test_paginate_stops_on_repeated_cursor_and_respects_row_cap() -> None:
@@ -80,16 +116,16 @@ def test_paginate_stops_on_repeated_cursor_and_respects_row_cap() -> None:
     async def follow(cursor: str, session: httpx2.AsyncClient) -> httpx2.Response:
         return await session.get(str(second.url))
 
-    frame, _ = asyncio.run(
-        paginate(
-            httpx2.Request("GET", first.url),
-            parse_response=parse,
-            follow_up=follow,
-            raise_for_status=_raise_for_status,
-            client=client,
-            row_cap=3,
+    with _active_client(client):
+        frame, _ = asyncio.run(
+            paginate(
+                httpx2.Request("GET", first.url),
+                parse_response=parse,
+                follow_up=follow,
+                raise_for_status=_raise_for_status,
+                row_cap=3,
+            )
         )
-    )
 
     assert frame["value"].tolist() == [1, 2, 1]
     assert client.get.await_count == 1

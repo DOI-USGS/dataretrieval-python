@@ -53,6 +53,14 @@ through transport:
 - ``dataretrieval.combining`` -- pandas frame and response assembly. Transport
   returns results *through* it.
 
+An aggregated response describes the whole call:
+its status, headers, URL, and elapsed time are meaningful, and its body is empty,
+because the body of any one page is only part of the query's data.
+
+Transport empties each page's body once the page is parsed,
+because the bodies of a fan-out would otherwise stay in memory until it finishes.
+An adapter that needs the bytes must read them in its page parser.
+
 Transport depends only on stable package leaves and third-party infrastructure.
 It must not import OGC modules or service adapters. Service adapters inject
 request construction, response parsing, cursor extraction, and API-specific
@@ -132,6 +140,8 @@ Consequences
   that cannot use one.
 - The transport package is internal infrastructure, not a new public API
   contract.
+- ``.content`` and ``.text`` of an aggregated response are empty, so a caller
+  reads the data from the returned frame.
 - Keeping presentation and frame assembly out means transport is roughly 570
   lines across five modules, each recognizably HTTP execution policy. Retry is
   the one complex module, because two independent bounds are what make retry
@@ -151,12 +161,14 @@ credential host scoping. The liveness and retry tests over excluded waits and
 the first-attempt case cover the exemptions above. The shared link-policy
 tests over foreign hosts and embedded userinfo cover next-page link
 validation.
+``test_merge_response_empties_the_body_but_keeps_the_rest`` covers the empty
+body and the metadata that is kept.
 
 Notes
 -----
 
-The waiting-time, next-page-link, and credentials-leaf clauses were added
-after the original decision, consolidating under ADR 0000 the rules the code
+The waiting-time, next-page-link, credentials-leaf, and response-body clauses were
+added after the original decision, consolidating under ADR 0000 the rules the code
 documented in prose. The budget exemptions were argued in five places
 across ``transport/retry.py``, ``transport/liveness.py``, and
 ``transport/fanout.py``.

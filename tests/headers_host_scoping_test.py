@@ -40,12 +40,13 @@ class TestDefaultHeadersHostScoping:
                 "https://api.waterdata.usgs.gov.evil.com/ogcapi/v1/daily/items",
                 id="lookalike",
             ),
+            pytest.param("https://api.waterdata.usgs.gov:port/", id="unparsable"),
         ],
     )
     def test_key_excluded_for_other_hosts(self, url):
         """The key is not added for any other host: an external host, the NWDC
-        water-use host, the rating asset host, or a lookalike domain that begins
-        with the Water Data host name."""
+        water-use host, the rating asset host, a lookalike domain that begins
+        with the Water Data host name, or a URL that cannot be parsed."""
         assert "X-Api-Key" not in _default_headers(url)
 
     def test_key_excluded_when_no_url_provided(self):

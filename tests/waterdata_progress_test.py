@@ -22,6 +22,7 @@ from dataretrieval.progress import (
     current,
     progress_context,
 )
+from dataretrieval.transport.fanout import _active_client
 
 
 def _run_walk_pages(*, geopd, req, client):
@@ -33,7 +34,8 @@ def _run_walk_pages(*, geopd, req, client):
     reporter is bound on a contextvar, which the coroutine inherits when
     ``asyncio.run`` copies the calling context.
     """
-    return asyncio.run(_walk_pages(geopd=geopd, req=req, client=client))
+    with _active_client(client):
+        return asyncio.run(_walk_pages(geopd=geopd, req=req))
 
 
 # The Water Data host is the only one that accepts ``API_USGS_PAT``, and so the

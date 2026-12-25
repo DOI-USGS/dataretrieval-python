@@ -145,7 +145,6 @@ def _ogc_parse_response(
 async def _walk_pages(
     geopd: bool,
     req: httpx2.Request,
-    client: httpx2.AsyncClient | None = None,
     *,
     include_geometry: bool = True,
     row_cap: int | None = None,
@@ -168,9 +167,6 @@ async def _walk_pages(
         nonspatial collections and requests using ``skip_geometry=True``.
     req : httpx2.Request
         The initial HTTP request to send.
-    client : httpx2.AsyncClient, optional
-        Caller-supplied client; ``None`` leaves client management to
-        :func:`~dataretrieval.transport.pagination.paginate`.
     row_cap : int, optional
         Stop following pages once this many rows have accumulated and
         truncate to exactly this many. ``None`` (default) fetches every page.
@@ -208,7 +204,6 @@ async def _walk_pages(
             include_geometry=include_geometry,
         ),
         follow_up=follow_up,
-        client=client,
         raise_for_status=_raise_for_non_200,
         row_cap=row_cap,
     )
