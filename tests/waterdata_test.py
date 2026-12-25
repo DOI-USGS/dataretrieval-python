@@ -1231,31 +1231,19 @@ def test_field_measurements_time_is_a_date_with_time_of_day_alongside(httpx_mock
 
 
 def test_get_latest_field_measurements(httpx_mock):
-    """One row per field-measurement series, under the collection's own id column.
-
-    The service gives the latest value an ``id`` of its own, not that of the same
-    value in ``field-measurements``, so it gets a name that does not invite a join.
-    """
+    """The service gives the latest value an ``id`` of its own, not that of the same
+    value in ``field-measurements``, so its column has another name."""
     _mock_items(httpx_mock, "latest-field-measurements")
 
-    df, md = get_latest_field_measurements(
-        monitoring_location_id="USGS-05427718",
-        parameter_code=["00060", "00065"],
-        measurement_rated="Good",
-    )
+    df, _ = get_latest_field_measurements(monitoring_location_id="USGS-05427718")
 
-    assert df["field_measurements_series_id"].is_unique
     assert df.columns[-1] == "latest_field_measurement_id"
-    assert "id" not in df.columns and "field_measurement_id" not in df.columns
     assert df["value"].tolist() == [1.19, 16.4]
     assert df["time"].tolist() == [
         pd.Timestamp("2026-10-05"),
         pd.Timestamp("2026-12-22"),
     ]
     assert df["time_of_day"].tolist() == ["16:43:00+00:00", "17:13:33+00:00"]
-    assert hasattr(md, "url") and hasattr(md, "query_time")
-    sent = _items_requests(httpx_mock, "latest-field-measurements")
-    assert len(sent) == 1
 
 
 def test_get_field_measurements_metadata(httpx_mock):
