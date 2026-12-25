@@ -1082,6 +1082,13 @@ def test_format_api_dates_open_start_leaves_an_open_end_and_no_filter_alone():
     assert _format_api_dates("../..", open_start="") is None
 
 
+def test_format_api_dates_start_excluded_keeps_the_earliest_datetime():
+    """``datetime.min`` has no microsecond before it to start from."""
+    dates = ["0001-01-01", "2024-01-01"]
+
+    assert _format_api_dates(dates, start_excluded=True) == _format_api_dates(dates)
+
+
 @pytest.mark.parametrize(
     "interval, message",
     [

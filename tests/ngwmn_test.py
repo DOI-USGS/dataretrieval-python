@@ -15,7 +15,7 @@ import re
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
-from pandas import DataFrame
+from pandas import DataFrame, Timestamp
 
 import dataretrieval
 from dataretrieval import configuration, ngwmn
@@ -431,6 +431,15 @@ def test_get_water_level_sends_a_bounded_datetime_as_an_interval(httpx_mock):
         (
             "2022-01-01T00:00:00.25-05:00",
             "2022-01-01T05:00:00.249999Z/2022-01-01T05:00:00.25Z",
+        ),
+        # The first moment after each change of daylight saving time.
+        (
+            [Timestamp("2022-03-13T07:00Z").tz_convert("America/New_York"), None],
+            "2022-03-13T06:59:59.999999Z/..",
+        ),
+        (
+            [Timestamp("2022-11-06T06:00Z").tz_convert("America/New_York"), None],
+            "2022-11-06T05:59:59.999999Z/..",
         ),
     ],
 )

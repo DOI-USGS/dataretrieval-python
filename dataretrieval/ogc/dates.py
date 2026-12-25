@@ -111,6 +111,18 @@ def _to_datetime(dt: str | _date, *, name: str) -> datetime:
     return parsed
 
 
+def _to_utc(dt: str | _date, *, name: str) -> datetime:
+    """Read one non-blank element as a naive ``datetime`` in UTC.
+
+    As in pandas, a naive value is UTC and an aware one is converted to UTC, so
+    the same call sends the same range on every machine.
+    """
+    parsed = _to_datetime(dt, name=name)
+    if parsed.tzinfo is None:
+        return parsed
+    return parsed.astimezone(ZoneInfo("UTC")).replace(tzinfo=None)
+
+
 def _format_one(dt: _DateLike, *, date: bool, name: str) -> str:
     """Format a single datetime element for inclusion in the API time arg.
 
@@ -119,10 +131,7 @@ def _format_one(dt: _DateLike, *, date: bool, name: str) -> str:
     """
     if dt is None or _is_blank(dt):
         return _OPEN_BOUND
-    parsed = _to_datetime(dt, name=name)
-    # As in pandas, a naive value is UTC and an aware one is converted to UTC,
-    # so the same call sends the same range on every machine.
-    utc = parsed if parsed.tzinfo is None else parsed.astimezone(ZoneInfo("UTC"))
+    utc = _to_utc(dt, name=name)
     if date:
         return utc.strftime("%Y-%m-%d")
     # Keep fractional seconds: truncating them changes a closed bound.
@@ -180,12 +189,18 @@ def _all_blank(items: list[_DateLike]) -> bool:
 def _include_start(items: list[_DateLike], *, name: str) -> list[_DateLike]:
     """Move the start back a microsecond, for a service that excludes it.
 
-    A single instant becomes the interval that ends at it.
+    A single instant becomes the interval that ends at it. The earliest
+    ``datetime`` has none before it, so it stays the start.
     """
     start = items[0]
     if start is None or _is_blank(start):
         return items
-    return [_to_datetime(start, name=name) - timedelta(microseconds=1), items[-1]]
+    # Subtract in UTC: in a zone with daylight saving time, the wall-clock time a
+    # microsecond before a change can be read as an hour away.
+    utc = _to_utc(start, name=name)
+    if utc > datetime.min:  # noqa: DTZ901
+        utc -= timedelta(microseconds=1)
+    return [utc, items[-1]]
 
 
 def _join_dates(
