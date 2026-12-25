@@ -228,7 +228,8 @@ def test_search_offers_a_point_only_with_features(point):
         search(find="flowlines", **point)
     message = str(excinfo.value)
     assert "find='flowlines' cannot be combined with lat/long" in message
-    assert "Pass find='features'" in message
+    # The navigation_mode that find='flowlines' needs must be dropped too.
+    assert "Pass find='features' with lat and long alone" in message
 
 
 def test_get_features_includes_stop_comid(httpx_mock):

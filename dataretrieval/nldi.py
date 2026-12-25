@@ -606,8 +606,8 @@ def search(
     if (lat is not None or long is not None) and find != "features":
         raise ValueError(
             f"find={find!r} cannot be combined with lat/long -- a point finds "
-            "only the flowline there. Pass find='features' to get that "
-            "flowline, or drop lat and long and pass the origin "
+            "only the flowline there. Pass find='features' with lat and long "
+            "alone to get that flowline, or drop lat and long and pass the origin "
             f"{find} takes: feature_source and feature_id"
             f"{' or comid' if find == 'flowlines' else ''}."
         )
