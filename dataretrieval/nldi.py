@@ -365,30 +365,19 @@ def _get_features_request(
     """Validate a feature origin and build its NLDI request parameters."""
     require_together(
         {"lat": lat, "long": long},
-        context="to navigate from a point",
+        context="to name a point",
         remedy="Pass both, e.g. lat=43.087, long=-89.509.",
     )
 
     if lat is not None:
-        # The pair is one origin, so it enters the conflict check as one entry.
+        # The service ignores every other argument beside a point, and the caller
+        # would receive one flowline in place of the features asked for.
         reject_together(
             {
                 "lat/long": lat,
                 "comid": comid,
                 "feature_source": feature_source,
                 "feature_id": feature_id,
-            },
-            context="each names a different origin to navigate from",
-            remedy=(
-                "Navigate from a point (lat and long), a comid, or a "
-                "feature_source/feature_id pair -- one origin per call."
-            ),
-        )
-        # The service ignores these beside a point, and the caller would receive
-        # one flowline in place of the features asked for.
-        reject_together(
-            {
-                "lat/long": lat,
                 "data_source": data_source,
                 "navigation_mode": navigation_mode,
                 "distance": distance,
@@ -396,8 +385,9 @@ def _get_features_request(
             },
             context="a point finds only the flowline there",
             remedy=(
-                "Pass lat and long alone to get that flowline. To navigate from "
-                "it, pass its comid in place of lat and long."
+                "Pass lat and long alone to get that flowline. To navigate, pass "
+                "a comid, such as that flowline's, or a feature_source/feature_id "
+                "pair in place of lat and long."
             ),
         )
         return f"{_api_base()}/comid/position", {"coords": f"POINT({long} {lat})"}
@@ -611,19 +601,13 @@ def search(
         ... )
 
     """
-    require_together(
-        {"lat": lat, "long": long},
-        context="to search from a point",
-        remedy="Pass both, e.g. lat=43.087, long=-89.509.",
-    )
-
     find = cast("Literal['basin', 'flowlines', 'features']", find.lower())
     require_one_of(find, ("basin", "flowlines", "features"), name="find")
-    if lat is not None and find != "features":
+    if (lat is not None or long is not None) and find != "features":
         raise ValueError(
-            f"find={find!r} cannot be combined with lat/long -- a point origin "
-            "resolves to features only. Pass find='features' to keep the "
-            "point origin, or drop lat and long and pass the origin "
+            f"find={find!r} cannot be combined with lat/long -- a point finds "
+            "only the flowline there. Pass find='features' to get that "
+            "flowline, or drop lat and long and pass the origin "
             f"{find} takes: feature_source and feature_id"
             f"{' or comid' if find == 'flowlines' else ''}."
         )

@@ -174,16 +174,6 @@ def test_getter_requests_its_url_and_returns_a_frame(
             "Pass both, e.g. lat=43.087, long=-89.509.",
         ),
         (
-            {"lat": 43.087, "long": -89.509, "comid": 13294314},
-            "lat/long and comid cannot be combined",
-            "one origin per call",
-        ),
-        (
-            {"lat": 43.087, "long": -89.509, "feature_source": "WQP"},
-            "lat/long and feature_source cannot be combined",
-            "one origin per call",
-        ),
-        (
             {"comid": 13294314},
             "navigation_mode is required",
             "Pass one of 'UM', 'DM', 'UT', 'DD'.",
@@ -203,19 +193,20 @@ def test_get_features_rejects_ambiguous_origins(kwargs, problem, remedy):
     assert remedy in str(excinfo.value)
 
 
-@pytest.mark.parametrize("getter", [get_features, search])
 @pytest.mark.parametrize(
-    "extra",
+    ("getter", "extra"),
     [
-        {"data_source": "nwissite", "navigation_mode": "UM"},
-        {"data_source": "nwissite"},
-        {"navigation_mode": "UM"},
+        (get_features, {"data_source": "nwissite", "navigation_mode": "UM"}),
+        (get_features, {"stop_comid": 13294315}),
         # Refused at its default value too: a caller who passes it expects a navigation.
-        {"distance": 50},
+        (get_features, {"distance": 50}),
+        (search, {"data_source": "nwissite", "navigation_mode": "UM"}),
+        (search, {"distance": 50}),
+        (search, {"comid": 13294314}),
+        (search, {"feature_source": "WQP", "feature_id": "USGS-054279485"}),
     ],
-    ids=lambda extra: "-".join(extra),
 )
-def test_a_point_takes_no_navigation_argument(getter, extra):
+def test_a_point_takes_no_other_argument(getter, extra):
     """The service returns the flowline at a point and ignores the rest.
 
     Each argument was dropped without an error, so a caller asking for the sites
@@ -227,27 +218,17 @@ def test_a_point_takes_no_navigation_argument(getter, extra):
     for name in ("lat/long", *extra):
         assert name in message
     assert "cannot be combined" in message
-    assert "pass its comid in place of lat and long" in message
+    assert "in place of lat and long" in message
 
 
-def test_get_features_at_a_point_rejects_stop_comid():
-    """``search`` has no ``stop_comid``, so only ``get_features`` can receive one."""
-    with pytest.raises(ValueError, match="lat/long and stop_comid cannot be combined"):
-        get_features(lat=43.087, long=-89.509, stop_comid=13294315)
-
-
-@pytest.mark.parametrize(
-    "extra",
-    [
-        {"comid": 13294314},
-        {"feature_source": "WQP", "feature_id": "USGS-054279485"},
-    ],
-    ids=lambda extra: "-".join(extra),
-)
-def test_search_rejects_a_point_beside_another_origin(extra):
-    """``search`` dropped the second origin; ``get_features`` already refused it."""
-    with pytest.raises(ValueError, match="one origin per call"):
-        search(lat=43.087, long=-89.509, **extra)
+@pytest.mark.parametrize("point", [{"lat": 43.087, "long": -89.509}, {"long": -89.509}])
+def test_search_offers_a_point_only_with_features(point):
+    """Half a point is the same conflict: completing it would only raise it next."""
+    with pytest.raises(ValueError) as excinfo:
+        search(find="flowlines", **point)
+    message = str(excinfo.value)
+    assert "find='flowlines' cannot be combined with lat/long" in message
+    assert "Pass find='features'" in message
 
 
 def test_get_features_includes_stop_comid(httpx_mock):
@@ -292,8 +273,13 @@ def test_get_features_includes_stop_comid(httpx_mock):
             id="flowlines-from-feature",
         ),
         pytest.param(
-            {"comid": 13294314, "navigation_mode": "UM", "find": "flowlines"},
-            "/comid/13294314/navigation/UM/flowlines?distance=50&trimStart=false",
+            {
+                "comid": 13294314,
+                "navigation_mode": "UM",
+                "find": "flowlines",
+                "distance": 7,
+            },
+            "/comid/13294314/navigation/UM/flowlines?distance=7&trimStart=false",
             "nldi_get_flowlines_by_comid.json",
             id="flowlines-from-comid",
         ),
