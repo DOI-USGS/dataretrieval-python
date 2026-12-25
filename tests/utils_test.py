@@ -7,7 +7,9 @@ import numpy
 import pandas as pd
 import pytest
 
+import dataretrieval
 from dataretrieval import _querying, _wqx, exceptions, utils
+from dataretrieval._deprecation import REMOVALS
 
 
 class Test_Ambient:
@@ -582,7 +584,7 @@ def test_retrying_get_maps_invalid_url(monkeypatch):
 class TestFormatDatetime:
     """``format_datetime`` joins the three columns NWIS RDB splits a
     timestamp across, and is the only place the package parses a local time
-    with a named zone."""
+    with a named zone. It is deprecated, so every call here also warns."""
 
     def test_joins_date_time_and_zone_into_utc(self):
         df = pd.DataFrame(
@@ -593,13 +595,35 @@ class TestFormatDatetime:
             }
         )
 
-        out = utils.format_datetime(df, "sample_dt", "sample_tm", "sample_tz_cd")
+        with pytest.warns(DeprecationWarning, match=REMOVALS["utils.format_datetime"]):
+            out = utils.format_datetime(df, "sample_dt", "sample_tm", "sample_tz_cd")
 
         assert str(out["datetime"].dt.tz) == "UTC"
         # EST is -0500 and EDT -0400, so the same wall clock is a different
         # instant in each row, which is why the zone column cannot be ignored.
         assert out["datetime"][0].hour == 15
         assert out["datetime"][1].hour == 14
+
+    def test_the_named_replacement_gives_the_same_result(self):
+        """Runs the call in the message: pandas rejects "EST" and "EDT", so a
+        replacement that omits the offset mapping would raise."""
+        df = pd.DataFrame(
+            {
+                "sample_dt": ["2018-01-24", "2018-06-24"],
+                "sample_tm": ["10:30", "10:30"],
+                "sample_tz_cd": ["EST", "EDT"],
+            }
+        )
+
+        with pytest.warns(DeprecationWarning) as caught:
+            out = utils.format_datetime(
+                df.copy(), "sample_dt", "sample_tm", "sample_tz_cd"
+            )
+        replacement = str(caught[0].message).split("use `")[1].split("` instead")[0]
+        names = {"pandas": pd, "dataretrieval": dataretrieval, "df": df}
+        combined = eval(replacement, names)
+
+        pd.testing.assert_series_equal(combined, out["datetime"], check_names=False)
 
     def test_warns_and_keeps_going_when_a_timestamp_will_not_parse(self):
         """An unparseable row becomes NaT rather than failing the whole frame,

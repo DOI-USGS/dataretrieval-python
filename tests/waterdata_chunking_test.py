@@ -1007,7 +1007,8 @@ def test_paginate_terminates_on_empty_string_cursor():
     req.content = b""
     req.url = "https://example.com/items?limit=1"
 
-    df, _ = asyncio.run(_engine._walk_pages(geopd=False, req=req, client=client))
+    with _chunked_client(client):
+        df, _ = asyncio.run(_engine._walk_pages(geopd=False, req=req))
 
     # Single send + zero follow-ups: the loop terminated on the empty cursor.
     assert client.send.called

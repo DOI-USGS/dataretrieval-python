@@ -16,6 +16,7 @@ import warnings
 
 import pandas as pd
 
+import dataretrieval._deprecation as _deprecation
 import dataretrieval._querying as _querying
 import dataretrieval.transport.http as _transport_http
 from dataretrieval._ambient import Ambient  # noqa: F401 # compatibility re-export
@@ -40,6 +41,18 @@ def format_datetime(
 ) -> pd.DataFrame:
     """Create a datetime field from separate date, time, and time zone fields.
 
+    Deprecated: convert the time zone abbreviations to UTC offsets with
+    ``dataretrieval.codes.tz``, then combine the columns with
+    :func:`pandas.to_datetime`, which rejects most abbreviations::
+
+        from dataretrieval.codes import tz
+
+        pd.to_datetime(
+            df[date_field] + " " + df[time_field] + " " + df[tz_field].map(tz),
+            format="mixed",
+            utc=True,
+        )
+
     Assumes ISO 8601.
 
     Parameters
@@ -59,6 +72,19 @@ def format_datetime(
         The data frame with a formatted 'datetime' column.
 
     """
+    _deprecation.warn_deprecated(
+        "`utils.format_datetime`",
+        replacement=(
+            f"`pandas.to_datetime(df[{date_field!r}] + ' ' + df[{time_field!r}] "
+            f"+ ' ' + df[{tz_field!r}].map(dataretrieval.codes.tz), "
+            "format='mixed', utc=True)`"
+        ),
+        removal=_deprecation.REMOVALS["utils.format_datetime"],
+        detail=(
+            "The `map` converts time zone abbreviations to UTC offsets, because "
+            "pandas rejects most abbreviations."
+        ),
+    )
     df[tz_field] = df[tz_field].map(tz)
 
     df["datetime"] = pd.to_datetime(

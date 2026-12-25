@@ -12,7 +12,6 @@ import pandas as pd
 import pytest
 
 import dataretrieval.ogc.shaping as _shaping_module
-import dataretrieval.waterdata.stats as _stats_module
 import dataretrieval.waterdata.utils as _utils_module
 from dataretrieval.exceptions import (
     DataRetrievalError,
@@ -42,6 +41,7 @@ from dataretrieval.ogc.shaping import (
     _type_cols,
 )
 from dataretrieval.ogc.shaping import _finalize_ogc as _ogc_finalize
+from dataretrieval.transport.fanout import _active_client
 from dataretrieval.waterdata.stats import _handle_nesting, get_data
 from dataretrieval.waterdata.utils import (
     _EXTRA_ID_COLS,
@@ -74,9 +74,8 @@ def _run_walk_pages(*, geopd, req, client, row_cap=None):
     keeps the older synchronous call sites short while exercising the
     real async pagination loop.
     """
-    return asyncio.run(
-        _walk_pages(geopd=geopd, req=req, client=client, row_cap=row_cap)
-    )
+    with _active_client(client):
+        return asyncio.run(_walk_pages(geopd=geopd, req=req, row_cap=row_cap))
 
 
 def test_get_args_basic():
@@ -394,6 +393,35 @@ def test_get_resp_data_handles_missing_features_key():
     assert isinstance(df, pd.DataFrame)
 
 
+def test_merge_response_empties_the_body_but_keeps_the_rest():
+    """``_drop_body`` writes httpx2's private attributes, so a rename upstream
+    would stop releasing bodies without an error."""
+    from dataretrieval.combining import _merge_response
+
+    page = httpx2.Response(
+        200,
+        headers={"x-page": "1"},
+        content=b'{"features": []}',
+        request=httpx2.Request("GET", "https://example.com/items?page=1"),
+    )
+    assert page.text  # an adapter that parses via .text caches the decoded body
+
+    merged = _merge_response(
+        page,
+        headers_from=page,
+        elapsed=datetime.timedelta(seconds=2),
+        url="https://example.com/items",
+    )
+
+    assert merged.content == b""
+    # The decoded text is cached separately, and the shallow copy shares it.
+    assert merged.text == ""
+    assert page.content == b'{"features": []}'  # the base is never mutated
+    assert merged.status_code == 200
+    assert merged.headers["x-page"] == "1"
+    assert str(merged.url) == "https://example.com/items"
+
+
 def test_walk_pages_does_not_mutate_initial_response():
     """``_merge_response`` builds the aggregated response ``_walk_pages``
     returns as a new copy.
@@ -452,47 +480,15 @@ def test_walk_pages_does_not_mutate_initial_response():
     assert "X-Trace-Id" not in page2.headers
 
 
-def _stats_initial_ok():
-    """A 200-OK initial stats response: empty data list, signals one more page."""
-    resp = mock.MagicMock()
-    resp.status_code = 200
-    resp.json.return_value = {
-        "next": "tok2",
-        "features": [],
-    }
-    resp.headers = {}
-    resp.url = "https://example.com/stats?collection=foo"
-    return resp
-
-
-def _run_get_data_with_failure(failure_resp_or_exc, monkeypatch):
-    """Exercise get_data where the initial response succeeds and the
-    paginated follow-up fails as given. Matches _walk_pages_with_failure.
-    `monkeypatch` stubs ``_handle_nesting`` so the synthetic minimal
-    response body doesn't need to parse; these tests only assert on the
-    pagination loop's error reporting."""
-    monkeypatch.setattr(
-        _stats_module,
-        "_handle_nesting",
-        mock.MagicMock(return_value=pd.DataFrame()),
-    )
-
-    mock_client = mock.AsyncMock(spec=httpx2.AsyncClient)
-    mock_client.send.return_value = _stats_initial_ok()
-    if isinstance(failure_resp_or_exc, BaseException):
-        mock_client.request.side_effect = failure_resp_or_exc
-    else:
-        mock_client.request.return_value = failure_resp_or_exc
-
+def _get_stats_data():
     return get_data(
         args={"monitoring_location_id": "USGS-1"},
         service="observationNormals",
         expand_percentiles=False,
-        client=mock_client,
     )
 
 
-def test_get_data_raises_on_mid_pagination_failure(monkeypatch):
+def test_get_data_raises_on_mid_pagination_failure(httpx_mock):
     """Integration smoke: ``get_data`` and ``_walk_pages`` share the
     same ``_paginate`` strategy helper, so error-routing behavior is
     exercised by the ``_walk_pages`` triplet above. This single
@@ -503,11 +499,11 @@ def test_get_data_raises_on_mid_pagination_failure(monkeypatch):
     executor every other getter uses, so a transient mid-pagination failure is
     resumable here too.
     """
+    httpx_mock.add_response(json={"next": "tok2", "features": []})
+    httpx_mock.add_exception(httpx2.ConnectError("stats-boom"))
+
     with pytest.raises(ServiceInterrupted) as excinfo:
-        _run_get_data_with_failure(
-            httpx2.ConnectError("stats-boom"),
-            monkeypatch,
-        )
+        _get_stats_data()
 
     # The pagination wrapper is the direct cause and still names the failure.
     paginated = excinfo.value.__cause__
@@ -519,24 +515,19 @@ def test_get_data_raises_on_mid_pagination_failure(monkeypatch):
     assert excinfo.value.call.completed_chunks == 0
 
 
-def test_get_data_warning_includes_next_token(caplog, monkeypatch):
+def test_get_data_warning_includes_next_token(caplog, httpx_mock):
     """The pagination-failure warning includes the next_token so operators
     can identify which page in the sequence failed. (Addresses Copilot's
     PR #273 review note: the base URL alone drops cursor context.)"""
     caplog.set_level(logging.WARNING, logger=_LOGGER_NAME)
 
-    page2_503 = mock.MagicMock()
-    page2_503.status_code = 503
-    page2_503.json.return_value = {
-        "code": "ServiceUnavailable",
-        "description": "upstream timeout",
-    }
+    httpx_mock.add_response(json={"next": "tok2", "features": []})
+    httpx_mock.add_response(status_code=503)
 
     with pytest.raises(DataRetrievalError):
-        _run_get_data_with_failure(page2_503, monkeypatch)
+        _get_stats_data()
 
     warnings_ = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
-    # The initial response from _stats_initial_ok has next=tok2.
     assert any("tok2" in m for m in warnings_), warnings_
 
 
@@ -779,23 +770,33 @@ def test_get_resp_data_always_materializes_id_column():
     assert df["id"].isna().all()
 
 
-def test_get_resp_data_flattens_nested_properties():
-    """Nested GeoJSON properties keep underscore-separated column names."""
+@pytest.mark.parametrize(
+    "geopd",
+    [
+        False,
+        pytest.param(
+            True,
+            marks=pytest.mark.skipif(
+                not _shaping_module.GEOPANDAS, reason="requires geopandas"
+            ),
+        ),
+    ],
+)
+def test_get_resp_data_keeps_a_nested_property_in_one_column(geopd):
+    """``properties=["station"]`` selects by the API's name, and a page where
+    the value is null has only that name."""
     resp = mock.MagicMock()
     resp.json.return_value = {
         "features": [
-            {
-                "id": "feature-1",
-                "properties": {"station": {"code": "A"}, "value": 1},
-            }
+            {"id": "1", "properties": {"station": {"code": "A"}}},
+            {"id": "2", "properties": {"station": None}},
         ]
     }
 
-    df = _get_resp_data(resp, geopd=False)
+    df = _get_resp_data(resp, geopd=geopd)
 
-    assert df.to_dict(orient="records") == [
-        {"value": 1, "station_code": "A", "id": "feature-1"}
-    ]
+    assert df["station"].tolist() == [{"code": "A"}, None]
+    assert set(df.columns) - {"geometry"} == {"id", "station"}
 
 
 # --- _arrange_cols ----------------------------------------------------------
@@ -1568,6 +1569,105 @@ def test_credential_shaped_queryables_are_rejected(name):
 )
 def test_real_queryables_still_pass_through(name):
     assert _flatten_queryables({"queryables": {name: "v"}}) == {name: "v"}
+
+
+# ---------------------------------------------------------------------------
+# Feature frames
+# ---------------------------------------------------------------------------
+
+
+def _feature(properties, geometry_type="Point", coordinates=(-77.1, 38.9)):
+    return {
+        "id": "feature-id",
+        "properties": properties,
+        "geometry": {"type": geometry_type, "coordinates": list(coordinates)},
+    }
+
+
+_LINE = _feature({"value": "4"}, "LineString", [[0, 0], [1, 1]])
+
+
+@pytest.mark.skipif(not _shaping_module.GEOPANDAS, reason="requires geopandas")
+@pytest.mark.parametrize(
+    ("features", "in_one_call"),
+    [
+        pytest.param(
+            # The feature ``id`` replaces the ``id`` property, and NGWMN
+            # observations have no ``geometry`` key.
+            [
+                _feature({"id": "property-id", "value": "1"}),
+                {"id": "feature-3", "properties": {"id": "property-id"}},
+            ],
+            True,
+            id="points",
+        ),
+        pytest.param(
+            [
+                {"properties": {}},
+                {"properties": None, "geometry": None},
+                {"properties": {"nested": {"x": 1}}, "geometry": {}},
+            ],
+            True,
+            id="no-geometry",
+        ),
+        pytest.param(
+            [
+                _feature(properties)
+                for properties in (
+                    {"nested": None},
+                    {"nested": "scalar"},
+                    {"nested": [1, 2]},
+                    {},
+                    {"nested": {"x": {"y": 1}}},
+                )
+            ],
+            True,
+            id="nested-properties",
+        ),
+        pytest.param([_feature({"value": "1"}), _LINE], False, id="line"),
+        pytest.param([_feature({}, coordinates=[1, 2, 3])], False, id="3d"),
+        pytest.param([_feature({}, coordinates=[None, None])], False, id="nulls"),
+        pytest.param(
+            [_feature({"geometry": None, "value": 1})], True, id="geometry-property"
+        ),
+    ],
+)
+def test_geo_feature_frame_matches_from_features(features, in_one_call):
+    from_features = _shaping_module.gpd.GeoDataFrame.from_features
+    expected = from_features(
+        [{"geometry": None, **feature} for feature in features], crs="EPSG:4326"
+    )
+
+    with mock.patch.object(
+        _shaping_module.gpd.GeoDataFrame, "from_features", side_effect=from_features
+    ) as one_at_a_time:
+        result = _shaping_module._geo_feature_frame(features)
+
+    pd.testing.assert_frame_equal(result, expected)
+    assert result.crs == expected.crs
+    assert one_at_a_time.called is not in_one_call
+
+
+@pytest.mark.skipif(not _shaping_module.GEOPANDAS, reason="requires geopandas")
+def test_geo_feature_frame_rejects_a_feature_without_properties():
+    """An all-null row would hide a change in the response schema."""
+    feature = _feature({})
+    del feature["properties"]
+    with pytest.raises(KeyError, match="properties"):
+        _shaping_module._geo_feature_frame([feature])
+
+
+@pytest.mark.skipif(not _shaping_module.GEOPANDAS, reason="requires geopandas")
+@pytest.mark.parametrize(
+    "coordinates",
+    [[1.0], [None, 2], [1, None], {"x": 1.0, "y": 2.0}, [[1.0, 2.0], [3.0, 4.0]]],
+    ids=["single", "null-x", "null-y", "mapping", "ragged"],
+)
+def test_geo_feature_frame_rejects_malformed_coordinates(coordinates):
+    feature = _feature({})
+    feature["geometry"]["coordinates"] = coordinates
+    with pytest.raises((TypeError, ValueError)):
+        _shaping_module._geo_feature_frame([feature])
 
 
 class TestIdSwitch:
