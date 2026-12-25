@@ -326,6 +326,7 @@ print(statewide.head())
 - `get_time_series_metadata`: A location's available data parameters
 - `get_latest_daily`: Most recent daily statistical summary
 - `get_latest_continuous`: Most recent high-frequency value
+- `get_latest_field_measurements`: Most recent measurement of each field series
 - `get_stats_por` / `get_stats_date_range`: Daily, monthly, and annual statistics
 - `get_samples`: Discrete USGS water-quality samples
 - `get_ratings`: Stage-discharge rating curves

@@ -14,6 +14,7 @@ from dataretrieval.waterdata.cql import get_cql
 from dataretrieval.waterdata.measurements import (
     get_channel,
     get_field_measurements,
+    get_latest_field_measurements,
     get_peaks,
 )
 from dataretrieval.waterdata.metadata import (
@@ -50,6 +51,7 @@ __all__ = [
     "get_field_measurements_metadata",
     "get_latest_continuous",
     "get_latest_daily",
+    "get_latest_field_measurements",
     "get_monitoring_locations",
     "get_peaks",
     "get_queryables",
