@@ -67,6 +67,9 @@ class OgcDialect:
         OGC API Features allows both, but each service accepts only one: the
         Water Data API rejects an empty start with HTTP 400, and the NGWMN
         firewall rejects ``"../"`` with HTTP 403.
+    start_excluded : bool
+        Whether the service leaves a value at the exact start of an interval
+        out of it. An interval is then sent from a microsecond before its start.
     """
 
     lists_as_cql2: bool = False
@@ -75,6 +78,7 @@ class OgcDialect:
     numerical_cols: frozenset[str] = field(default_factory=frozenset)
     sort_cols: tuple[str, ...] = field(default_factory=tuple)
     open_start: str = ".."
+    start_excluded: bool = False
 
 
 # Default dialect: a plain OGC API, with lists comma-joined in the URL and every

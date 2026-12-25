@@ -15,7 +15,7 @@ import re
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
-from pandas import DataFrame
+from pandas import DataFrame, Timestamp
 
 import dataretrieval
 from dataretrieval import configuration, ngwmn
@@ -416,7 +416,43 @@ def test_get_water_level_sends_a_bounded_datetime_as_an_interval(httpx_mock):
 
     qs = _queries(httpx_mock, "waterLevelObs")[0]
     # A two-element range becomes one OGC interval.
-    assert qs["datetime"] == ["2022-01-01T00:00:00Z/2024-01-01T00:00:00Z"]
+    assert qs["datetime"] == ["2021-12-31T23:59:59.999999Z/2024-01-01T00:00:00Z"]
+
+
+@pytest.mark.parametrize(
+    ("datetime", "sent"),
+    [
+        (
+            "2022-01-01/2022-01-10",
+            "2021-12-31T23:59:59.999999Z/2022-01-10T00:00:00Z",
+        ),
+        (["2022-01-01", None], "2021-12-31T23:59:59.999999Z/.."),
+        ("2022-01-01", "2021-12-31T23:59:59.999999Z/2022-01-01T00:00:00Z"),
+        (
+            "2022-01-01T00:00:00.25-05:00",
+            "2022-01-01T05:00:00.249999Z/2022-01-01T05:00:00.25Z",
+        ),
+        # The first moment after each change of daylight saving time.
+        (
+            [Timestamp("2022-03-13T07:00Z").tz_convert("America/New_York"), None],
+            "2022-03-13T06:59:59.999999Z/..",
+        ),
+        (
+            [Timestamp("2022-11-06T06:00Z").tz_convert("America/New_York"), None],
+            "2022-11-06T05:59:59.999999Z/..",
+        ),
+    ],
+)
+def test_get_water_level_starts_an_interval_a_microsecond_early(
+    httpx_mock, datetime, sent
+):
+    """NGWMN leaves out a value at the exact start of an interval, and every
+    value for a single instant, which it reads as an interval of no length."""
+    _mock(httpx_mock, "waterLevelObs", _WATER_LEVELS)
+
+    ngwmn.get_water_level(monitoring_location_id=_SITE, datetime=datetime)
+
+    assert _queries(httpx_mock, "waterLevelObs")[0]["datetime"] == [sent]
 
 
 @pytest.mark.parametrize(

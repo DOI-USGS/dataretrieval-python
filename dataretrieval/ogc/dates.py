@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import date as _date
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pandas as pd
@@ -111,6 +111,18 @@ def _to_datetime(dt: str | _date, *, name: str) -> datetime:
     return parsed
 
 
+def _to_utc(dt: str | _date, *, name: str) -> datetime:
+    """Read one non-blank element as a naive ``datetime`` in UTC.
+
+    As in pandas, a naive value is UTC and an aware one is converted to UTC, so
+    the same call sends the same range on every machine.
+    """
+    parsed = _to_datetime(dt, name=name)
+    if parsed.tzinfo is None:
+        return parsed
+    return parsed.astimezone(ZoneInfo("UTC")).replace(tzinfo=None)
+
+
 def _format_one(dt: _DateLike, *, date: bool, name: str) -> str:
     """Format a single datetime element for inclusion in the API time arg.
 
@@ -119,10 +131,7 @@ def _format_one(dt: _DateLike, *, date: bool, name: str) -> str:
     """
     if dt is None or _is_blank(dt):
         return _OPEN_BOUND
-    parsed = _to_datetime(dt, name=name)
-    # As in pandas, a naive value is UTC and an aware one is converted to UTC,
-    # so the same call sends the same range on every machine.
-    utc = parsed if parsed.tzinfo is None else parsed.astimezone(ZoneInfo("UTC"))
+    utc = _to_utc(dt, name=name)
     if date:
         return utc.strftime("%Y-%m-%d")
     # Keep fractional seconds: truncating them changes a closed bound.
@@ -177,6 +186,33 @@ def _all_blank(items: list[_DateLike]) -> bool:
     return all(_is_blank(dt) for dt in items)
 
 
+def _include_start(items: list[_DateLike], *, name: str) -> list[_DateLike]:
+    """Move the start back a microsecond, for a service that excludes it.
+
+    A single instant becomes the interval that ends at it. The earliest
+    ``datetime`` has none before it, so it stays the start.
+    """
+    start = items[0]
+    if start is None or _is_blank(start):
+        return items
+    # Subtract in UTC: in a zone with daylight saving time, the wall-clock time a
+    # microsecond before a change can be read as an hour away.
+    utc = _to_utc(start, name=name)
+    if utc > datetime.min:  # noqa: DTZ901
+        utc -= timedelta(microseconds=1)
+    return [utc, items[-1]]
+
+
+def _join_dates(
+    items: list[_DateLike], *, date: bool, name: str, open_start: str
+) -> str:
+    """Write an instant, or a start and an end separated by ``"/"``."""
+    formatted = [_format_one(dt, date=date, name=name) for dt in items]
+    if len(formatted) == 2 and formatted[0] == _OPEN_BOUND:
+        formatted[0] = open_start
+    return "/".join(formatted)
+
+
 def _format_api_dates(
     datetime_input: str | _date | Sequence[_DateLike] | None,
     date: bool = False,
@@ -184,6 +220,7 @@ def _format_api_dates(
     name: str = "date input",
     single_value_hint: str = "an instant or a duration ('2020-01-01', 'P7D')",
     open_start: str = _OPEN_BOUND,
+    start_excluded: bool = False,
 ) -> str | None:
     """
     Formats date or datetime input(s) for use with an API.
@@ -221,6 +258,10 @@ def _format_api_dates(
         (``"/2024-01-01"``), which an API whose firewall rejects ``"../"``
         requires; see :attr:`OgcDialect.open_start`. An open end is always
         ``".."``.
+    start_excluded : bool, optional
+        If True, for a service that leaves a value at the exact start of an
+        interval out of it, an interval starts a microsecond earlier, and a
+        single instant is written as the interval that ends at it.
 
     Returns
     -------
@@ -274,7 +315,6 @@ def _format_api_dates(
     if len(items) == 1 and isinstance(items[0], str) and _DURATION_RE.match(items[0]):
         return items[0]
 
-    formatted = [_format_one(dt, date=date, name=name) for dt in items]
-    if len(formatted) == 2 and formatted[0] == _OPEN_BOUND:
-        formatted[0] = open_start
-    return "/".join(formatted)
+    if start_excluded:
+        items = _include_start(items, name=name)
+    return _join_dates(items, date=date, name=name, open_start=open_start)
