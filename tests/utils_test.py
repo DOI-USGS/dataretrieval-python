@@ -623,6 +623,20 @@ class TestFormatDatetime:
         assert out["datetime"].isna().sum() == 1
         assert out["datetime"].notna().sum() == 1
 
+    def test_leaves_the_zone_column_as_it_was(self):
+        """The codes used to be replaced by offsets, so a second call looked up
+        ``-0500`` as a code and returned ``NaT`` for every row."""
+        df = pd.DataFrame(
+            {"d": ["2018-01-24"], "t": ["10:30"], "z": ["EST"], "other_t": ["11:30"]}
+        )
+
+        utils.format_datetime(df, "d", "t", "z")
+
+        assert df["z"].tolist() == ["EST"]
+        # So the same zone column can serve a second time column.
+        other = utils.format_datetime(df, "d", "other_t", "z")["datetime"]
+        assert other.tolist() == [pd.Timestamp("2018-01-24T16:30Z")]
+
 
 def test_base_metadata_repr_names_the_type_and_url():
     """``md`` is what a user prints when a query returns something unexpected, so
