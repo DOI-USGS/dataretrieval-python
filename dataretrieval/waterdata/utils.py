@@ -58,6 +58,7 @@ _OUTPUT_ID_BY_COLLECTION: dict[str, str] = {
     "field-measurements-metadata": "field_series_id",
     "latest-continuous": "latest_continuous_id",
     "latest-daily": "latest_daily_id",
+    "latest-field-measurements": "latest_field_measurement_id",
     "monitoring-locations": "monitoring_location_id",
     "peaks": "peak_id",
     "time-series-metadata": "time_series_id",

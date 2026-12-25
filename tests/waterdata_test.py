@@ -37,6 +37,7 @@ from dataretrieval.waterdata import (
     get_field_measurements_metadata,
     get_latest_continuous,
     get_latest_daily,
+    get_latest_field_measurements,
     get_monitoring_locations,
     get_peaks,
     get_reference_table,
@@ -1227,6 +1228,22 @@ def test_field_measurements_time_is_a_date_with_time_of_day_alongside(httpx_mock
     assert df["time"].dt.tz is None
     assert (df["time"] == df["time"].dt.normalize()).all()
     assert df["time_of_day"].tolist() == ["16:00:27+00:00", "14:49:30+00:00"]
+
+
+def test_get_latest_field_measurements(httpx_mock):
+    """The service gives the latest value an ``id`` of its own, not that of the same
+    value in ``field-measurements``, so its column has another name."""
+    _mock_items(httpx_mock, "latest-field-measurements")
+
+    df, _ = get_latest_field_measurements(monitoring_location_id="USGS-05427718")
+
+    assert df.columns[-1] == "latest_field_measurement_id"
+    assert df["value"].tolist() == [1.19, 16.4]
+    assert df["time"].tolist() == [
+        pd.Timestamp("2026-10-05"),
+        pd.Timestamp("2026-12-22"),
+    ]
+    assert df["time_of_day"].tolist() == ["16:43:00+00:00", "17:13:33+00:00"]
 
 
 def test_get_field_measurements_metadata(httpx_mock):
