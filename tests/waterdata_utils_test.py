@@ -43,6 +43,7 @@ from dataretrieval.ogc.shaping import (
 )
 from dataretrieval.ogc.shaping import _finalize_ogc as _ogc_finalize
 from dataretrieval.waterdata.stats import _handle_nesting, get_data
+from dataretrieval.waterdata.time_series import get_stats_por
 from dataretrieval.waterdata.utils import (
     _EXTRA_ID_COLS,
     OGC_API_URL,
@@ -595,6 +596,41 @@ def test_handle_nesting_returns_empty_on_empty_features():
     circuits to an empty DataFrame so pagination can continue."""
     df = _handle_nesting({"features": [], "next": None}, geopd=False)
     assert df.empty
+
+
+@pytest.mark.parametrize("expand_percentiles", [True, False])
+@pytest.mark.parametrize(
+    "data", [[], [{"parameter_code": "00060", "values": []}]], ids=["data", "values"]
+)
+def test_stats_keep_locations_when_none_has_statistics(
+    httpx_mock, data, expand_percentiles
+):
+    """With no record to flatten, ``json_normalize`` names no columns, and the
+    getter raised ``AttributeError``. Each location keeps one row without values,
+    as a location without statistics does beside one that has them."""
+    locations = ["USGS-1", "USGS-2"]
+    httpx_mock.add_response(
+        json={
+            "next": None,
+            "features": [
+                {
+                    "type": "Feature",
+                    "geometry": None,
+                    "properties": {"monitoring_location_id": location, "data": data},
+                }
+                for location in locations
+            ],
+        }
+    )
+
+    df, _ = get_stats_por(
+        monitoring_location_id=locations, expand_percentiles=expand_percentiles
+    )
+
+    assert df["monitoring_location_id"].tolist() == locations
+    assert df[["parameter_code", "computation", "value"]].isna().all(axis=None)
+    assert ("percentile" in df.columns) is expand_percentiles
+    assert "data" not in df.columns
 
 
 def test_handle_nesting_empty_preserves_geopd_type():
