@@ -308,7 +308,10 @@ def _select_nearest_rows(
         )
 
     df = df.assign(time=pd.to_datetime(df["time"], utc=True))
-    series_groups = df.groupby("time_series_id", sort=False)
+    # ``dropna=False`` keeps rows whose series ID is null; the location separates them.
+    series_groups = df.groupby(
+        ["monitoring_location_id", "time_series_id"], sort=False, dropna=False
+    )
 
     selected = [
         row

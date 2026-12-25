@@ -239,6 +239,28 @@ def test_two_series_of_one_parameter_are_matched_separately(patch_get_continuous
     assert result["value"].tolist() == [-9.40, -9.41, 13.62]
 
 
+def test_rows_without_a_series_id_are_matched_by_location(patch_get_continuous):
+    """``groupby`` drops null keys by default, which would lose these rows with no
+    warning."""
+    time = "2024-06-01T12:00:00Z"
+    patch_get_continuous.return_value = (
+        _fake_df(
+            [
+                {"time": time, "value": 1.0, "site": "USGS-1", "series": None},
+                {"time": time, "value": 2.0, "site": "USGS-2", "series": None},
+                {"time": time, "value": 3.0, "site": "USGS-2", "series": "a"},
+            ]
+        ),
+        mock.Mock(),
+    )
+
+    result, _ = get_nearest_continuous(
+        [time], monitoring_location_id=["USGS-1", "USGS-2"]
+    )
+
+    assert result["value"].tolist() == [1.0, 2.0, 3.0]
+
+
 # --- targets validation ------------------------------------------------------
 # Every rejection happens before ``get_continuous`` is called, so each test also
 # asserts no request was made. Where a message suggests a fix, a companion test
