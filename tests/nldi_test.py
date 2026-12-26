@@ -1,3 +1,4 @@
+import inspect
 import json
 from unittest import mock
 
@@ -203,25 +204,15 @@ def test_get_features_rejects_ambiguous_origins(kwargs, problem, remedy):
     assert remedy in str(excinfo.value)
 
 
-def test_get_features_includes_stop_comid(httpx_mock):
-    """The extracted request builder preserves optional navigation bounds."""
-    request_url = (
-        f"{NLDI_API_BASE_URL}/comid/13294314/navigation/UM/WQP"
-        "?distance=5&stopComid=13294315"
-    )
-    mock_request_data_sources(httpx_mock)
-    mock_request(httpx_mock, request_url, "tests/data/nldi_get_features_by_comid.json")
-
-    result = get_features(
-        comid=13294314,
-        data_source="WQP",
-        navigation_mode="UM",
-        distance=5,
-        stop_comid=13294315,
-        as_json=True,
-    )
-
-    assert isinstance(result, dict)
+@pytest.mark.parametrize(
+    "getter",
+    [get_flowlines, get_basin, get_features, get_features_by_data_source, search],
+)
+def test_only_required_arguments_are_positional(getter):
+    """An optional argument can then be added or removed without shifting the rest."""
+    for name, parameter in inspect.signature(getter).parameters.items():
+        required = parameter.default is parameter.empty
+        assert (parameter.kind is parameter.KEYWORD_ONLY) is not required, name
 
 
 @pytest.mark.parametrize(
@@ -520,24 +511,6 @@ def test_a_200_with_a_non_json_body_becomes_an_empty_frame(httpx_mock):
     assert isinstance(gdf, GeoDataFrame)
     assert gdf.empty
     assert gdf.crs is not None  # the CRS is kept on the empty path
-
-
-def test_get_flowlines_forwards_stop_comid(httpx_mock):
-    """``stop_comid`` bounds a navigation and must be included in the query string."""
-    request_url = (
-        f"{NLDI_API_BASE_URL}/comid/13294314/navigation/UM/flowlines"
-        "?distance=50&trimStart=false&stopComid=13294312"
-    )
-    mock_request_data_sources(httpx_mock)
-    mock_request(httpx_mock, request_url, "tests/data/nldi_get_flowlines_by_comid.json")
-
-    gdf = get_flowlines(
-        navigation_mode="UM", comid=13294314, distance=50, stop_comid=13294312
-    )
-
-    assert isinstance(gdf, GeoDataFrame)
-    sent = httpx_mock.get_requests()[-1].url
-    assert "stopComid=13294312" in str(sent)
 
 
 def test_search_rejects_a_basin_lookup_by_comid():

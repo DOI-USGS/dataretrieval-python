@@ -118,11 +118,11 @@ def _query_features(
 
 def get_flowlines(
     navigation_mode: str,
+    *,
     distance: int = 5,
     feature_source: str | None = None,
     feature_id: str | None = None,
     comid: int | None = None,
-    stop_comid: int | None = None,
     trim_start: bool = False,
     as_json: bool = False,
 ) -> gpd.GeoDataFrame | dict[str, Any]:
@@ -140,7 +140,6 @@ def get_flowlines(
     feature_id: string, optional, identifier of the feature,
                 required if comid is not provided
     comid: integer, optional, comid, required if feature source is not provided
-    stop_comid: integer, optional, stop comid
     trim_start: bool, trim start, default is False
     as_json: bool, optional, return flowlines as JSON if set to True,
              otherwise return as GeoDataFrame, default is False
@@ -179,8 +178,6 @@ def get_flowlines(
         tail="flowlines",
     )
     query_params["trimStart"] = str(trim_start).lower()
-    if stop_comid is not None:
-        query_params["stopComid"] = str(stop_comid)
 
     return _query_features(url, query_params, as_json)
 
@@ -188,6 +185,7 @@ def get_flowlines(
 def get_basin(
     feature_source: str,
     feature_id: str,
+    *,
     simplified: bool = True,
     split_catchment: bool = False,
     as_json: bool = False,
@@ -240,6 +238,7 @@ def get_basin(
 
 
 def get_features(
+    *,
     data_source: str | None = None,
     navigation_mode: str | None = None,
     distance: int = 50,
@@ -248,7 +247,6 @@ def get_features(
     comid: int | None = None,
     lat: float | None = None,
     long: float | None = None,
-    stop_comid: int | None = None,
     as_json: bool = False,
 ) -> gpd.GeoDataFrame | dict[str, Any]:
     """Get all features along a navigation, either by comid or by feature source.
@@ -268,7 +266,6 @@ def get_features(
     comid: integer, optional, comid, required if feature source is not provided
     lat: float, optional, latitude, if provided, long is also required
     long: float, optional, longitude, if provided, lat is also required
-    stop_comid: integer, optional, stop comid
     as_json: bool, optional, return features as JSON if set to True,
              otherwise return as GeoDataFrame, default is False
 
@@ -316,7 +313,6 @@ def get_features(
         comid=comid,
         lat=lat,
         long=long,
-        stop_comid=stop_comid,
     )
 
     return _query_features(url, query_params, as_json)
@@ -334,9 +330,7 @@ def _navigation_request(
     """URL and query params for an NLDI navigation from a validated origin.
 
     The only definition of the navigation path grammar (``{origin}/navigation/
-    {mode}/{tail}``) and its ``distance`` parameter. Callers add the
-    parameters specific to their endpoint (``trimStart``, ``stopComid``)
-    afterwards, so the query string keeps its documented parameter order.
+    {mode}/{tail}``) and its ``distance`` parameter.
     """
     origin = f"{feature_source}/{feature_id}" if feature_source else f"comid/{comid}"
     url = f"{_api_base()}/{origin}/navigation/{navigation_mode}/{tail}"
@@ -353,7 +347,6 @@ def _get_features_request(
     comid: int | None,
     lat: float | None,
     long: float | None,
-    stop_comid: int | None,
 ) -> tuple[str, dict[str, str]]:
     """Validate a feature origin and build its NLDI request parameters."""
     require_together(
@@ -413,7 +406,7 @@ def _get_features_request(
             "For the flowlines themselves call get_flowlines() instead."
         ),
     )
-    url, query_params = _navigation_request(
+    return _navigation_request(
         feature_source=feature_source,
         feature_id=feature_id,
         comid=comid,
@@ -421,9 +414,6 @@ def _get_features_request(
         distance=distance,
         tail=data_source,
     )
-    if stop_comid is not None:
-        query_params["stopComid"] = str(stop_comid)
-    return url, query_params
 
 
 # TODO: This function can cause a timeout error for some data sources;
@@ -509,6 +499,7 @@ def _search_flowlines(
 
 
 def search(
+    *,
     feature_source: str | None = None,
     feature_id: str | None = None,
     navigation_mode: str | None = None,
