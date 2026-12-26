@@ -55,8 +55,8 @@ _AVAILABLE_DATA_SOURCES = None
 _CRS = "EPSG:4326"
 _VALID_NAVIGATION_MODES = ("UM", "DM", "UT", "DD")
 #: Kilometers navigated by ``get_features`` and ``search`` when ``distance`` is
-#: omitted. Their signatures default to ``None``, so that a ``distance`` given
-#: with a point can be rejected.
+#: omitted. Their signatures default to ``None``, so that a ``distance`` the
+#: query cannot use can be rejected.
 _DEFAULT_DISTANCE = 50
 #: Built from the tuple above, so a mode added there cannot go unmentioned.
 _NAVIGATION_MODES_HINT = f"Pass one of {render_options(_VALID_NAVIGATION_MODES)}."
@@ -172,7 +172,7 @@ def get_flowlines(
     """
     navigation_mode = _validate_navigation_mode(navigation_mode)
     _validate_feature_source_comid(feature_source, feature_id, comid)
-    if feature_source:
+    if feature_source is not None:
         _validate_data_source(feature_source, name="feature source")
     url, query_params = _navigation_request(
         feature_source=feature_source,
@@ -397,7 +397,10 @@ def _get_features_request(
             "navigation_mode",
             navigation_mode,
             context="when comid, data_source or distance is given",
-            remedy=_NAVIGATION_MODES_HINT,
+            remedy=(
+                f"{_NAVIGATION_MODES_HINT} A navigation also needs a data_source; "
+                "for one feature, pass feature_source and feature_id alone."
+            ),
         )
 
     _validate_feature_source_comid(feature_source, feature_id, comid)
@@ -406,7 +409,7 @@ def _get_features_request(
     if feature_source is not None:
         _validate_data_source(feature_source, name="feature source")
 
-    if not navigation_mode:
+    if navigation_mode is None:
         return f"{_api_base()}/{feature_source}/{feature_id}", {}
 
     # Before the data_source check below: a caller who mistyped the mode should
@@ -551,7 +554,8 @@ def search(
          is the flowline at the point, and no other argument but find='features'
          can be given
     long: float, optional, longitude, default is None
-    distance: int, optional, distance in kilometers, default is 50
+    distance: int, optional, distance in kilometers, default is 50, only with a
+              navigation_mode
 
     Returns
     -------
@@ -615,26 +619,20 @@ def search(
             f"{find} takes: feature_source and feature_id"
             f"{' or comid' if find == 'flowlines' else ''}."
         )
-    if comid is not None and find == "basin":
-        raise ValueError(
-            "find='basin' cannot be combined with comid -- a basin is looked "
-            "up by feature, not by flowline. Pass feature_source and "
-            "feature_id instead, or keep comid and pass find='flowlines' "
-            "or find='features'."
-        )
-
     if find == "basin":
         reject_together(
             {
                 "find='basin'": find,
+                "comid": comid,
                 "navigation_mode": navigation_mode,
                 "data_source": data_source,
                 "distance": distance,
             },
-            context="a basin is the whole area upstream of the feature",
+            context="a basin is the whole area upstream of a feature",
             remedy=(
                 "Pass feature_source and feature_id alone to get it. To navigate, "
-                "pass find='flowlines' or find='features'."
+                "pass a navigation_mode with find='flowlines', or with "
+                "find='features' and a data_source."
             ),
         )
         return _search_basin(feature_source, feature_id)

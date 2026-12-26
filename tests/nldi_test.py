@@ -166,34 +166,6 @@ def test_getter_requests_its_url_and_returns_a_frame(
 
 
 @pytest.mark.parametrize(
-    ("kwargs", "problem", "remedy"),
-    [
-        (
-            {"lat": 43.087},
-            "lat and long must be given together",
-            "Pass both, e.g. lat=43.087, long=-89.509.",
-        ),
-        (
-            {"comid": 13294314},
-            "navigation_mode is required",
-            "Pass one of 'UM', 'DM', 'UT', 'DD'.",
-        ),
-    ],
-)
-def test_get_features_rejects_ambiguous_origins(kwargs, problem, remedy):
-    """Origin validation runs ahead of the request, and names the remedy.
-
-    Both halves are asserted because the caller is usually a program: the
-    problem alone states that the call is invalid, and only the remedy states
-    what to send instead.
-    """
-    with pytest.raises(ValueError) as excinfo:
-        get_features(**kwargs)
-    assert problem in str(excinfo.value)
-    assert remedy in str(excinfo.value)
-
-
-@pytest.mark.parametrize(
     ("getter", "extra"),
     [
         (get_features, {"data_source": "nwissite", "navigation_mode": "UM"}),
@@ -205,7 +177,7 @@ def test_get_features_rejects_ambiguous_origins(kwargs, problem, remedy):
         (search, {"feature_source": "WQP", "feature_id": "USGS-054279485"}),
     ],
 )
-def test_a_point_takes_no_other_argument(getter, extra):
+def test_a_point_takes_no_other_argument(httpx_mock, getter, extra):
     """The service returns the flowline at a point and ignores the rest.
 
     Each argument was dropped without an error, so a caller asking for the sites
@@ -247,6 +219,11 @@ _NEEDS_NAVIGATION = (
         ),
         (
             search,
+            {"find": "basin", "comid": 13294314, "distance": 50},
+            "find='basin', comid and distance cannot be combined",
+        ),
+        (
+            search,
             {
                 "find": "flowlines",
                 "navigation_mode": "UM",
@@ -256,9 +233,8 @@ _NEEDS_NAVIGATION = (
         ),
     ],
 )
-def test_a_query_rejects_an_argument_it_cannot_use(getter, extra, problem):
-    """The service ignores these too, so the result was not what was asked for:
-    ``distance=5`` with one feature returned that feature, not what is near it."""
+def test_a_query_rejects_an_argument_it_cannot_use(httpx_mock, getter, extra, problem):
+    """The service ignores these too, so the result would not be what was asked for."""
     with pytest.raises(ValueError, match=problem):
         getter(feature_source="WQP", feature_id="USGS-054279485", **extra)
 
@@ -272,6 +248,52 @@ def test_search_offers_a_point_only_with_features(point):
     assert "find='flowlines' cannot be combined with lat/long" in message
     # The navigation_mode that find='flowlines' needs must be dropped too.
     assert "Pass find='features' with lat and long alone" in message
+
+
+@pytest.mark.parametrize(
+    ("getter", "kwargs", "problem"),
+    [
+        (get_features, {"comid": 13294314, "navigation_mode": ""}, "navigation_mode"),
+        (
+            get_flowlines,
+            {"navigation_mode": "UM", "feature_source": "", "feature_id": "USGS-1"},
+            "feature source",
+        ),
+    ],
+)
+def test_an_empty_string_is_not_a_missing_argument(httpx_mock, getter, kwargs, problem):
+    """Taken as missing, it was sent as a request for ``/None/None``."""
+    mock_request_data_sources(httpx_mock)
+    with pytest.raises(ValueError, match=f"Invalid {problem}: ''"):
+        getter(**kwargs)
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "problem", "remedy"),
+    [
+        (
+            {"lat": 43.087},
+            "lat and long must be given together",
+            "Pass both, e.g. lat=43.087, long=-89.509.",
+        ),
+        (
+            {"comid": 13294314},
+            "navigation_mode is required",
+            "Pass one of 'UM', 'DM', 'UT', 'DD'.",
+        ),
+    ],
+)
+def test_get_features_rejects_ambiguous_origins(kwargs, problem, remedy):
+    """Origin validation runs ahead of the request, and names the remedy.
+
+    Both halves are asserted because the caller is usually a program: the
+    problem alone states that the call is invalid, and only the remedy states
+    what to send instead.
+    """
+    with pytest.raises(ValueError) as excinfo:
+        get_features(**kwargs)
+    assert problem in str(excinfo.value)
+    assert remedy in str(excinfo.value)
 
 
 def test_get_features_includes_stop_comid(httpx_mock):
@@ -622,6 +644,6 @@ def test_search_rejects_a_basin_lookup_by_comid():
     with pytest.raises(ValueError) as excinfo:
         search(find="basin", comid=13294314)
     message = str(excinfo.value)
-    assert "find='basin' cannot be combined with comid" in message
+    assert "find='basin' and comid cannot be combined" in message
     assert "feature_source" in message
     assert "find='flowlines'" in message
