@@ -15,7 +15,6 @@ from json import JSONDecodeError
 from typing import Any, ClassVar, Literal, cast
 
 from dataretrieval import configuration as _configuration
-from dataretrieval._deprecation import REMOVALS, warn_deprecated
 from dataretrieval._querying import _query_with_retry
 from dataretrieval._validation import (
     reject_together,
@@ -119,11 +118,11 @@ def _query_features(
 
 def get_flowlines(
     navigation_mode: str,
+    *,
     distance: int = 5,
     feature_source: str | None = None,
     feature_id: str | None = None,
     comid: int | None = None,
-    stop_comid: int | None = None,
     trim_start: bool = False,
     as_json: bool = False,
 ) -> gpd.GeoDataFrame | dict[str, Any]:
@@ -141,8 +140,6 @@ def get_flowlines(
     feature_id: string, optional, identifier of the feature,
                 required if comid is not provided
     comid: integer, optional, comid, required if feature source is not provided
-    stop_comid: integer, optional, deprecated, has no effect because NLDI does not
-                read it. Use distance to limit a navigation
     trim_start: bool, trim start, default is False
     as_json: bool, optional, return flowlines as JSON if set to True,
              otherwise return as GeoDataFrame, default is False
@@ -168,7 +165,6 @@ def get_flowlines(
         ...     comid=13294314, navigation_mode="UM"
         ... )
     """
-    _warn_stop_comid("get_flowlines", stop_comid)
     navigation_mode = _validate_navigation_mode(navigation_mode)
     _validate_feature_source_comid(feature_source, feature_id, comid)
     if feature_source:
@@ -189,6 +185,7 @@ def get_flowlines(
 def get_basin(
     feature_source: str,
     feature_id: str,
+    *,
     simplified: bool = True,
     split_catchment: bool = False,
     as_json: bool = False,
@@ -241,6 +238,7 @@ def get_basin(
 
 
 def get_features(
+    *,
     data_source: str | None = None,
     navigation_mode: str | None = None,
     distance: int = 50,
@@ -249,7 +247,6 @@ def get_features(
     comid: int | None = None,
     lat: float | None = None,
     long: float | None = None,
-    stop_comid: int | None = None,
     as_json: bool = False,
 ) -> gpd.GeoDataFrame | dict[str, Any]:
     """Get all features along a navigation, either by comid or by feature source.
@@ -269,8 +266,6 @@ def get_features(
     comid: integer, optional, comid, required if feature source is not provided
     lat: float, optional, latitude, if provided, long is also required
     long: float, optional, longitude, if provided, lat is also required
-    stop_comid: integer, optional, deprecated, has no effect because NLDI does not
-                read it. Use distance to limit a navigation
     as_json: bool, optional, return features as JSON if set to True,
              otherwise return as GeoDataFrame, default is False
 
@@ -308,7 +303,7 @@ def get_features(
         >>> # Get features for a latitude: 43.073051 and longitude: -89.401230
         >>> gdf = dataretrieval.nldi.get_features(lat=43.073051, long=-89.401230)
     """
-    _warn_stop_comid("get_features", stop_comid)
+
     url, query_params = _get_features_request(
         data_source=data_source,
         navigation_mode=navigation_mode,
@@ -321,18 +316,6 @@ def get_features(
     )
 
     return _query_features(url, query_params, as_json)
-
-
-def _warn_stop_comid(getter: str, stop_comid: int | None) -> None:
-    """Advise a caller who passes ``stop_comid``, attributed to the caller's line."""
-    if stop_comid is not None:
-        warn_deprecated(
-            f"The 'stop_comid' argument of nldi.{getter}",
-            replacement="'distance' to limit a navigation",
-            removal=REMOVALS["nldi(stop_comid=)"],
-            detail="It has no effect, because the NLDI service does not read it.",
-            stacklevel=3,
-        )
 
 
 def _navigation_request(
@@ -516,6 +499,7 @@ def _search_flowlines(
 
 
 def search(
+    *,
     feature_source: str | None = None,
     feature_id: str | None = None,
     navigation_mode: str | None = None,

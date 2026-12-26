@@ -1,3 +1,4 @@
+import inspect
 import json
 from unittest import mock
 
@@ -6,7 +7,6 @@ from geopandas import GeoDataFrame
 
 import dataretrieval
 import dataretrieval.nldi as nldi
-from dataretrieval._deprecation import REMOVALS
 from dataretrieval.nldi import (
     NLDI_API_BASE_URL,
     _validate_feature_source_comid,
@@ -205,19 +205,14 @@ def test_get_features_rejects_ambiguous_origins(kwargs, problem, remedy):
 
 
 @pytest.mark.parametrize(
-    ("getter", "extra"), [(get_flowlines, {}), (get_features, {"data_source": "WQP"})]
+    "getter",
+    [get_flowlines, get_basin, get_features, get_features_by_data_source, search],
 )
-def test_stop_comid_is_deprecated_and_not_sent(httpx_mock, getter, extra):
-    """The service does not read a stop, so the argument never had an effect."""
-    mock_request_data_sources(httpx_mock)
-    httpx_mock.add_response(json={"features": []})
-
-    with pytest.warns(DeprecationWarning, match="'stop_comid'.*'distance'") as caught:
-        getter(navigation_mode="UM", comid=13294314, stop_comid=13294312, **extra)
-
-    assert REMOVALS["nldi(stop_comid=)"] in str(caught[0].message)
-    assert caught[0].filename == __file__
-    assert "stopComid" not in str(httpx_mock.get_requests()[-1].url)
+def test_only_required_arguments_are_positional(getter):
+    """An optional argument can then be added or removed without shifting the rest."""
+    for name, parameter in inspect.signature(getter).parameters.items():
+        required = parameter.default is parameter.empty
+        assert (parameter.kind is parameter.KEYWORD_ONLY) is not required, name
 
 
 @pytest.mark.parametrize(

@@ -18,7 +18,6 @@ REMOVALS: dict[str, str] = {
     "waterdata.get_cql(service=)": "2027-08-09",
     "wateruse": "2027-08-11",
     "ogc.interruptions": "2027-08-25",
-    "nldi(stop_comid=)": "2027-12-25",
     # Every public name of the setting renamed to target_chunks (ADR 0015): the
     # two context managers, the configuration keyword, and the file key.
     "parallel_chunks": "2027-12-11",
