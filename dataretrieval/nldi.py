@@ -54,6 +54,10 @@ NLDI_API_BASE_URL = "https://api.water.usgs.gov/nldi/linked-data"
 _AVAILABLE_DATA_SOURCES = None
 _CRS = "EPSG:4326"
 _VALID_NAVIGATION_MODES = ("UM", "DM", "UT", "DD")
+#: Kilometers navigated by ``get_features`` and ``search`` when ``distance`` is
+#: omitted. Their signatures default to ``None``, so that a ``distance`` the
+#: query cannot use can be rejected.
+_DEFAULT_DISTANCE = 50
 #: Built from the tuple above, so a mode added there cannot go unmentioned.
 _NAVIGATION_MODES_HINT = f"Pass one of {render_options(_VALID_NAVIGATION_MODES)}."
 #: Shared by the conflict check and the nothing-supplied check, so both
@@ -168,7 +172,7 @@ def get_flowlines(
     """
     navigation_mode = _validate_navigation_mode(navigation_mode)
     _validate_feature_source_comid(feature_source, feature_id, comid)
-    if feature_source:
+    if feature_source is not None:
         _validate_data_source(feature_source, name="feature source")
     url, query_params = _navigation_request(
         feature_source=feature_source,
@@ -242,7 +246,7 @@ def get_basin(
 def get_features(
     data_source: str | None = None,
     navigation_mode: str | None = None,
-    distance: int = 50,
+    distance: int | None = None,
     feature_source: str | None = None,
     feature_id: str | None = None,
     comid: int | None = None,
@@ -251,10 +255,12 @@ def get_features(
     stop_comid: int | None = None,
     as_json: bool = False,
 ) -> gpd.GeoDataFrame | dict[str, Any]:
-    """Get all features along a navigation, either by comid or by feature source.
+    """Get the features along a navigation, one feature, or the flowline at a point.
 
     Features are returned as a GeoDataFrame of point geometries in WGS84
-    lat/long coordinates.
+    lat/long coordinates. With ``lat`` and ``long``, the GeoDataFrame has the
+    flowline at that point instead, whose geometry is a LineString. To navigate
+    from the point, pass that flowline's ``comid`` in a second call.
 
     Parameters
     ----------
@@ -264,9 +270,11 @@ def get_features(
                 required if comid is not provided
     navigation_mode: string, navigation mode, allowed values are 'UM', 'DM', 'UT', 'DD'
     data_source: string, data source
-    distance: int, distance in kilometers, default is 50
+    distance: int, optional, distance in kilometers, default is 50, only with a
+              navigation_mode
     comid: integer, optional, comid, required if feature source is not provided
-    lat: float, optional, latitude, if provided, long is also required
+    lat: float, optional, latitude, if provided, long is also required, and no
+         other argument but as_json can be given
     long: float, optional, longitude, if provided, lat is also required
     stop_comid: integer, optional, stop comid
     as_json: bool, optional, return features as JSON if set to True,
@@ -303,7 +311,7 @@ def get_features(
         ...     data_source="nwissite",
         ...     distance=50,
         ... )
-        >>> # Get features for a latitude: 43.073051 and longitude: -89.401230
+        >>> # Get the flowline at a latitude: 43.073051 and longitude: -89.401230
         >>> gdf = dataretrieval.nldi.get_features(lat=43.073051, long=-89.401230)
     """
 
@@ -347,7 +355,7 @@ def _get_features_request(
     *,
     data_source: str | None,
     navigation_mode: str | None,
-    distance: int,
+    distance: int | None,
     feature_source: str | None,
     feature_id: str | None,
     comid: int | None,
@@ -358,33 +366,41 @@ def _get_features_request(
     """Validate a feature origin and build its NLDI request parameters."""
     require_together(
         {"lat": lat, "long": long},
-        context="to navigate from a point",
+        context="to name a point",
         remedy="Pass both, e.g. lat=43.087, long=-89.509.",
     )
 
     if lat is not None:
-        # The pair is one origin, so it enters the conflict check as one entry.
+        # The service ignores every other argument beside a point, and the caller
+        # would receive one flowline in place of the features asked for.
         reject_together(
             {
                 "lat/long": lat,
                 "comid": comid,
                 "feature_source": feature_source,
                 "feature_id": feature_id,
+                "data_source": data_source,
+                "navigation_mode": navigation_mode,
+                "distance": distance,
             },
-            context="each names a different origin to navigate from",
+            context="a point finds only the flowline there",
             remedy=(
-                "Navigate from a point (lat and long), a comid, or a "
-                "feature_source/feature_id pair -- one origin per call."
+                "Pass lat and long alone to get that flowline. To navigate, pass "
+                "a comid, such as that flowline's, or a feature_source/feature_id "
+                "pair in place of lat and long."
             ),
         )
         return f"{_api_base()}/comid/position", {"coords": f"POINT({long} {lat})"}
 
-    if comid is not None or data_source is not None:
+    if comid is not None or data_source is not None or distance is not None:
         require_argument(
             "navigation_mode",
             navigation_mode,
-            context="when comid or data_source is given",
-            remedy=_NAVIGATION_MODES_HINT,
+            context="when comid, data_source or distance is given",
+            remedy=(
+                f"{_NAVIGATION_MODES_HINT} A navigation also needs a data_source; "
+                "for one feature, pass feature_source and feature_id alone."
+            ),
         )
 
     _validate_feature_source_comid(feature_source, feature_id, comid)
@@ -393,7 +409,7 @@ def _get_features_request(
     if feature_source is not None:
         _validate_data_source(feature_source, name="feature source")
 
-    if not navigation_mode:
+    if navigation_mode is None:
         return f"{_api_base()}/{feature_source}/{feature_id}", {}
 
     # Before the data_source check below: a caller who mistyped the mode should
@@ -418,7 +434,7 @@ def _get_features_request(
         feature_id=feature_id,
         comid=comid,
         navigation_mode=navigation_mode,
-        distance=distance,
+        distance=_DEFAULT_DISTANCE if distance is None else distance,
         tail=data_source,
     )
     if stop_comid is not None:
@@ -486,7 +502,7 @@ def _search_basin(feature_source: str | None, feature_id: str | None) -> dict[st
 def _search_flowlines(
     *,
     navigation_mode: str | None,
-    distance: int,
+    distance: int | None,
     feature_source: str | None,
     feature_id: str | None,
     comid: int | None,
@@ -500,7 +516,7 @@ def _search_flowlines(
     )
     return get_flowlines(
         navigation_mode=navigation_mode,
-        distance=distance,
+        distance=_DEFAULT_DISTANCE if distance is None else distance,
         feature_source=feature_source,
         feature_id=feature_id,
         comid=comid,
@@ -517,9 +533,13 @@ def search(
     comid: int | None = None,
     lat: float | None = None,
     long: float | None = None,
-    distance: int = 50,
+    distance: int | None = None,
 ) -> dict[str, Any]:
     """Search NLDI for the specified feature and return the results as a dict.
+
+    An argument that the search cannot use raises a ``ValueError``: a basin takes
+    only ``feature_source`` and ``feature_id``, and flowlines take no
+    ``data_source``.
 
     Parameters
     ----------
@@ -530,9 +550,12 @@ def search(
     data_source: string, optional, data source
     find: string, search for 'basin', 'flowlines', or 'features', default is 'features'
     comid: int, optional, comid, default is None
-    lat: float, optional, latitude, default is None
+    lat: float, optional, latitude, default is None. With lat and long, the result
+         is the flowline at the point, and no other argument but find='features'
+         can be given
     long: float, optional, longitude, default is None
-    distance: int, optional, distance in kilometers, default is 50
+    distance: int, optional, distance in kilometers, default is 50, only with a
+              navigation_mode
 
     Returns
     -------
@@ -580,43 +603,49 @@ def search(
         >>> search_results = dataretrieval.nldi.search(
         ...     comid=13294314, navigation_mode="UM", find="flowlines"
         ... )
-        >>> # Search for features for latitude: 43.073051 and longitude: -89.401230
+        >>> # Search for the flowline at latitude: 43.073051 and longitude: -89.401230
         >>> search_results = dataretrieval.nldi.search(
         ...     lat=43.073051, long=-89.401230
         ... )
 
     """
-    require_together(
-        {"lat": lat, "long": long},
-        context="to search from a point",
-        remedy="Pass both, e.g. lat=43.087, long=-89.509.",
-    )
-
     find = cast("Literal['basin', 'flowlines', 'features']", find.lower())
     require_one_of(find, ("basin", "flowlines", "features"), name="find")
-    if lat is not None and find != "features":
+    if (lat is not None or long is not None) and find != "features":
         raise ValueError(
-            f"find={find!r} cannot be combined with lat/long -- a point origin "
-            "resolves to features only. Pass find='features' to keep the "
-            "point origin, or drop lat and long and pass the origin "
+            f"find={find!r} cannot be combined with lat/long -- a point finds "
+            "only the flowline there. Pass find='features' with lat and long "
+            "alone to get that flowline, or drop lat and long and pass the origin "
             f"{find} takes: feature_source and feature_id"
             f"{' or comid' if find == 'flowlines' else ''}."
         )
-    if comid is not None and find == "basin":
-        raise ValueError(
-            "find='basin' cannot be combined with comid -- a basin is looked "
-            "up by feature, not by flowline. Pass feature_source and "
-            "feature_id instead, or keep comid and pass find='flowlines' "
-            "or find='features'."
-        )
-
-    if lat is not None:
-        return get_features(lat=lat, long=long, as_json=True)
-
     if find == "basin":
+        reject_together(
+            {
+                "find='basin'": find,
+                "comid": comid,
+                "navigation_mode": navigation_mode,
+                "data_source": data_source,
+                "distance": distance,
+            },
+            context="a basin is the whole area upstream of a feature",
+            remedy=(
+                "Pass feature_source and feature_id alone to get it. To navigate, "
+                "pass a navigation_mode with find='flowlines', or with "
+                "find='features' and a data_source."
+            ),
+        )
         return _search_basin(feature_source, feature_id)
 
     if find == "flowlines":
+        reject_together(
+            {"find='flowlines'": find, "data_source": data_source},
+            context="flowlines are the river itself, not the features of a source",
+            remedy=(
+                "Drop data_source, or pass find='features' to get the features of "
+                "that source along the river."
+            ),
+        )
         return _search_flowlines(
             navigation_mode=navigation_mode,
             distance=distance,
@@ -633,6 +662,8 @@ def search(
         feature_source=feature_source,
         feature_id=feature_id,
         comid=comid,
+        lat=lat,
+        long=long,
         as_json=True,
     )
 

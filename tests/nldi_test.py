@@ -166,22 +166,115 @@ def test_getter_requests_its_url_and_returns_a_frame(
 
 
 @pytest.mark.parametrize(
+    ("getter", "extra"),
+    [
+        (get_features, {"data_source": "nwissite", "navigation_mode": "UM"}),
+        # Refused at its default value too: a caller who passes it expects a navigation.
+        (get_features, {"distance": 50}),
+        (search, {"data_source": "nwissite", "navigation_mode": "UM"}),
+        (search, {"distance": 50}),
+        (search, {"comid": 13294314}),
+        (search, {"feature_source": "WQP", "feature_id": "USGS-054279485"}),
+    ],
+)
+def test_a_point_takes_no_other_argument(httpx_mock, getter, extra):
+    """The service returns the flowline at a point and ignores the rest.
+
+    Each argument was dropped without an error, so a caller asking for the sites
+    upstream of a point received one flowline.
+    """
+    with pytest.raises(ValueError) as excinfo:
+        getter(lat=43.087, long=-89.509, **extra)
+    message = str(excinfo.value)
+    for name in ("lat/long", *extra):
+        assert name in message
+    assert "cannot be combined" in message
+    assert "in place of lat and long" in message
+
+
+_NEEDS_NAVIGATION = (
+    "navigation_mode is required when comid, data_source or distance is given"
+)
+
+
+@pytest.mark.parametrize(
+    ("getter", "extra", "problem"),
+    [
+        (get_features, {"distance": 50}, _NEEDS_NAVIGATION),
+        (search, {"distance": 50}, _NEEDS_NAVIGATION),
+        (
+            search,
+            {"find": "basin", "navigation_mode": "UM"},
+            "find='basin' and navigation_mode cannot be combined",
+        ),
+        (
+            search,
+            {"find": "basin", "data_source": "nwissite"},
+            "find='basin' and data_source cannot be combined",
+        ),
+        (
+            search,
+            {"find": "basin", "distance": 50},
+            "find='basin' and distance cannot be combined",
+        ),
+        (
+            search,
+            {"find": "basin", "comid": 13294314, "distance": 50},
+            "find='basin', comid and distance cannot be combined",
+        ),
+        (
+            search,
+            {
+                "find": "flowlines",
+                "navigation_mode": "UM",
+                "data_source": "nwissite",
+            },
+            "find='flowlines' and data_source cannot be combined",
+        ),
+    ],
+)
+def test_a_query_rejects_an_argument_it_cannot_use(httpx_mock, getter, extra, problem):
+    """The service ignores these too, so the result would not be what was asked for."""
+    with pytest.raises(ValueError, match=problem):
+        getter(feature_source="WQP", feature_id="USGS-054279485", **extra)
+
+
+@pytest.mark.parametrize("point", [{"lat": 43.087, "long": -89.509}, {"long": -89.509}])
+def test_search_offers_a_point_only_with_features(point):
+    """Half a point is the same conflict: completing it would only raise it next."""
+    with pytest.raises(ValueError) as excinfo:
+        search(find="flowlines", **point)
+    message = str(excinfo.value)
+    assert "find='flowlines' cannot be combined with lat/long" in message
+    # The navigation_mode that find='flowlines' needs must be dropped too.
+    assert "Pass find='features' with lat and long alone" in message
+
+
+@pytest.mark.parametrize(
+    ("getter", "kwargs", "problem"),
+    [
+        (get_features, {"comid": 13294314, "navigation_mode": ""}, "navigation_mode"),
+        (
+            get_flowlines,
+            {"navigation_mode": "UM", "feature_source": "", "feature_id": "USGS-1"},
+            "feature source",
+        ),
+    ],
+)
+def test_an_empty_string_is_not_a_missing_argument(httpx_mock, getter, kwargs, problem):
+    """Taken as missing, it was sent as a request for ``/None/None``."""
+    mock_request_data_sources(httpx_mock)
+    with pytest.raises(ValueError, match=f"Invalid {problem}: ''"):
+        getter(**kwargs)
+
+
+@pytest.mark.parametrize(
     ("kwargs", "problem", "remedy"),
     [
         (
             {"lat": 43.087},
             "lat and long must be given together",
             "Pass both, e.g. lat=43.087, long=-89.509.",
-        ),
-        (
-            {"lat": 43.087, "long": -89.509, "comid": 13294314},
-            "lat/long and comid cannot be combined",
-            "one origin per call",
-        ),
-        (
-            {"lat": 43.087, "long": -89.509, "feature_source": "WQP"},
-            "lat/long and feature_source cannot be combined",
-            "one origin per call",
         ),
         (
             {"comid": 13294314},
@@ -245,8 +338,13 @@ def test_get_features_includes_stop_comid(httpx_mock):
             id="flowlines-from-feature",
         ),
         pytest.param(
-            {"comid": 13294314, "navigation_mode": "UM", "find": "flowlines"},
-            "/comid/13294314/navigation/UM/flowlines?distance=50&trimStart=false",
+            {
+                "comid": 13294314,
+                "navigation_mode": "UM",
+                "find": "flowlines",
+                "distance": 7,
+            },
+            "/comid/13294314/navigation/UM/flowlines?distance=7&trimStart=false",
             "nldi_get_flowlines_by_comid.json",
             id="flowlines-from-comid",
         ),
@@ -546,6 +644,6 @@ def test_search_rejects_a_basin_lookup_by_comid():
     with pytest.raises(ValueError) as excinfo:
         search(find="basin", comid=13294314)
     message = str(excinfo.value)
-    assert "find='basin' cannot be combined with comid" in message
+    assert "find='basin' and comid cannot be combined" in message
     assert "feature_source" in message
     assert "find='flowlines'" in message
