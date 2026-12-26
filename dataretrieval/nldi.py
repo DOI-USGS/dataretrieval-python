@@ -15,6 +15,7 @@ from json import JSONDecodeError
 from typing import Any, ClassVar, Literal, cast
 
 from dataretrieval import configuration as _configuration
+from dataretrieval._deprecation import REMOVALS, warn_deprecated
 from dataretrieval._querying import _query_with_retry
 from dataretrieval._validation import (
     reject_together,
@@ -140,7 +141,8 @@ def get_flowlines(
     feature_id: string, optional, identifier of the feature,
                 required if comid is not provided
     comid: integer, optional, comid, required if feature source is not provided
-    stop_comid: integer, optional, stop comid
+    stop_comid: integer, optional, deprecated, has no effect because NLDI does not
+                read it. Use distance to limit a navigation
     trim_start: bool, trim start, default is False
     as_json: bool, optional, return flowlines as JSON if set to True,
              otherwise return as GeoDataFrame, default is False
@@ -166,6 +168,7 @@ def get_flowlines(
         ...     comid=13294314, navigation_mode="UM"
         ... )
     """
+    _warn_stop_comid("get_flowlines", stop_comid)
     navigation_mode = _validate_navigation_mode(navigation_mode)
     _validate_feature_source_comid(feature_source, feature_id, comid)
     if feature_source:
@@ -179,8 +182,6 @@ def get_flowlines(
         tail="flowlines",
     )
     query_params["trimStart"] = str(trim_start).lower()
-    if stop_comid is not None:
-        query_params["stopComid"] = str(stop_comid)
 
     return _query_features(url, query_params, as_json)
 
@@ -268,7 +269,8 @@ def get_features(
     comid: integer, optional, comid, required if feature source is not provided
     lat: float, optional, latitude, if provided, long is also required
     long: float, optional, longitude, if provided, lat is also required
-    stop_comid: integer, optional, stop comid
+    stop_comid: integer, optional, deprecated, has no effect because NLDI does not
+                read it. Use distance to limit a navigation
     as_json: bool, optional, return features as JSON if set to True,
              otherwise return as GeoDataFrame, default is False
 
@@ -306,7 +308,7 @@ def get_features(
         >>> # Get features for a latitude: 43.073051 and longitude: -89.401230
         >>> gdf = dataretrieval.nldi.get_features(lat=43.073051, long=-89.401230)
     """
-
+    _warn_stop_comid("get_features", stop_comid)
     url, query_params = _get_features_request(
         data_source=data_source,
         navigation_mode=navigation_mode,
@@ -316,10 +318,21 @@ def get_features(
         comid=comid,
         lat=lat,
         long=long,
-        stop_comid=stop_comid,
     )
 
     return _query_features(url, query_params, as_json)
+
+
+def _warn_stop_comid(getter: str, stop_comid: int | None) -> None:
+    """Advise a caller who passes ``stop_comid``, attributed to the caller's line."""
+    if stop_comid is not None:
+        warn_deprecated(
+            f"The 'stop_comid' argument of nldi.{getter}",
+            replacement="'distance' to limit a navigation",
+            removal=REMOVALS["nldi(stop_comid=)"],
+            detail="It has no effect, because the NLDI service does not read it.",
+            stacklevel=3,
+        )
 
 
 def _navigation_request(
@@ -334,9 +347,7 @@ def _navigation_request(
     """URL and query params for an NLDI navigation from a validated origin.
 
     The only definition of the navigation path grammar (``{origin}/navigation/
-    {mode}/{tail}``) and its ``distance`` parameter. Callers add the
-    parameters specific to their endpoint (``trimStart``, ``stopComid``)
-    afterwards, so the query string keeps its documented parameter order.
+    {mode}/{tail}``) and its ``distance`` parameter.
     """
     origin = f"{feature_source}/{feature_id}" if feature_source else f"comid/{comid}"
     url = f"{_api_base()}/{origin}/navigation/{navigation_mode}/{tail}"
@@ -353,7 +364,6 @@ def _get_features_request(
     comid: int | None,
     lat: float | None,
     long: float | None,
-    stop_comid: int | None,
 ) -> tuple[str, dict[str, str]]:
     """Validate a feature origin and build its NLDI request parameters."""
     require_together(
@@ -413,7 +423,7 @@ def _get_features_request(
             "For the flowlines themselves call get_flowlines() instead."
         ),
     )
-    url, query_params = _navigation_request(
+    return _navigation_request(
         feature_source=feature_source,
         feature_id=feature_id,
         comid=comid,
@@ -421,9 +431,6 @@ def _get_features_request(
         distance=distance,
         tail=data_source,
     )
-    if stop_comid is not None:
-        query_params["stopComid"] = str(stop_comid)
-    return url, query_params
 
 
 # TODO: This function can cause a timeout error for some data sources;

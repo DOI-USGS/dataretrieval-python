@@ -6,6 +6,7 @@ from geopandas import GeoDataFrame
 
 import dataretrieval
 import dataretrieval.nldi as nldi
+from dataretrieval._deprecation import REMOVALS
 from dataretrieval.nldi import (
     NLDI_API_BASE_URL,
     _validate_feature_source_comid,
@@ -203,25 +204,20 @@ def test_get_features_rejects_ambiguous_origins(kwargs, problem, remedy):
     assert remedy in str(excinfo.value)
 
 
-def test_get_features_includes_stop_comid(httpx_mock):
-    """The extracted request builder preserves optional navigation bounds."""
-    request_url = (
-        f"{NLDI_API_BASE_URL}/comid/13294314/navigation/UM/WQP"
-        "?distance=5&stopComid=13294315"
-    )
+@pytest.mark.parametrize(
+    ("getter", "extra"), [(get_flowlines, {}), (get_features, {"data_source": "WQP"})]
+)
+def test_stop_comid_is_deprecated_and_not_sent(httpx_mock, getter, extra):
+    """The service does not read a stop, so the argument never had an effect."""
     mock_request_data_sources(httpx_mock)
-    mock_request(httpx_mock, request_url, "tests/data/nldi_get_features_by_comid.json")
+    httpx_mock.add_response(json={"features": []})
 
-    result = get_features(
-        comid=13294314,
-        data_source="WQP",
-        navigation_mode="UM",
-        distance=5,
-        stop_comid=13294315,
-        as_json=True,
-    )
+    with pytest.warns(DeprecationWarning, match="'stop_comid'.*'distance'") as caught:
+        getter(navigation_mode="UM", comid=13294314, stop_comid=13294312, **extra)
 
-    assert isinstance(result, dict)
+    assert REMOVALS["nldi(stop_comid=)"] in str(caught[0].message)
+    assert caught[0].filename == __file__
+    assert "stopComid" not in str(httpx_mock.get_requests()[-1].url)
 
 
 @pytest.mark.parametrize(
@@ -520,24 +516,6 @@ def test_a_200_with_a_non_json_body_becomes_an_empty_frame(httpx_mock):
     assert isinstance(gdf, GeoDataFrame)
     assert gdf.empty
     assert gdf.crs is not None  # the CRS is kept on the empty path
-
-
-def test_get_flowlines_forwards_stop_comid(httpx_mock):
-    """``stop_comid`` bounds a navigation and must be included in the query string."""
-    request_url = (
-        f"{NLDI_API_BASE_URL}/comid/13294314/navigation/UM/flowlines"
-        "?distance=50&trimStart=false&stopComid=13294312"
-    )
-    mock_request_data_sources(httpx_mock)
-    mock_request(httpx_mock, request_url, "tests/data/nldi_get_flowlines_by_comid.json")
-
-    gdf = get_flowlines(
-        navigation_mode="UM", comid=13294314, distance=50, stop_comid=13294312
-    )
-
-    assert isinstance(gdf, GeoDataFrame)
-    sent = httpx_mock.get_requests()[-1].url
-    assert "stopComid=13294312" in str(sent)
 
 
 def test_search_rejects_a_basin_lookup_by_comid():
