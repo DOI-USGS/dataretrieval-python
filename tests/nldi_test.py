@@ -197,7 +197,6 @@ def test_get_features_rejects_ambiguous_origins(kwargs, problem, remedy):
     ("getter", "extra"),
     [
         (get_features, {"data_source": "nwissite", "navigation_mode": "UM"}),
-        (get_features, {"stop_comid": 13294315}),
         # Refused at its default value too: a caller who passes it expects a navigation.
         (get_features, {"distance": 50}),
         (search, {"data_source": "nwissite", "navigation_mode": "UM"}),
@@ -219,6 +218,49 @@ def test_a_point_takes_no_other_argument(getter, extra):
         assert name in message
     assert "cannot be combined" in message
     assert "in place of lat and long" in message
+
+
+_NEEDS_NAVIGATION = (
+    "navigation_mode is required when comid, data_source or distance is given"
+)
+
+
+@pytest.mark.parametrize(
+    ("getter", "extra", "problem"),
+    [
+        (get_features, {"distance": 50}, _NEEDS_NAVIGATION),
+        (search, {"distance": 50}, _NEEDS_NAVIGATION),
+        (
+            search,
+            {"find": "basin", "navigation_mode": "UM"},
+            "find='basin' and navigation_mode cannot be combined",
+        ),
+        (
+            search,
+            {"find": "basin", "data_source": "nwissite"},
+            "find='basin' and data_source cannot be combined",
+        ),
+        (
+            search,
+            {"find": "basin", "distance": 50},
+            "find='basin' and distance cannot be combined",
+        ),
+        (
+            search,
+            {
+                "find": "flowlines",
+                "navigation_mode": "UM",
+                "data_source": "nwissite",
+            },
+            "find='flowlines' and data_source cannot be combined",
+        ),
+    ],
+)
+def test_a_query_rejects_an_argument_it_cannot_use(getter, extra, problem):
+    """The service ignores these too, so the result was not what was asked for:
+    ``distance=5`` with one feature returned that feature, not what is near it."""
+    with pytest.raises(ValueError, match=problem):
+        getter(feature_source="WQP", feature_id="USGS-054279485", **extra)
 
 
 @pytest.mark.parametrize("point", [{"lat": 43.087, "long": -89.509}, {"long": -89.509}])

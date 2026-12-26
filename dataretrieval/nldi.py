@@ -270,7 +270,8 @@ def get_features(
                 required if comid is not provided
     navigation_mode: string, navigation mode, allowed values are 'UM', 'DM', 'UT', 'DD'
     data_source: string, data source
-    distance: int, optional, distance in kilometers, default is 50
+    distance: int, optional, distance in kilometers, default is 50, only with a
+              navigation_mode
     comid: integer, optional, comid, required if feature source is not provided
     lat: float, optional, latitude, if provided, long is also required, and no
          other argument but as_json can be given
@@ -381,7 +382,6 @@ def _get_features_request(
                 "data_source": data_source,
                 "navigation_mode": navigation_mode,
                 "distance": distance,
-                "stop_comid": stop_comid,
             },
             context="a point finds only the flowline there",
             remedy=(
@@ -392,11 +392,11 @@ def _get_features_request(
         )
         return f"{_api_base()}/comid/position", {"coords": f"POINT({long} {lat})"}
 
-    if comid is not None or data_source is not None:
+    if comid is not None or data_source is not None or distance is not None:
         require_argument(
             "navigation_mode",
             navigation_mode,
-            context="when comid or data_source is given",
+            context="when comid, data_source or distance is given",
             remedy=_NAVIGATION_MODES_HINT,
         )
 
@@ -534,6 +534,10 @@ def search(
 ) -> dict[str, Any]:
     """Search NLDI for the specified feature and return the results as a dict.
 
+    An argument that the search cannot use raises a ``ValueError``: a basin takes
+    only ``feature_source`` and ``feature_id``, and flowlines take no
+    ``data_source``.
+
     Parameters
     ----------
     feature_source: string, name of the feature source
@@ -620,9 +624,30 @@ def search(
         )
 
     if find == "basin":
+        reject_together(
+            {
+                "find='basin'": find,
+                "navigation_mode": navigation_mode,
+                "data_source": data_source,
+                "distance": distance,
+            },
+            context="a basin is the whole area upstream of the feature",
+            remedy=(
+                "Pass feature_source and feature_id alone to get it. To navigate, "
+                "pass find='flowlines' or find='features'."
+            ),
+        )
         return _search_basin(feature_source, feature_id)
 
     if find == "flowlines":
+        reject_together(
+            {"find='flowlines'": find, "data_source": data_source},
+            context="flowlines are the river itself, not the features of a source",
+            remedy=(
+                "Drop data_source, or pass find='features' to get the features of "
+                "that source along the river."
+            ),
+        )
         return _search_flowlines(
             navigation_mode=navigation_mode,
             distance=distance,
