@@ -260,7 +260,8 @@ def get_features(
     Features are returned as a GeoDataFrame of point geometries in WGS84
     lat/long coordinates. With ``lat`` and ``long``, the GeoDataFrame has the
     flowline at that point instead, whose geometry is a LineString. To navigate
-    from the point, pass that flowline's ``comid`` in a second call.
+    from the point, get that flowline first, then call this function again with the
+    flowline's ``comid`` as the origin.
 
     Parameters
     ----------
@@ -383,7 +384,7 @@ def _get_features_request(
                 "navigation_mode": navigation_mode,
                 "distance": distance,
             },
-            context="a point finds only the flowline there",
+            context="a point returns only the flowline there",
             remedy=(
                 "Pass lat and long alone to get that flowline. To navigate, pass "
                 "a comid, such as that flowline's, or a feature_source/feature_id "
@@ -613,8 +614,8 @@ def search(
     require_one_of(find, ("basin", "flowlines", "features"), name="find")
     if (lat is not None or long is not None) and find != "features":
         raise ValueError(
-            f"find={find!r} cannot be combined with lat/long -- a point finds "
-            "only the flowline there. Pass find='features' with lat and long "
+            f"find={find!r} cannot be combined with lat/long -- a point "
+            "returns only the flowline there. Pass find='features' with lat and long "
             "alone to get that flowline, or drop lat and long and pass the origin "
             f"{find} takes: feature_source and feature_id"
             f"{' or comid' if find == 'flowlines' else ''}."
@@ -630,8 +631,8 @@ def search(
             },
             context="a basin is the whole area upstream of a feature",
             remedy=(
-                "Pass feature_source and feature_id alone to get it. To navigate, "
-                "pass a navigation_mode with find='flowlines', or with "
+                "Pass feature_source and feature_id alone to return the basin. To "
+                "navigate, pass a navigation_mode with find='flowlines', or with "
                 "find='features' and a data_source."
             ),
         )
