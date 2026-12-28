@@ -6,14 +6,14 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dataretrieval.waterdata &mdash; dataretrieval 0.1.dev1+gb65bb51bb documentation</title>
+  <title>dataretrieval.waterdata &mdash; dataretrieval 0.1.dev1+g3ff4580b7 documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=9f6f9c82"></script>
+      <script src="../_static/documentation_options.js?v=133164d3"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -2043,8 +2043,10 @@ collection supports.</p></li>
 <p>Builds one bracketed <code class="docutils literal notranslate"><span class="pre">(time</span> <span class="pre">&gt;=</span> <span class="pre">t-window</span> <span class="pre">AND</span> <span class="pre">time</span> <span class="pre">&lt;=</span> <span class="pre">t+window)</span></code> clause
 per target, joins them as a top-level CQL <code class="docutils literal notranslate"><span class="pre">OR</span></code> filter, and lets
 <code class="docutils literal notranslate"><span class="pre">get_continuous</span></code> (with its auto-chunking) fetch every observation
-that falls in any window. Then, per <code class="docutils literal notranslate"><span class="pre">(monitoring_location_id,</span> <span class="pre">target)</span></code>
-pair, picks the single observation with the smallest <code class="docutils literal notranslate"><span class="pre">|time</span> <span class="pre">-</span> <span class="pre">target|</span></code>.</p>
+that falls in any window. Then, per <code class="docutils literal notranslate"><span class="pre">(time_series_id,</span> <span class="pre">target)</span></code> pair,
+picks the single observation with the smallest <code class="docutils literal notranslate"><span class="pre">|time</span> <span class="pre">-</span> <span class="pre">target|</span></code>. Each
+parameter at a monitoring location is a time series of its own, and one
+parameter can have several, such as the stage at two points on a stream.</p>
 <p>The USGS continuous endpoint matches <code class="docutils literal notranslate"><span class="pre">time</span></code> parameters exactly, with
 no tolerance, and it does not implement <code class="docutils literal notranslate"><span class="pre">sortby</span></code> for arbitrary fields;
 this function finds the reading nearest each of many timestamps in one
@@ -2088,15 +2090,15 @@ the target, since no real observation exists at the midpoint.</p></li>
 <li><p><strong>**kwargs</strong> – Additional keyword arguments forwarded to <code class="docutils literal notranslate"><span class="pre">get_continuous</span></code> (e.g.
 <code class="docutils literal notranslate"><span class="pre">statistic_id</span></code>, <code class="docutils literal notranslate"><span class="pre">approval_status</span></code>, <code class="docutils literal notranslate"><span class="pre">properties</span></code>). Passing <code class="docutils literal notranslate"><span class="pre">time</span></code>,
 <code class="docutils literal notranslate"><span class="pre">filter</span></code>, or <code class="docutils literal notranslate"><span class="pre">filter_lang</span></code> raises <code class="docutils literal notranslate"><span class="pre">TypeError</span></code>, because this function
-builds those itself. A caller-provided <code class="docutils literal notranslate"><span class="pre">properties</span></code> list has <code class="docutils literal notranslate"><span class="pre">time</span></code> and
-<code class="docutils literal notranslate"><span class="pre">monitoring_location_id</span></code> added when either is omitted: the match is computed
-against the first and grouped by the second, so the returned frame includes both
-columns even when they were not requested.</p></li>
+builds those itself. A caller-provided <code class="docutils literal notranslate"><span class="pre">properties</span></code> list has <code class="docutils literal notranslate"><span class="pre">time</span></code>,
+<code class="docutils literal notranslate"><span class="pre">monitoring_location_id</span></code>, and <code class="docutils literal notranslate"><span class="pre">time_series_id</span></code> added when any is omitted, so
+the returned frame includes them even when they were not requested: the match is
+computed against <code class="docutils literal notranslate"><span class="pre">time</span></code> for each <code class="docutils literal notranslate"><span class="pre">time_series_id</span></code>.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><p><ul class="simple">
-<li><p><strong>df</strong> (<code class="docutils literal notranslate"><span class="pre">pandas.DataFrame</span></code>) – One row per <code class="docutils literal notranslate"><span class="pre">(target,</span> <span class="pre">monitoring_location_id)</span></code> combination that
+<li><p><strong>df</strong> (<code class="docutils literal notranslate"><span class="pre">pandas.DataFrame</span></code>) – One row per <code class="docutils literal notranslate"><span class="pre">(target,</span> <span class="pre">time_series_id)</span></code> combination that
 had at least one observation in its window. Rows are augmented
 with a <code class="docutils literal notranslate"><span class="pre">target_time</span></code> column indicating which target they
 correspond to. Targets with no observations in their window are

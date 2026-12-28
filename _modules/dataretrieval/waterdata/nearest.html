@@ -5,14 +5,14 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dataretrieval.waterdata.nearest &mdash; dataretrieval 0.1.dev1+gb65bb51bb documentation</title>
+  <title>dataretrieval.waterdata.nearest &mdash; dataretrieval 0.1.dev1+g3ff4580b7 documentation</title>
       <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../../_static/documentation_options.js?v=9f6f9c82"></script>
+      <script src="../../../_static/documentation_options.js?v=133164d3"></script>
       <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -102,6 +102,10 @@
 
 <span class="n">OnTie</span> <span class="o">=</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">"first"</span><span class="p">,</span> <span class="s2">"last"</span><span class="p">,</span> <span class="s2">"mean"</span><span class="p">]</span>
 <span class="n">_VALID_ON_TIE</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">OnTie</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="n">get_args</span><span class="p">(</span><span class="n">OnTie</span><span class="p">)</span>
+
+<span class="c1"># The match needs ``time`` and is made within each ``time_series_id``; the location</span>
+<span class="c1"># says where a row is from.</span>
+<span class="n">_REQUIRED_COLUMNS</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"time"</span><span class="p">,</span> <span class="s2">"monitoring_location_id"</span><span class="p">,</span> <span class="s2">"time_series_id"</span><span class="p">)</span>
 
 <span class="c1"># ``pandas.api.types.infer_dtype`` results that ``pandas.to_datetime`` would</span>
 <span class="c1"># accept and read as epoch nanoseconds.</span>
@@ -200,8 +204,10 @@
 <span class="sd">    Builds one bracketed ``(time &gt;= t-window AND time &lt;= t+window)`` clause</span>
 <span class="sd">    per target, joins them as a top-level CQL ``OR`` filter, and lets</span>
 <span class="sd">    ``get_continuous`` (with its auto-chunking) fetch every observation</span>
-<span class="sd">    that falls in any window. Then, per ``(monitoring_location_id, target)``</span>
-<span class="sd">    pair, picks the single observation with the smallest ``|time - target|``.</span>
+<span class="sd">    that falls in any window. Then, per ``(time_series_id, target)`` pair,</span>
+<span class="sd">    picks the single observation with the smallest ``|time - target|``. Each</span>
+<span class="sd">    parameter at a monitoring location is a time series of its own, and one</span>
+<span class="sd">    parameter can have several, such as the stage at two points on a stream.</span>
 
 <span class="sd">    The USGS continuous endpoint matches ``time`` parameters exactly, with</span>
 <span class="sd">    no tolerance, and it does not implement ``sortby`` for arbitrary fields;</span>
@@ -252,15 +258,15 @@
 <span class="sd">        Additional keyword arguments forwarded to ``get_continuous`` (e.g.</span>
 <span class="sd">        ``statistic_id``, ``approval_status``, ``properties``). Passing ``time``,</span>
 <span class="sd">        ``filter``, or ``filter_lang`` raises ``TypeError``, because this function</span>
-<span class="sd">        builds those itself. A caller-provided ``properties`` list has ``time`` and</span>
-<span class="sd">        ``monitoring_location_id`` added when either is omitted: the match is computed</span>
-<span class="sd">        against the first and grouped by the second, so the returned frame includes both</span>
-<span class="sd">        columns even when they were not requested.</span>
+<span class="sd">        builds those itself. A caller-provided ``properties`` list has ``time``,</span>
+<span class="sd">        ``monitoring_location_id``, and ``time_series_id`` added when any is omitted, so</span>
+<span class="sd">        the returned frame includes them even when they were not requested: the match is</span>
+<span class="sd">        computed against ``time`` for each ``time_series_id``.</span>
 
 <span class="sd">    Returns</span>
 <span class="sd">    -------</span>
 <span class="sd">    df : ``pandas.DataFrame``</span>
-<span class="sd">        One row per ``(target, monitoring_location_id)`` combination that</span>
+<span class="sd">        One row per ``(target, time_series_id)`` combination that</span>
 <span class="sd">        had at least one observation in its window. Rows are augmented</span>
 <span class="sd">        with a ``target_time`` column indicating which target they</span>
 <span class="sd">        correspond to. Targets with no observations in their window are</span>
@@ -351,17 +357,12 @@
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_with_required_properties</span><span class="p">(</span><span class="n">kwargs</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
-<span class="w">    </span><span class="sd">"""Add columns needed for matching to an explicit ``properties`` list.</span>
-
-<span class="sd">    ``time`` is what the match is computed against and</span>
-<span class="sd">    ``monitoring_location_id`` is what it groups by. Omitting either can collapse</span>
-<span class="sd">    observations from different sites into one row per target.</span>
-<span class="sd">    """</span>
+<span class="w">    </span><span class="sd">"""Add the ``_REQUIRED_COLUMNS`` that an explicit ``properties`` list lacks."""</span>
     <span class="n">properties</span> <span class="o">=</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"properties"</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">properties</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">kwargs</span>
     <span class="n">names</span> <span class="o">=</span> <span class="p">[</span><span class="n">properties</span><span class="p">]</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">properties</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">else</span> <span class="nb">list</span><span class="p">(</span><span class="n">properties</span><span class="p">)</span>
-    <span class="n">missing</span> <span class="o">=</span> <span class="p">[</span><span class="n">c</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"time"</span><span class="p">,</span> <span class="s2">"monitoring_location_id"</span><span class="p">)</span> <span class="k">if</span> <span class="n">c</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">names</span><span class="p">]</span>
+    <span class="n">missing</span> <span class="o">=</span> <span class="p">[</span><span class="n">c</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">_REQUIRED_COLUMNS</span> <span class="k">if</span> <span class="n">c</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">names</span><span class="p">]</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">missing</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">kwargs</span>
     <span class="k">return</span> <span class="p">{</span><span class="o">**</span><span class="n">kwargs</span><span class="p">,</span> <span class="s2">"properties"</span><span class="p">:</span> <span class="n">names</span> <span class="o">+</span> <span class="n">missing</span><span class="p">}</span>
@@ -377,8 +378,7 @@
     <span class="k">if</span> <span class="n">df</span><span class="o">.</span><span class="n">empty</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">_empty_nearest_result</span><span class="p">(</span><span class="n">df</span><span class="p">)</span>
 
-    <span class="n">required</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"time"</span><span class="p">,</span> <span class="s2">"monitoring_location_id"</span><span class="p">)</span>
-    <span class="n">missing</span> <span class="o">=</span> <span class="p">[</span><span class="n">name</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">required</span> <span class="k">if</span> <span class="n">name</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">df</span><span class="o">.</span><span class="n">columns</span><span class="p">]</span>
+    <span class="n">missing</span> <span class="o">=</span> <span class="p">[</span><span class="n">name</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">_REQUIRED_COLUMNS</span> <span class="k">if</span> <span class="n">name</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">df</span><span class="o">.</span><span class="n">columns</span><span class="p">]</span>
     <span class="k">if</span> <span class="n">missing</span><span class="p">:</span>
         <span class="n">names</span> <span class="o">=</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">repr</span><span class="p">(</span><span class="n">name</span><span class="p">)</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">missing</span><span class="p">)</span>
         <span class="k">raise</span> <span class="n">DataRetrievalError</span><span class="p">(</span>
@@ -388,13 +388,16 @@
         <span class="p">)</span>
 
     <span class="n">df</span> <span class="o">=</span> <span class="n">df</span><span class="o">.</span><span class="n">assign</span><span class="p">(</span><span class="n">time</span><span class="o">=</span><span class="n">pd</span><span class="o">.</span><span class="n">to_datetime</span><span class="p">(</span><span class="n">df</span><span class="p">[</span><span class="s2">"time"</span><span class="p">],</span> <span class="n">utc</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
-    <span class="n">site_groups</span> <span class="o">=</span> <span class="n">df</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="s2">"monitoring_location_id"</span><span class="p">,</span> <span class="n">sort</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+    <span class="c1"># ``dropna=False`` keeps rows whose series ID is null; the location separates them.</span>
+    <span class="n">series_groups</span> <span class="o">=</span> <span class="n">df</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span>
+        <span class="p">[</span><span class="s2">"monitoring_location_id"</span><span class="p">,</span> <span class="s2">"time_series_id"</span><span class="p">],</span> <span class="n">sort</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">dropna</span><span class="o">=</span><span class="kc">False</span>
+    <span class="p">)</span>
 
     <span class="n">selected</span> <span class="o">=</span> <span class="p">[</span>
         <span class="n">row</span>
-        <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">site_df</span> <span class="ow">in</span> <span class="n">site_groups</span>
+        <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">series_df</span> <span class="ow">in</span> <span class="n">series_groups</span>
         <span class="k">for</span> <span class="n">target</span> <span class="ow">in</span> <span class="n">targets</span>
-        <span class="k">if</span> <span class="p">(</span><span class="n">row</span> <span class="o">:=</span> <span class="n">_pick_nearest_row</span><span class="p">(</span><span class="n">site_df</span><span class="p">,</span> <span class="n">target</span><span class="p">,</span> <span class="n">window_td</span><span class="p">,</span> <span class="n">on_tie</span><span class="p">))</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+        <span class="k">if</span> <span class="p">(</span><span class="n">row</span> <span class="o">:=</span> <span class="n">_pick_nearest_row</span><span class="p">(</span><span class="n">series_df</span><span class="p">,</span> <span class="n">target</span><span class="p">,</span> <span class="n">window_td</span><span class="p">,</span> <span class="n">on_tie</span><span class="p">))</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
     <span class="p">]</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">selected</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">_empty_nearest_result</span><span class="p">(</span><span class="n">df</span><span class="p">)</span>
@@ -549,7 +552,7 @@
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_pick_nearest_row</span><span class="p">(</span>
-    <span class="n">site_df</span><span class="p">:</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">,</span>
+    <span class="n">series_df</span><span class="p">:</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">,</span>
     <span class="n">target</span><span class="p">:</span> <span class="n">pd</span><span class="o">.</span><span class="n">Timestamp</span><span class="p">,</span>
     <span class="n">window_td</span><span class="p">:</span> <span class="n">pd</span><span class="o">.</span><span class="n">Timedelta</span><span class="p">,</span>
     <span class="n">on_tie</span><span class="p">:</span> <span class="n">OnTie</span><span class="p">,</span>
@@ -560,9 +563,9 @@
 <span class="sd">    The returned row includes a ``target_time`` column identifying which</span>
 <span class="sd">    target it was selected for.</span>
 <span class="sd">    """</span>
-    <span class="n">in_window</span> <span class="o">=</span> <span class="n">site_df</span><span class="p">[</span>
-        <span class="p">(</span><span class="n">site_df</span><span class="p">[</span><span class="s2">"time"</span><span class="p">]</span> <span class="o">&gt;=</span> <span class="n">target</span> <span class="o">-</span> <span class="n">window_td</span><span class="p">)</span>
-        <span class="o">&amp;</span> <span class="p">(</span><span class="n">site_df</span><span class="p">[</span><span class="s2">"time"</span><span class="p">]</span> <span class="o">&lt;=</span> <span class="n">target</span> <span class="o">+</span> <span class="n">window_td</span><span class="p">)</span>
+    <span class="n">in_window</span> <span class="o">=</span> <span class="n">series_df</span><span class="p">[</span>
+        <span class="p">(</span><span class="n">series_df</span><span class="p">[</span><span class="s2">"time"</span><span class="p">]</span> <span class="o">&gt;=</span> <span class="n">target</span> <span class="o">-</span> <span class="n">window_td</span><span class="p">)</span>
+        <span class="o">&amp;</span> <span class="p">(</span><span class="n">series_df</span><span class="p">[</span><span class="s2">"time"</span><span class="p">]</span> <span class="o">&lt;=</span> <span class="n">target</span> <span class="o">+</span> <span class="n">window_td</span><span class="p">)</span>
     <span class="p">]</span>
     <span class="k">if</span> <span class="n">in_window</span><span class="o">.</span><span class="n">empty</span><span class="p">:</span>
         <span class="k">return</span> <span class="kc">None</span>
