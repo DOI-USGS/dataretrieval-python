@@ -32,6 +32,20 @@ from dataretrieval.waterdata.endpoints import statistics_api_url
 
 __all__ = ["get_data"]
 
+# The columns that identify a statistic and hold its value. The service sends more
+# with each statistic.
+_STATISTIC_COLUMNS = [
+    "monitoring_location_id",
+    "parameter_code",
+    "unit_of_measure",
+    "parent_time_series_id",
+    "parent_statistic_id",
+    "parent_statistic_name",
+    "computation_id",
+    "computation",
+    "value",
+]
+
 
 def _handle_nesting(
     body: dict[str, Any],
@@ -53,7 +67,8 @@ def _handle_nesting(
     Returns
     -------
     pd.DataFrame
-        A DataFrame containing the flattened statistical data.
+        A DataFrame containing the flattened statistical data. A location
+        without statistics has one row, whose statistics columns are missing.
 
     Notes
     -----
@@ -89,6 +104,9 @@ def _handle_nesting(
         meta_prefix="",
         errors="ignore",
     )
+    if dat.empty:
+        # No location has statistics, so there is no record to name the columns.
+        dat = pd.DataFrame(columns=_STATISTIC_COLUMNS)
     dat.columns = dat.columns.str.split(".").str[-1]
 
     return df.merge(dat, on="monitoring_location_id", how="left")
