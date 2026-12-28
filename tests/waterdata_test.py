@@ -15,6 +15,7 @@ from pandas import DataFrame
 
 import dataretrieval
 from dataretrieval import configuration
+from dataretrieval.ogc import engine
 from dataretrieval.ogc.policy import OgcDialect
 from dataretrieval.ogc.requests import (
     _check_monitoring_location_id,
@@ -964,6 +965,80 @@ def test_get_daily_empty_no_geometry(httpx_mock):
     assert type(df) is DataFrame
     assert "geometry" not in df.columns
     assert {"monitoring_location_id", "value"}.issubset(df.columns)
+
+
+def _with_and_without_rows(httpx_mock, getter, collection, **kwargs):
+    """One query's result with rows, then its result with none.
+
+    The mocked schema lists ``geometry`` first, then the properties in the order
+    of the records, then ``id``.
+    """
+    body = _fixture(collection)
+    names = ["geometry", *body["features"][0]["properties"], "id"]
+    httpx_mock.add_response(
+        method="GET",
+        url=_schema_url(collection),
+        json={"properties": {name: {} for name in names}},
+    )
+    _mock_items(httpx_mock, collection, body=body)
+    _mock_items(httpx_mock, collection, body={"features": [], "links": []})
+
+    with_rows, _ = getter(**kwargs)
+    empty, _ = getter(**kwargs)
+    assert len(with_rows) == 2 and empty.empty
+    return with_rows, empty
+
+
+@pytest.mark.parametrize(
+    ("getter", "collection"),
+    [(get_daily, "daily"), (get_monitoring_locations, "monitoring-locations")],
+)
+def test_empty_result_without_geopandas_has_the_same_column_order(
+    httpx_mock, monkeypatch, getter, collection
+):
+    """Without geopandas, ``geometry`` follows the properties whether or not the
+    result has rows, although the schema lists it first."""
+    monkeypatch.setattr(engine, "GEOPANDAS", False)
+
+    with_rows, empty = _with_and_without_rows(httpx_mock, getter, collection)
+
+    assert type(empty) is DataFrame
+    assert with_rows.columns[0] != "geometry"
+    assert list(empty.columns) == list(with_rows.columns)
+
+
+@pytest.mark.skipif(not engine.GEOPANDAS, reason="requires geopandas")
+def test_empty_result_with_geopandas_has_geometry_first(httpx_mock):
+    """With geopandas, ``geometry`` is first whether or not the result has rows."""
+    with_rows, empty = _with_and_without_rows(httpx_mock, get_daily, "daily")
+
+    assert with_rows.columns[0] == "geometry"
+    assert list(empty.columns) == list(with_rows.columns)
+
+
+@pytest.mark.parametrize(
+    "geopandas",
+    [
+        pytest.param(
+            True,
+            marks=pytest.mark.skipif(not engine.GEOPANDAS, reason="requires geopandas"),
+        ),
+        False,
+    ],
+)
+def test_empty_result_keeps_the_order_of_explicit_properties(
+    httpx_mock, monkeypatch, geopandas
+):
+    """A caller that names ``geometry`` in ``properties`` gets it in that position."""
+    monkeypatch.setattr(engine, "GEOPANDAS", geopandas)
+    requested = ["value", "geometry", "daily_id", "time"]
+
+    with_rows, empty = _with_and_without_rows(
+        httpx_mock, get_daily, "daily", properties=requested
+    )
+
+    assert list(with_rows.columns) == requested
+    assert list(empty.columns) == requested
 
 
 def test_get_continuous(httpx_mock):
