@@ -56,13 +56,12 @@ def format_datetime(
     Returns
     -------
     df: ``pandas.DataFrame``
-        The data frame with a formatted 'datetime' column.
+        ``df`` itself, with a UTC 'datetime' column added. Its other columns
+        are unchanged.
 
     """
-    df[tz_field] = df[tz_field].map(tz)
-
     df["datetime"] = pd.to_datetime(
-        df[date_field] + " " + df[time_field] + " " + df[tz_field],
+        df[date_field] + " " + df[time_field] + " " + df[tz_field].map(tz),
         format="mixed",
         utc=True,
     )
