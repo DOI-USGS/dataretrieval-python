@@ -6,14 +6,14 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dataretrieval.waterdata &mdash; dataretrieval 0.1.dev1+g6dd3797b9 documentation</title>
+  <title>dataretrieval.waterdata &mdash; dataretrieval 0.1.dev1+g624c3219f documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=02842de1"></script>
+      <script src="../_static/documentation_options.js?v=f377da74"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -78,6 +78,7 @@
 <li class="toctree-l3"><a class="reference internal" href="#dataretrieval.waterdata.get_field_measurements_metadata"><code class="docutils literal notranslate"><span class="pre">get_field_measurements_metadata()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#dataretrieval.waterdata.get_latest_continuous"><code class="docutils literal notranslate"><span class="pre">get_latest_continuous()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#dataretrieval.waterdata.get_latest_daily"><code class="docutils literal notranslate"><span class="pre">get_latest_daily()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#dataretrieval.waterdata.get_latest_field_measurements"><code class="docutils literal notranslate"><span class="pre">get_latest_field_measurements()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#dataretrieval.waterdata.get_monitoring_locations"><code class="docutils literal notranslate"><span class="pre">get_monitoring_locations()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#dataretrieval.waterdata.get_nearest_continuous"><code class="docutils literal notranslate"><span class="pre">get_nearest_continuous()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#dataretrieval.waterdata.get_peaks"><code class="docutils literal notranslate"><span class="pre">get_peaks()</span></code></a></li>
@@ -1811,6 +1812,200 @@ collection supports.</p></li>
 <span class="gp">&gt;&gt;&gt; </span><span class="c1"># Get most recent daily measurements for two sites</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">df</span><span class="p">,</span> <span class="n">md</span> <span class="o">=</span> <span class="n">dataretrieval</span><span class="o">.</span><span class="n">waterdata</span><span class="o">.</span><span class="n">get_latest_daily</span><span class="p">(</span>
 <span class="gp">... </span>    <span class="n">monitoring_location_id</span><span class="o">=</span><span class="p">[</span><span class="s2">"USGS-05114000"</span><span class="p">,</span> <span class="s2">"USGS-09423350"</span><span class="p">]</span>
+<span class="gp">... </span><span class="p">)</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="dataretrieval.waterdata.get_latest_field_measurements">
+<span class="sig-prename descclassname"><span class="pre">dataretrieval.waterdata.</span></span><span class="sig-name descname"><span class="pre">get_latest_field_measurements</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">monitoring_location_id</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Iterable</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">parameter_code</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Iterable</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">observing_procedure_code</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Iterable</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">properties</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Iterable</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">field_visit_id</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Iterable</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">approval_status</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Iterable</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">unit_of_measure</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Iterable</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">qualifier</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Iterable</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">value</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Iterable</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">last_modified</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Iterable</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">observing_procedure</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Iterable</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">vertical_datum</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Iterable</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">measuring_agency</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Iterable</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">skip_geometry</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">time</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Iterable</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bbox</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">float</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">limit</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">filter</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">filter_lang</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">FILTER_LANG</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">convert_type</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_rows</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">control_condition</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Iterable</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">day</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">field_measurements_series_id</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Iterable</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">measurement_rated</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Iterable</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">month</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">time_of_day</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Iterable</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">year</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sublocation_identifier</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Iterable</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">queryables</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">pd.DataFrame</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="utils.html#dataretrieval.utils.BaseMetadata" title="dataretrieval.utils.BaseMetadata"><span class="pre">BaseMetadata</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../_modules/dataretrieval/waterdata/measurements.html#get_latest_field_measurements"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#dataretrieval.waterdata.get_latest_field_measurements" title="Link to this definition"></a></dt>
+<dd><p>Get the most recent field measurement of each series.</p>
+<p>This endpoint returns one row per collection series: the set of field
+measurements at one monitoring location for a single parameter code using a
+single reading type, so a location can have several rows for a parameter. A
+series that has ended keeps its last value; check <code class="docutils literal notranslate"><span class="pre">time</span></code>. See
+<a class="reference internal" href="#dataretrieval.waterdata.get_field_measurements" title="dataretrieval.waterdata.get_field_measurements"><code class="xref py py-func docutils literal notranslate"><span class="pre">get_field_measurements()</span></code></a> for the measurements themselves.</p>
+<p>The <code class="docutils literal notranslate"><span class="pre">latest_field_measurement_id</span></code> of a row is not the
+<code class="docutils literal notranslate"><span class="pre">field_measurement_id</span></code> that <a class="reference internal" href="#dataretrieval.waterdata.get_field_measurements" title="dataretrieval.waterdata.get_field_measurements"><code class="xref py py-func docutils literal notranslate"><span class="pre">get_field_measurements()</span></code></a> returns for the
+same measurement.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>monitoring_location_id</strong> (<em>string</em><em> or </em><em>iterable</em><em> of </em><em>strings</em><em>, </em><em>optional</em>) – A unique identifier representing a single monitoring location,
+corresponding to the id field in the monitoring-locations endpoint. IDs
+combine the agency code of the agency responsible for the monitoring
+location (e.g. USGS) with the location’s ID number (e.g. 02238500),
+separated by a hyphen (e.g. USGS-02238500).</p></li>
+<li><p><strong>parameter_code</strong> (<em>string</em><em> or </em><em>iterable</em><em> of </em><em>strings</em><em>, </em><em>optional</em>) – A 5-digit code identifying the constituent measured and the units of
+measure. A complete list of parameter codes and associated groupings is
+available at <a class="reference external" href="https://help.waterdata.usgs.gov/codes-and-parameters/parameters">https://help.waterdata.usgs.gov/codes-and-parameters/parameters</a>.</p></li>
+<li><p><strong>observing_procedure_code</strong> (<em>string</em><em> or </em><em>iterable</em><em> of </em><em>strings</em><em>, </em><em>optional</em>) – A short code corresponding to the observing procedure for the field
+measurement.</p></li>
+<li><p><strong>control_condition</strong> (<em>string</em><em> or </em><em>iterable</em><em> of </em><em>strings</em><em>, </em><em>optional</em>) – The state of the control feature at the time of observation.</p></li>
+<li><p><strong>day</strong> (<em>integer</em><em> or </em><em>list</em><em> of </em><em>integers</em><em>, </em><em>optional</em>) – The day of the month the field measurement was taken. If null, the day is
+unknown.</p></li>
+<li><p><strong>field_measurements_series_id</strong> (<em>string</em><em> or </em><em>iterable</em><em> of </em><em>strings</em><em>, </em><em>optional</em>) – A unique identifier representing a single collection series, corresponding to
+the id field in the field-measurements-metadata endpoint. A collection series
+is the set of field measurements at one monitoring location for a single
+parameter code using a single reading type.</p></li>
+<li><p><strong>measurement_rated</strong> (<em>string</em><em> or </em><em>iterable</em><em> of </em><em>strings</em><em>, </em><em>optional</em>) – A qualitative estimate of the quality of a measurement.</p></li>
+<li><p><strong>month</strong> (<em>integer</em><em> or </em><em>list</em><em> of </em><em>integers</em><em>, </em><em>optional</em>) – The calendar month the field measurement was taken. If null, the month is
+unknown.</p></li>
+<li><p><strong>time_of_day</strong> (<em>string</em><em> or </em><em>iterable</em><em> of </em><em>strings</em><em>, </em><em>optional</em>) – The time of day the field measurement was taken. If null, the time of day is
+unknown. The time column contains only the date.</p></li>
+<li><p><strong>year</strong> (<em>integer</em><em> or </em><em>list</em><em> of </em><em>integers</em><em>, </em><em>optional</em>) – The calendar year the field measurement was taken.</p></li>
+<li><p><strong>properties</strong> (<em>string</em><em> or </em><em>iterable</em><em> of </em><em>strings</em><em>, </em><em>optional</em>) – The columns to return from the query. See the
+latest-field-measurements schema in the OpenAPI reference for the available
+columns (e.g. geometry, id, monitoring_location_id, parameter_code,
+value, unit_of_measure, approval_status, qualifier, last_modified):
+<a class="reference external" href="https://api.waterdata.usgs.gov/ogcapi/v1/openapi?f=html#/latest-field-measurements">https://api.waterdata.usgs.gov/ogcapi/v1/openapi?f=html#/latest-field-measurements</a></p></li>
+<li><p><strong>field_visit_id</strong> (<em>string</em><em> or </em><em>iterable</em><em> of </em><em>strings</em><em>, </em><em>optional</em>) – A universally unique identifier (UUID) for the field visit.
+Multiple measurements may be made during a single field visit.</p></li>
+<li><p><strong>approval_status</strong> (<em>string</em><em> or </em><em>iterable</em><em> of </em><em>strings</em><em>, </em><em>optional</em>) – The approval status of each record: either “Approved”, meaning
+processing review has been completed and the data are approved for
+publication, or “Provisional”, meaning the data are subject to revision.
+Some of the data you obtain from this U.S. Geological Survey database
+may not have received Director’s approval. Any such data values are
+qualified as provisional and are subject to revision. Provisional data
+are released on the condition that neither the USGS nor the United
+States Government may be held liable for any damages resulting from
+their use. For more information about provisional data, see
+<a class="reference external" href="https://waterdata.usgs.gov/provisional-data-statement/">https://waterdata.usgs.gov/provisional-data-statement/</a>.</p></li>
+<li><p><strong>unit_of_measure</strong> (<em>string</em><em> or </em><em>iterable</em><em> of </em><em>strings</em><em>, </em><em>optional</em>) – A human-readable description of the units of measurement associated
+with an observation.</p></li>
+<li><p><strong>qualifier</strong> (<em>string</em><em> or </em><em>iterable</em><em> of </em><em>strings</em><em>, </em><em>optional</em>) – Any qualifiers associated with an observation, for instance whether a
+sensor may have been impacted by ice or whether values were estimated.
+Matches observations whose qualifiers are exactly these, in this order:
+<code class="docutils literal notranslate"><span class="pre">&quot;ICE&quot;</span></code> matches <code class="docutils literal notranslate"><span class="pre">[&quot;ICE&quot;]</span></code> but not <code class="docutils literal notranslate"><span class="pre">[&quot;ESTIMATED&quot;,</span> <span class="pre">&quot;ICE&quot;]</span></code>.</p></li>
+<li><p><strong>value</strong> (<em>string</em><em> or </em><em>iterable</em><em> of </em><em>strings</em><em>, </em><em>optional</em>) – The value of the observation. Values are transmitted as strings in
+the JSON response format to preserve precision.</p></li>
+<li><p><strong>last_modified</strong> (<em>string</em><em>, </em><em>optional</em>) – <p>The last time a record was refreshed in our database. A refresh may
+happen due to regular operational processes and does not necessarily
+indicate that anything about the measurement has changed. You can query
+this field using date-times or intervals, adhering to RFC 3339, or using
+ISO 8601 duration objects. Intervals may be bounded or half-bounded
+(double-dots at start or end). Only features whose last_modified
+intersects the requested value are selected.
+Examples:</p>
+<blockquote>
+<div><ul>
+<li><p>A date-time: “2018-02-12T23:20:50Z”</p></li>
+<li><p>A bounded interval: “2018-02-12T00:00:00Z/2018-03-18T12:31:12Z”</p></li>
+<li><dl class="simple">
+<dt>Half-bounded intervals: “2018-02-12T00:00:00Z/..” or</dt><dd><p>”../2018-03-18T12:31:12Z”</p>
+</dd>
+</dl>
+</li>
+<li><dl class="simple">
+<dt>A list of two values: [“2018-02-12”, “2018-03-18”], with None</dt><dd><p>for an open end: [“2018-02-12”, None]</p>
+</dd>
+</dl>
+</li>
+<li><dl class="simple">
+<dt>Duration objects: “P1M” for data from the past month or</dt><dd><p>”PT36H” for the last 36 hours, or a <code class="docutils literal notranslate"><span class="pre">datetime.timedelta</span></code></p>
+</dd>
+</dl>
+</li>
+</ul>
+</div></blockquote>
+</p></li>
+<li><p><strong>observing_procedure</strong> (<em>string</em><em> or </em><em>iterable</em><em> of </em><em>strings</em><em>, </em><em>optional</em>) – Water measurement or water-quality observing procedure descriptions.</p></li>
+<li><p><strong>vertical_datum</strong> (<em>string</em><em> or </em><em>iterable</em><em> of </em><em>strings</em><em>, </em><em>optional</em>) – The datum used to determine altitude and vertical position at the
+monitoring location.</p></li>
+<li><p><strong>measuring_agency</strong> (<em>string</em><em> or </em><em>iterable</em><em> of </em><em>strings</em><em>, </em><em>optional</em>) – The agency performing the measurement.</p></li>
+<li><p><strong>skip_geometry</strong> (<em>boolean</em><em>, </em><em>optional</em>) – If True, the response omits the geometry of each feature and the
+returned object is a data frame with no spatial information. The USGS
+Water Data APIs use camelCase “skipGeometry” in CQL2 queries.</p></li>
+<li><p><strong>time</strong> (<em>string</em><em>, </em><em>optional</em>) – <p>The date an observation represents. You can query this field using
+date-times or intervals, adhering to RFC 3339, or using ISO 8601
+duration objects. Intervals may be bounded or half-bounded (double-dots
+at start or end). Only features whose time intersects the requested
+value are selected. If a feature has multiple temporal properties, the
+server decides whether to use a single property or all relevant ones to
+determine the extent.
+Examples:</p>
+<blockquote>
+<div><ul>
+<li><p>A date-time: “2018-02-12T23:20:50Z”</p></li>
+<li><p>A bounded interval: “2018-02-12T00:00:00Z/2018-03-18T12:31:12Z”</p></li>
+<li><dl class="simple">
+<dt>Half-bounded intervals: “2018-02-12T00:00:00Z/..” or</dt><dd><p>”../2018-03-18T12:31:12Z”</p>
+</dd>
+</dl>
+</li>
+<li><dl class="simple">
+<dt>A list of two values: [“2018-02-12”, “2018-03-18”], with None</dt><dd><p>for an open end: [“2018-02-12”, None]</p>
+</dd>
+</dl>
+</li>
+<li><dl class="simple">
+<dt>Duration objects: “P1M” for data from the past month or</dt><dd><p>”PT36H” for the last 36 hours, or a <code class="docutils literal notranslate"><span class="pre">datetime.timedelta</span></code></p>
+</dd>
+</dl>
+</li>
+</ul>
+</div></blockquote>
+</p></li>
+<li><p><strong>bbox</strong> (<em>list</em><em> of </em><em>numbers</em><em>, </em><em>optional</em>) – Only features whose geometry intersects the bounding box are selected.
+The bounding box is provided as four or six numbers, depending on
+whether the coordinate reference system includes a vertical axis (height
+or depth). Coordinates are assumed to be in crs 4326. The expected
+format is <code class="docutils literal notranslate"><span class="pre">[xmin,</span> <span class="pre">ymin,</span> <span class="pre">xmax,</span> <span class="pre">ymax]</span></code>, i.e. <code class="docutils literal notranslate"><span class="pre">[Western-most</span> <span class="pre">longitude,</span>
+<span class="pre">Southern-most</span> <span class="pre">latitude,</span> <span class="pre">Eastern-most</span> <span class="pre">longitude,</span> <span class="pre">Northern-most</span>
+<span class="pre">latitude]</span></code>.</p></li>
+<li><p><strong>limit</strong> (<em>int</em><em>, </em><em>optional</em>) – The number of features returned in each page. The maximum allowable
+limit is 50000; the default (None) requests that maximum. Set a lower
+number if your internet connection is unreliable. This is a per-page size,
+not a cap on the total result: a query matching more rows than <code class="docutils literal notranslate"><span class="pre">limit</span></code>
+still returns every matching row across multiple pages. Use <code class="docutils literal notranslate"><span class="pre">max_rows</span></code>
+to cap the total instead.</p></li>
+<li><p><strong>filter</strong> (<em>optional</em>) – Server-side CQL filter passed through as the OGC <code class="docutils literal notranslate"><span class="pre">filter</span></code> /
+<code class="docutils literal notranslate"><span class="pre">filter-lang</span></code> query parameters. See
+<code class="xref py py-mod docutils literal notranslate"><span class="pre">dataretrieval.ogc.filters</span></code> for syntax, auto-chunking,
+and the lexicographic-comparison pitfall.</p></li>
+<li><p><strong>filter_lang</strong> (<em>optional</em>) – Server-side CQL filter passed through as the OGC <code class="docutils literal notranslate"><span class="pre">filter</span></code> /
+<code class="docutils literal notranslate"><span class="pre">filter-lang</span></code> query parameters. See
+<code class="xref py py-mod docutils literal notranslate"><span class="pre">dataretrieval.ogc.filters</span></code> for syntax, auto-chunking,
+and the lexicographic-comparison pitfall.</p></li>
+<li><p><strong>convert_type</strong> (<em>boolean</em><em>, </em><em>optional</em>) – If True, converts columns to appropriate types.</p></li>
+<li><p><strong>max_rows</strong> (<em>int</em><em>, </em><em>optional</em>) – Cap the total number of rows returned, stopping pagination early
+instead of downloading the whole result. Unlike <code class="docutils literal notranslate"><span class="pre">limit</span></code> (the
+per-page size), this bounds the total result across every page.
+The default (None) follows pagination to completion.</p></li>
+<li><p><strong>sublocation_identifier</strong> (<em>string</em><em> or </em><em>iterable</em><em> of </em><em>strings</em><em>, </em><em>optional</em>) – Where at the monitoring location the measurement was recorded, such
+as “Primary”, “Backup”, or “HWM”; null when none is recorded.</p></li>
+<li><p><strong>**queryables</strong> (<em>string</em><em> or </em><em>iterable</em><em> of </em><em>strings</em><em>, </em><em>optional</em>) – Any other queryable property of this collection, passed through as a
+server-side filter. Call <a class="reference internal" href="#dataretrieval.waterdata.get_queryables" title="dataretrieval.waterdata.get_queryables"><code class="xref py py-func docutils literal notranslate"><span class="pre">get_queryables()</span></code></a> to see the queryables a
+collection supports.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p><ul class="simple">
+<li><p><strong>df</strong> (<code class="docutils literal notranslate"><span class="pre">pandas.DataFrame</span></code> or <code class="docutils literal notranslate"><span class="pre">geopandas.GeoDataFrame</span></code>) – Formatted data returned from the API query.</p></li>
+<li><p><strong>md</strong> (<a class="reference internal" href="utils.html#dataretrieval.utils.BaseMetadata" title="dataretrieval.utils.BaseMetadata"><code class="xref py py-obj docutils literal notranslate"><span class="pre">dataretrieval.utils.BaseMetadata</span></code></a>) – A custom metadata object</p></li>
+</ul>
+</p>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>ChunkInterrupted</strong> – A transient failure (429 / 5xx / timeout) interrupted the request
+    after the built-in retries. Completed work is preserved; resume
+    with <code class="docutils literal notranslate"><span class="pre">exc.call.resume()</span></code> (see <a class="reference internal" href="../userguide/errors.html"><span class="doc">Handling errors</span></a>).</p>
+</dd>
+</dl>
+<p class="rubric">Examples</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="c1"># Get the latest measured groundwater level of each well in a state</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">df</span><span class="p">,</span> <span class="n">md</span> <span class="o">=</span> <span class="n">dataretrieval</span><span class="o">.</span><span class="n">waterdata</span><span class="o">.</span><span class="n">get_latest_field_measurements</span><span class="p">(</span>
+<span class="gp">... </span>    <span class="n">state_name</span><span class="o">=</span><span class="s2">"Rhode Island"</span><span class="p">,</span>
+<span class="gp">... </span>    <span class="n">parameter_code</span><span class="o">=</span><span class="s2">"72019"</span><span class="p">,</span>
+<span class="gp">... </span><span class="p">)</span>
+
+<span class="gp">&gt;&gt;&gt; </span><span class="c1"># Get the latest measurements at two streamgages, and do not return</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="c1"># geometry</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">df</span><span class="p">,</span> <span class="n">md</span> <span class="o">=</span> <span class="n">dataretrieval</span><span class="o">.</span><span class="n">waterdata</span><span class="o">.</span><span class="n">get_latest_field_measurements</span><span class="p">(</span>
+<span class="gp">... </span>    <span class="n">monitoring_location_id</span><span class="o">=</span><span class="p">[</span><span class="s2">"USGS-05427718"</span><span class="p">,</span> <span class="s2">"USGS-01646500"</span><span class="p">],</span>
+<span class="gp">... </span>    <span class="n">parameter_code</span><span class="o">=</span><span class="p">[</span><span class="s2">"00060"</span><span class="p">,</span> <span class="s2">"00065"</span><span class="p">],</span>
+<span class="gp">... </span>    <span class="n">skip_geometry</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
 <span class="gp">... </span><span class="p">)</span>
 </pre></div>
 </div>

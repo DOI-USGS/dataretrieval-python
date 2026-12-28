@@ -6,7 +6,7 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Introduction to the USGS Water Data APIs &mdash; dataretrieval 0.1.dev1+g6dd3797b9 documentation</title>
+  <title>Introduction to the USGS Water Data APIs &mdash; dataretrieval 0.1.dev1+g624c3219f documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../_static/nbsphinx-code-cells.css?v=2aa19091" />
@@ -14,7 +14,7 @@
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=02842de1"></script>
+      <script src="../_static/documentation_options.js?v=f377da74"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -141,16 +141,19 @@
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">read_waterdata_latest_continuous</span></code> / <code class="docutils literal notranslate"><span class="pre">read_waterdata_latest_daily</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">get_latest_continuous</span></code> / <code class="docutils literal notranslate"><span class="pre">get_latest_daily</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">read_waterdata</span></code> (CQL)</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">read_waterdata_latest_field_measurements</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">get_latest_field_measurements</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">read_waterdata</span></code> (CQL)</p></td>
 <td><p>the <code class="docutils literal notranslate"><span class="pre">filter</span></code> / <code class="docutils literal notranslate"><span class="pre">filter_lang</span></code> arguments on any function</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">read_waterdata_metadata</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">read_waterdata_metadata</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">get_reference_table</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">read_waterdata_samples</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">read_waterdata_samples</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">get_samples</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">read_waterdata_stats_por</span></code> / <code class="docutils literal notranslate"><span class="pre">read_waterdata_stats_daterange</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">read_waterdata_stats_por</span></code> / <code class="docutils literal notranslate"><span class="pre">read_waterdata_stats_daterange</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">get_stats_por</span></code> / <code class="docutils literal notranslate"><span class="pre">get_stats_date_range</span></code></p></td>
 </tr>
 </tbody>
@@ -1500,9 +1503,9 @@ Retrieving: channel-measurements · 1 page · 481 rows
 </div></div>
 </div>
 </section>
-<section id="Latest-continuous-&amp;-latest-daily">
-<h3>Latest continuous &amp; latest daily<a class="headerlink" href="#Latest-continuous-&-latest-daily" title="Link to this heading"></a></h3>
-<p><code class="docutils literal notranslate"><span class="pre">get_latest_continuous</span></code> and <code class="docutils literal notranslate"><span class="pre">get_latest_daily</span></code> have no NWIS equivalent. They return the single most recent observation for each time series.</p>
+<section id="Latest-values">
+<h3>Latest values<a class="headerlink" href="#Latest-values" title="Link to this heading"></a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">get_latest_continuous</span></code> and <code class="docutils literal notranslate"><span class="pre">get_latest_daily</span></code> have no NWIS equivalent. They return the single most recent observation for each time series. <code class="docutils literal notranslate"><span class="pre">get_latest_field_measurements</span></code> does the same for field measurements.</p>
 <div class="nbinput docutils container">
 <div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[16]:
 </pre></div>
@@ -1646,13 +1649,84 @@ Retrieving: latest-daily · 1 page · 1 rows
 </table>
 </div></div>
 </div>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[18]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">latest_field</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">waterdata</span><span class="o">.</span><span class="n">get_latest_field_measurements</span><span class="p">(</span>
+    <span class="n">monitoring_location_id</span><span class="o">=</span><span class="s2">"USGS-01491000"</span><span class="p">,</span>
+    <span class="n">parameter_code</span><span class="o">=</span><span class="s2">"00060"</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="n">latest_field</span><span class="p">[</span><span class="n">cols</span><span class="p">]</span><span class="o">.</span><span class="n">T</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area stderr docutils container">
+<div class="highlight"><pre>
+Retrieving: latest-field-measurements · 1 page · 1 rows
+</pre></div></div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[18]:
+</pre></div>
+</div>
+<div class="output_area rendered_html docutils container">
+<div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>0</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>time</th>
+      <td>2026-12-09 00:00:00</td>
+    </tr>
+    <tr>
+      <th>value</th>
+      <td>281.0</td>
+    </tr>
+    <tr>
+      <th>approval_status</th>
+      <td>Provisional</td>
+    </tr>
+    <tr>
+      <th>parameter_code</th>
+      <td>00060</td>
+    </tr>
+    <tr>
+      <th>unit_of_measure</th>
+      <td>ft^3/s</td>
+    </tr>
+  </tbody>
+</table>
+</div></div>
+</div>
 </section>
 <section id="General-retrieval-and-CQL2">
 <h3>General retrieval and CQL2<a class="headerlink" href="#General-retrieval-and-CQL2" title="Link to this heading"></a></h3>
 <p>The OGC <code class="docutils literal notranslate"><span class="pre">get_*</span></code> functions accept a CQL2 expression through the <code class="docutils literal notranslate"><span class="pre">filter</span></code> / <code class="docutils literal notranslate"><span class="pre">filter_lang</span></code> arguments, so even complex queries run against these same functions; there is no separate “general retrieval” call.</p>
 <p>CQL2 supports a wildcard via <code class="docutils literal notranslate"><span class="pre">LIKE</span></code> (<code class="docutils literal notranslate"><span class="pre">%</span></code> matches any trailing characters). This is useful for hydrologic unit codes, which may be stored as <code class="docutils literal notranslate"><span class="pre">02070010</span></code> or as a longer code beginning with those digits. To get every site whose HUC starts with <code class="docutils literal notranslate"><span class="pre">02070010</span></code>:</p>
 <div class="nbinput docutils container">
-<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[18]:
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[19]:
 </pre></div>
 </div>
 <div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">huc_sites</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">waterdata</span><span class="o">.</span><span class="n">get_monitoring_locations</span><span class="p">(</span>
@@ -1686,14 +1760,14 @@ Retrieving: monitoring-locations · 1 page · 2,359 rows
 <div class="prompt empty docutils container">
 </div>
 <div class="output_area docutils container">
-<img alt="../_images/examples_USGS_WaterData_Introduction_Examples_36_2.png" src="../_images/examples_USGS_WaterData_Introduction_Examples_36_2.png" />
+<img alt="../_images/examples_USGS_WaterData_Introduction_Examples_37_2.png" src="../_images/examples_USGS_WaterData_Introduction_Examples_37_2.png" />
 </div>
 </div>
 <blockquote>
 <div><p><strong>Numeric filters.</strong> Every queryable on the Water Data API is typed as a <em>string</em>, so the server rejects an unquoted numeric comparison like <code class="docutils literal notranslate"><span class="pre">drainage_area</span> <span class="pre">&gt;</span> <span class="pre">1000</span></code> (and quoting it gives a misleading lexicographic comparison). <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> catches this and raises a <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>:</p>
 </div></blockquote>
 <div class="nbinput docutils container">
-<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[19]:
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[20]:
 </pre></div>
 </div>
 <div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="k">try</span><span class="p">:</span>
@@ -1716,7 +1790,7 @@ ValueError -&gt; Filter uses an unquoted numeric comparison against &#39;drainag
 </div>
 <p>The recommended pattern is to filter on string-valued attributes (state, site type, HUC, …) and then do the <strong>numeric</strong> reduction in pandas. For example, large-drainage stream sites in Wisconsin and Minnesota:</p>
 <div class="nbinput docutils container">
-<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[20]:
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[21]:
 </pre></div>
 </div>
 <div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">sites</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">waterdata</span><span class="o">.</span><span class="n">get_monitoring_locations</span><span class="p">(</span>
@@ -1752,7 +1826,7 @@ Retrieving: monitoring-locations · 1 page · 5,442 rows
 </pre></div></div>
 </div>
 <div class="nboutput nblast docutils container">
-<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[20]:
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[21]:
 </pre></div>
 </div>
 <div class="output_area rendered_html docutils container">
@@ -1844,7 +1918,7 @@ Retrieving: monitoring-locations · 1 page · 5,442 rows
 <h3>The <code class="docutils literal notranslate"><span class="pre">id</span></code> column<a class="headerlink" href="#The-id-column" title="Link to this heading"></a></h3>
 <p>Each endpoint natively returns an <code class="docutils literal notranslate"><span class="pre">id</span></code> column, and <em>other</em> endpoints take that value as an input under a different name (the monitoring-locations <code class="docutils literal notranslate"><span class="pre">id</span></code> is the <code class="docutils literal notranslate"><span class="pre">monitoring_location_id</span></code> everywhere else). <code class="docutils literal notranslate"><span class="pre">dataretrieval</span></code> renames <code class="docutils literal notranslate"><span class="pre">id</span></code> accordingly, but you can request the raw <code class="docutils literal notranslate"><span class="pre">id</span></code> column via <code class="docutils literal notranslate"><span class="pre">properties</span></code>:</p>
 <div class="nbinput docutils container">
-<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[21]:
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[22]:
 </pre></div>
 </div>
 <div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">site</span> <span class="o">=</span> <span class="s2">"USGS-02238500"</span>
