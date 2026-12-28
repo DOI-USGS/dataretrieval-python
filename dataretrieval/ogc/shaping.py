@@ -59,9 +59,10 @@ def _empty_feature_frame(
     collection schema; page-level empty frames intentionally have no schema columns.
     """
     result_columns = list(columns or [])
-    if not include_geometry:
+    if not geopd:
+        # ``_plain_feature_frame`` adds ``geometry`` after the properties.
         result_columns = [name for name in result_columns if name != "geometry"]
-    elif "geometry" not in result_columns:
+    if include_geometry and "geometry" not in result_columns:
         result_columns.append("geometry")
 
     data = {name: pd.Series(dtype=object) for name in result_columns}
