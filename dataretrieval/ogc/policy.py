@@ -71,6 +71,9 @@ class OgcDialect:
         Whether a time argument may be a duration (``"P7D"`` or a
         ``timedelta``), as the Water Data API allows. NGWMN answers one with
         HTTP 400.
+    start_excluded : bool
+        Whether the service leaves a value at the exact start of an interval
+        out of it. An interval is then sent from a microsecond before its start.
     """
 
     lists_as_cql2: bool = False
@@ -80,6 +83,7 @@ class OgcDialect:
     sort_cols: tuple[str, ...] = field(default_factory=tuple)
     open_start: str = ".."
     durations: bool = True
+    start_excluded: bool = False
 
 
 # Default dialect: a plain OGC API, with lists comma-joined in the URL and every

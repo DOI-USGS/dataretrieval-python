@@ -213,6 +213,7 @@ def _construct_api_requests(
                 ),
                 open_start=dialect.open_start,
                 durations=dialect.durations,
+                start_excluded=dialect.start_excluded,
             )
     json_filter = _pop_json_filter(kwargs)
     params, post_params = _partition_request_params(

@@ -89,7 +89,8 @@ _NGWMN_OUTPUT_ID = "id"
 # (Water Data uses ``time``) and report depths/levels in feet. Its firewall
 # rejects ``datetime=../2016-01-01`` with HTTP 403, so an open start is sent
 # empty (``/2016-01-01``), which NGWMN treats as open. It answers a duration
-# (``datetime=P7D``) with HTTP 400.
+# (``datetime=P7D``) with HTTP 400. It leaves out a value at the exact start of an
+# interval, which many are, because many wells have one value a day, at midnight.
 NGWMN_DIALECT = OgcDialect(
     time_cols=frozenset({"sample_time"}),
     numerical_cols=frozenset(
@@ -102,6 +103,7 @@ NGWMN_DIALECT = OgcDialect(
     sort_cols=("sample_time", "monitoring_location_id"),
     open_start="",
     durations=False,
+    start_excluded=True,
 )
 
 
@@ -274,7 +276,8 @@ def get_water_level(
     datetime : str or iterable of str, optional
         Temporal filter: a single instant or a two-element ``[start, end]``
         range (ISO-8601 dates/datetimes); ``None`` or ``".."`` denotes an
-        open end.
+        open end. NGWMN leaves out a value at the exact start of an interval,
+        so the request starts a microsecond earlier and the result includes it.
     properties : str or iterable of str, optional
         Subset of columns to return. ``None`` (default) returns all columns.
     limit : int, optional
