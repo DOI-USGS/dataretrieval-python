@@ -89,6 +89,7 @@ WATERDATA_COLLECTIONS = Literal[
     "field-measurements-metadata",
     "latest-continuous",
     "latest-daily",
+    "latest-field-measurements",
     "monitoring-locations",
     "peaks",
     "time-series-metadata",
