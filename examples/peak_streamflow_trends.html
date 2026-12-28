@@ -6,7 +6,7 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>National trends in peak annual streamflow &mdash; dataretrieval 0.1.dev1+g4d10da21c documentation</title>
+  <title>National trends in peak annual streamflow &mdash; dataretrieval 0.1.dev1+gd0646e634 documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../_static/nbsphinx-code-cells.css?v=2aa19091" />
@@ -14,7 +14,7 @@
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=7ab151a2"></script>
+      <script src="../_static/documentation_options.js?v=8fb700b3"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -162,29 +162,29 @@
 <span class="ansi-green-fg">    282</span> credit_wait(time.monotonic() - started)
 <span class="ansi-green-fg">--&gt; </span><span class="ansi-green-fg">283</span> <span class="ansi-bold" style="color: rgb(0,135,0)">return</span> <span class="ansi-bold" style="color: rgb(0,135,0)">await</span> afn()
 
-<span class="ansi-cyan-fg">File </span><span class="ansi-green-fg">/opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages/dataretrieval/ogc/engine.py:419</span>, in <span class="ansi-cyan-fg">_fetch_once</span><span class="ansi-blue-fg">(args, build_request, geopd, include_geometry, row_cap)</span>
-<span class="ansi-green-fg">    418</span> req = build_request(**args)
-<span class="ansi-green-fg">--&gt; </span><span class="ansi-green-fg">419</span> <span class="ansi-bold" style="color: rgb(0,135,0)">return</span> <span class="ansi-bold" style="color: rgb(0,135,0)">await</span> _walk_pages(
-<span class="ansi-green-fg">    420</span>     geopd=geopd,
-<span class="ansi-green-fg">    421</span>     req=req,
-<span class="ansi-green-fg">    422</span>     include_geometry=include_geometry,
-<span class="ansi-green-fg">    423</span>     row_cap=row_cap,
-<span class="ansi-green-fg">    424</span> )
+<span class="ansi-cyan-fg">File </span><span class="ansi-green-fg">/opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages/dataretrieval/ogc/engine.py:424</span>, in <span class="ansi-cyan-fg">_fetch_once</span><span class="ansi-blue-fg">(args, build_request, geopd, include_geometry, row_cap)</span>
+<span class="ansi-green-fg">    423</span> req = build_request(**args)
+<span class="ansi-green-fg">--&gt; </span><span class="ansi-green-fg">424</span> <span class="ansi-bold" style="color: rgb(0,135,0)">return</span> <span class="ansi-bold" style="color: rgb(0,135,0)">await</span> _walk_pages(
+<span class="ansi-green-fg">    425</span>     geopd=geopd,
+<span class="ansi-green-fg">    426</span>     req=req,
+<span class="ansi-green-fg">    427</span>     include_geometry=include_geometry,
+<span class="ansi-green-fg">    428</span>     row_cap=row_cap,
+<span class="ansi-green-fg">    429</span> )
 
-<span class="ansi-cyan-fg">File </span><span class="ansi-green-fg">/opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages/dataretrieval/ogc/engine.py:203</span>, in <span class="ansi-cyan-fg">_walk_pages</span><span class="ansi-blue-fg">(geopd, req, client, include_geometry, row_cap)</span>
-<span class="ansi-green-fg">    201</span>     <span class="ansi-bold" style="color: rgb(0,135,0)">return</span> <span class="ansi-bold" style="color: rgb(0,135,0)">await</span> sess.request(method, cursor, headers=headers, content=content)
-<span class="ansi-green-fg">--&gt; </span><span class="ansi-green-fg">203</span> <span class="ansi-bold" style="color: rgb(0,135,0)">return</span> <span class="ansi-bold" style="color: rgb(0,135,0)">await</span> paginate(
-<span class="ansi-green-fg">    204</span>     req,
-<span class="ansi-green-fg">    205</span>     parse_response=functools.partial(
-<span class="ansi-green-fg">    206</span>         _ogc_parse_response,
-<span class="ansi-green-fg">    207</span>         geopd=geopd,
-<span class="ansi-green-fg">    208</span>         include_geometry=include_geometry,
-<span class="ansi-green-fg">    209</span>     ),
-<span class="ansi-green-fg">    210</span>     follow_up=follow_up,
-<span class="ansi-green-fg">    211</span>     client=client,
-<span class="ansi-green-fg">    212</span>     raise_for_status=_raise_for_non_200,
-<span class="ansi-green-fg">    213</span>     row_cap=row_cap,
-<span class="ansi-green-fg">    214</span> )
+<span class="ansi-cyan-fg">File </span><span class="ansi-green-fg">/opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages/dataretrieval/ogc/engine.py:208</span>, in <span class="ansi-cyan-fg">_walk_pages</span><span class="ansi-blue-fg">(geopd, req, client, include_geometry, row_cap)</span>
+<span class="ansi-green-fg">    206</span>     <span class="ansi-bold" style="color: rgb(0,135,0)">return</span> <span class="ansi-bold" style="color: rgb(0,135,0)">await</span> sess.request(method, cursor, headers=headers, content=content)
+<span class="ansi-green-fg">--&gt; </span><span class="ansi-green-fg">208</span> <span class="ansi-bold" style="color: rgb(0,135,0)">return</span> <span class="ansi-bold" style="color: rgb(0,135,0)">await</span> paginate(
+<span class="ansi-green-fg">    209</span>     req,
+<span class="ansi-green-fg">    210</span>     parse_response=functools.partial(
+<span class="ansi-green-fg">    211</span>         _ogc_parse_response,
+<span class="ansi-green-fg">    212</span>         geopd=geopd,
+<span class="ansi-green-fg">    213</span>         include_geometry=include_geometry,
+<span class="ansi-green-fg">    214</span>     ),
+<span class="ansi-green-fg">    215</span>     follow_up=follow_up,
+<span class="ansi-green-fg">    216</span>     client=client,
+<span class="ansi-green-fg">    217</span>     raise_for_status=_raise_for_non_200,
+<span class="ansi-green-fg">    218</span>     row_cap=row_cap,
+<span class="ansi-green-fg">    219</span> )
 
 <span class="ansi-cyan-fg">File </span><span class="ansi-green-fg">/opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages/dataretrieval/transport/pagination.py:113</span>, in <span class="ansi-cyan-fg">paginate</span><span class="ansi-blue-fg">(initial_req, parse_response, follow_up, raise_for_status, client, row_cap)</span>
 <span class="ansi-green-fg">    112</span> response = <span class="ansi-bold" style="color: rgb(0,135,0)">await</span> session.send(initial_req)
@@ -239,13 +239,13 @@ The above exception was the direct cause of the following exception:
 <span class="ansi-green-fg">    294</span> <span class="ansi-black-fg ansi-yellow-bg">    </span><span class="ansi-black-fg ansi-yellow-bg">adapter</span><span class="ansi-black-fg ansi-yellow-bg">=</span><span class="ansi-black-fg ansi-yellow-bg">&#34;</span><span class="ansi-black-fg ansi-yellow-bg">waterdata</span><span class="ansi-black-fg ansi-yellow-bg">&#34;</span><span class="ansi-black-fg ansi-yellow-bg">,</span>
 <span class="ansi-green-fg">    295</span> <span class="ansi-black-fg ansi-yellow-bg">)</span>
 
-<span class="ansi-cyan-fg">File </span><span class="ansi-green-fg">/opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages/dataretrieval/ogc/engine.py:393</span>, in <span class="ansi-cyan-fg">get_ogc_data</span><span class="ansi-blue-fg">(args, collection, output_id, base_url, spatial, max_rows, extra_id_cols, dialect, cql_body, adapter)</span>
-<span class="ansi-green-fg">    388</span> run = chunking.multi_value_chunked(build_request=build_request, adapter=adapter)(
-<span class="ansi-green-fg">    389</span>     fetch
-<span class="ansi-green-fg">    390</span> )
-<span class="ansi-green-fg">    391</span> <span style="color: rgb(95,135,135)"># No progress block here: the executor that emits the events manages the progress</span>
-<span class="ansi-green-fg">    392</span> <span style="color: rgb(95,135,135)"># line (see :meth:`~dataretrieval.transport.fanout.FanOut.resume`).</span>
-<span class="ansi-green-fg">--&gt; </span><span class="ansi-green-fg">393</span> <span class="ansi-bold" style="color: rgb(0,135,0)">return</span> <span class="ansi-black-fg ansi-yellow-bg">run</span><span class="ansi-black-fg ansi-yellow-bg">(</span><span class="ansi-black-fg ansi-yellow-bg">args</span><span class="ansi-black-fg ansi-yellow-bg">,</span><span class="ansi-black-fg ansi-yellow-bg"> </span><span class="ansi-black-fg ansi-yellow-bg">finalize</span><span class="ansi-black-fg ansi-yellow-bg">=</span><span class="ansi-black-fg ansi-yellow-bg">finalize</span><span class="ansi-black-fg ansi-yellow-bg">)</span>
+<span class="ansi-cyan-fg">File </span><span class="ansi-green-fg">/opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages/dataretrieval/ogc/engine.py:398</span>, in <span class="ansi-cyan-fg">get_ogc_data</span><span class="ansi-blue-fg">(args, collection, output_id, base_url, spatial, max_rows, extra_id_cols, dialect, cql_body, adapter)</span>
+<span class="ansi-green-fg">    393</span> run = chunking.multi_value_chunked(build_request=build_request, adapter=adapter)(
+<span class="ansi-green-fg">    394</span>     fetch
+<span class="ansi-green-fg">    395</span> )
+<span class="ansi-green-fg">    396</span> <span style="color: rgb(95,135,135)"># No progress block here: the executor that emits the events manages the progress</span>
+<span class="ansi-green-fg">    397</span> <span style="color: rgb(95,135,135)"># line (see :meth:`~dataretrieval.transport.fanout.FanOut.resume`).</span>
+<span class="ansi-green-fg">--&gt; </span><span class="ansi-green-fg">398</span> <span class="ansi-bold" style="color: rgb(0,135,0)">return</span> <span class="ansi-black-fg ansi-yellow-bg">run</span><span class="ansi-black-fg ansi-yellow-bg">(</span><span class="ansi-black-fg ansi-yellow-bg">args</span><span class="ansi-black-fg ansi-yellow-bg">,</span><span class="ansi-black-fg ansi-yellow-bg"> </span><span class="ansi-black-fg ansi-yellow-bg">finalize</span><span class="ansi-black-fg ansi-yellow-bg">=</span><span class="ansi-black-fg ansi-yellow-bg">finalize</span><span class="ansi-black-fg ansi-yellow-bg">)</span>
 
 <span class="ansi-cyan-fg">File </span><span class="ansi-green-fg">/opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages/dataretrieval/ogc/chunking.py:160</span>, in <span class="ansi-cyan-fg">multi_value_chunked.&lt;locals&gt;.decorator.&lt;locals&gt;.wrapper</span><span class="ansi-blue-fg">(args, finalize)</span>
 <span class="ansi-green-fg">    146</span> retry_policy = RetryPolicy.from_configuration(adapter=adapter)
@@ -448,29 +448,29 @@ The above exception was the direct cause of the following exception:
 <span class="ansi-green-fg">    282</span> credit_wait(time.monotonic() - started)
 <span class="ansi-green-fg">--&gt; </span><span class="ansi-green-fg">283</span> <span class="ansi-bold" style="color: rgb(0,135,0)">return</span> <span class="ansi-bold" style="color: rgb(0,135,0)">await</span> afn()
 
-<span class="ansi-cyan-fg">File </span><span class="ansi-green-fg">/opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages/dataretrieval/ogc/engine.py:419</span>, in <span class="ansi-cyan-fg">_fetch_once</span><span class="ansi-blue-fg">(args, build_request, geopd, include_geometry, row_cap)</span>
-<span class="ansi-green-fg">    418</span> req = build_request(**args)
-<span class="ansi-green-fg">--&gt; </span><span class="ansi-green-fg">419</span> <span class="ansi-bold" style="color: rgb(0,135,0)">return</span> <span class="ansi-bold" style="color: rgb(0,135,0)">await</span> _walk_pages(
-<span class="ansi-green-fg">    420</span>     geopd=geopd,
-<span class="ansi-green-fg">    421</span>     req=req,
-<span class="ansi-green-fg">    422</span>     include_geometry=include_geometry,
-<span class="ansi-green-fg">    423</span>     row_cap=row_cap,
-<span class="ansi-green-fg">    424</span> )
+<span class="ansi-cyan-fg">File </span><span class="ansi-green-fg">/opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages/dataretrieval/ogc/engine.py:424</span>, in <span class="ansi-cyan-fg">_fetch_once</span><span class="ansi-blue-fg">(args, build_request, geopd, include_geometry, row_cap)</span>
+<span class="ansi-green-fg">    423</span> req = build_request(**args)
+<span class="ansi-green-fg">--&gt; </span><span class="ansi-green-fg">424</span> <span class="ansi-bold" style="color: rgb(0,135,0)">return</span> <span class="ansi-bold" style="color: rgb(0,135,0)">await</span> _walk_pages(
+<span class="ansi-green-fg">    425</span>     geopd=geopd,
+<span class="ansi-green-fg">    426</span>     req=req,
+<span class="ansi-green-fg">    427</span>     include_geometry=include_geometry,
+<span class="ansi-green-fg">    428</span>     row_cap=row_cap,
+<span class="ansi-green-fg">    429</span> )
 
-<span class="ansi-cyan-fg">File </span><span class="ansi-green-fg">/opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages/dataretrieval/ogc/engine.py:203</span>, in <span class="ansi-cyan-fg">_walk_pages</span><span class="ansi-blue-fg">(geopd, req, client, include_geometry, row_cap)</span>
-<span class="ansi-green-fg">    201</span>     <span class="ansi-bold" style="color: rgb(0,135,0)">return</span> <span class="ansi-bold" style="color: rgb(0,135,0)">await</span> sess.request(method, cursor, headers=headers, content=content)
-<span class="ansi-green-fg">--&gt; </span><span class="ansi-green-fg">203</span> <span class="ansi-bold" style="color: rgb(0,135,0)">return</span> <span class="ansi-bold" style="color: rgb(0,135,0)">await</span> paginate(
-<span class="ansi-green-fg">    204</span>     req,
-<span class="ansi-green-fg">    205</span>     parse_response=functools.partial(
-<span class="ansi-green-fg">    206</span>         _ogc_parse_response,
-<span class="ansi-green-fg">    207</span>         geopd=geopd,
-<span class="ansi-green-fg">    208</span>         include_geometry=include_geometry,
-<span class="ansi-green-fg">    209</span>     ),
-<span class="ansi-green-fg">    210</span>     follow_up=follow_up,
-<span class="ansi-green-fg">    211</span>     client=client,
-<span class="ansi-green-fg">    212</span>     raise_for_status=_raise_for_non_200,
-<span class="ansi-green-fg">    213</span>     row_cap=row_cap,
-<span class="ansi-green-fg">    214</span> )
+<span class="ansi-cyan-fg">File </span><span class="ansi-green-fg">/opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages/dataretrieval/ogc/engine.py:208</span>, in <span class="ansi-cyan-fg">_walk_pages</span><span class="ansi-blue-fg">(geopd, req, client, include_geometry, row_cap)</span>
+<span class="ansi-green-fg">    206</span>     <span class="ansi-bold" style="color: rgb(0,135,0)">return</span> <span class="ansi-bold" style="color: rgb(0,135,0)">await</span> sess.request(method, cursor, headers=headers, content=content)
+<span class="ansi-green-fg">--&gt; </span><span class="ansi-green-fg">208</span> <span class="ansi-bold" style="color: rgb(0,135,0)">return</span> <span class="ansi-bold" style="color: rgb(0,135,0)">await</span> paginate(
+<span class="ansi-green-fg">    209</span>     req,
+<span class="ansi-green-fg">    210</span>     parse_response=functools.partial(
+<span class="ansi-green-fg">    211</span>         _ogc_parse_response,
+<span class="ansi-green-fg">    212</span>         geopd=geopd,
+<span class="ansi-green-fg">    213</span>         include_geometry=include_geometry,
+<span class="ansi-green-fg">    214</span>     ),
+<span class="ansi-green-fg">    215</span>     follow_up=follow_up,
+<span class="ansi-green-fg">    216</span>     client=client,
+<span class="ansi-green-fg">    217</span>     raise_for_status=_raise_for_non_200,
+<span class="ansi-green-fg">    218</span>     row_cap=row_cap,
+<span class="ansi-green-fg">    219</span> )
 
 <span class="ansi-cyan-fg">File </span><span class="ansi-green-fg">/opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages/dataretrieval/transport/pagination.py:113</span>, in <span class="ansi-cyan-fg">paginate</span><span class="ansi-blue-fg">(initial_req, parse_response, follow_up, raise_for_status, client, row_cap)</span>
 <span class="ansi-green-fg">    112</span> response = <span class="ansi-bold" style="color: rgb(0,135,0)">await</span> session.send(initial_req)
@@ -539,13 +539,13 @@ The above exception was the direct cause of the following exception:
 <span class="ansi-green-fg">    294</span> <span class="ansi-black-fg ansi-yellow-bg">    </span><span class="ansi-black-fg ansi-yellow-bg">adapter</span><span class="ansi-black-fg ansi-yellow-bg">=</span><span class="ansi-black-fg ansi-yellow-bg">&#34;</span><span class="ansi-black-fg ansi-yellow-bg">waterdata</span><span class="ansi-black-fg ansi-yellow-bg">&#34;</span><span class="ansi-black-fg ansi-yellow-bg">,</span>
 <span class="ansi-green-fg">    295</span> <span class="ansi-black-fg ansi-yellow-bg">)</span>
 
-<span class="ansi-cyan-fg">File </span><span class="ansi-green-fg">/opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages/dataretrieval/ogc/engine.py:393</span>, in <span class="ansi-cyan-fg">get_ogc_data</span><span class="ansi-blue-fg">(args, collection, output_id, base_url, spatial, max_rows, extra_id_cols, dialect, cql_body, adapter)</span>
-<span class="ansi-green-fg">    388</span> run = chunking.multi_value_chunked(build_request=build_request, adapter=adapter)(
-<span class="ansi-green-fg">    389</span>     fetch
-<span class="ansi-green-fg">    390</span> )
-<span class="ansi-green-fg">    391</span> <span style="color: rgb(95,135,135)"># No progress block here: the executor that emits the events manages the progress</span>
-<span class="ansi-green-fg">    392</span> <span style="color: rgb(95,135,135)"># line (see :meth:`~dataretrieval.transport.fanout.FanOut.resume`).</span>
-<span class="ansi-green-fg">--&gt; </span><span class="ansi-green-fg">393</span> <span class="ansi-bold" style="color: rgb(0,135,0)">return</span> <span class="ansi-black-fg ansi-yellow-bg">run</span><span class="ansi-black-fg ansi-yellow-bg">(</span><span class="ansi-black-fg ansi-yellow-bg">args</span><span class="ansi-black-fg ansi-yellow-bg">,</span><span class="ansi-black-fg ansi-yellow-bg"> </span><span class="ansi-black-fg ansi-yellow-bg">finalize</span><span class="ansi-black-fg ansi-yellow-bg">=</span><span class="ansi-black-fg ansi-yellow-bg">finalize</span><span class="ansi-black-fg ansi-yellow-bg">)</span>
+<span class="ansi-cyan-fg">File </span><span class="ansi-green-fg">/opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages/dataretrieval/ogc/engine.py:398</span>, in <span class="ansi-cyan-fg">get_ogc_data</span><span class="ansi-blue-fg">(args, collection, output_id, base_url, spatial, max_rows, extra_id_cols, dialect, cql_body, adapter)</span>
+<span class="ansi-green-fg">    393</span> run = chunking.multi_value_chunked(build_request=build_request, adapter=adapter)(
+<span class="ansi-green-fg">    394</span>     fetch
+<span class="ansi-green-fg">    395</span> )
+<span class="ansi-green-fg">    396</span> <span style="color: rgb(95,135,135)"># No progress block here: the executor that emits the events manages the progress</span>
+<span class="ansi-green-fg">    397</span> <span style="color: rgb(95,135,135)"># line (see :meth:`~dataretrieval.transport.fanout.FanOut.resume`).</span>
+<span class="ansi-green-fg">--&gt; </span><span class="ansi-green-fg">398</span> <span class="ansi-bold" style="color: rgb(0,135,0)">return</span> <span class="ansi-black-fg ansi-yellow-bg">run</span><span class="ansi-black-fg ansi-yellow-bg">(</span><span class="ansi-black-fg ansi-yellow-bg">args</span><span class="ansi-black-fg ansi-yellow-bg">,</span><span class="ansi-black-fg ansi-yellow-bg"> </span><span class="ansi-black-fg ansi-yellow-bg">finalize</span><span class="ansi-black-fg ansi-yellow-bg">=</span><span class="ansi-black-fg ansi-yellow-bg">finalize</span><span class="ansi-black-fg ansi-yellow-bg">)</span>
 
 <span class="ansi-cyan-fg">File </span><span class="ansi-green-fg">/opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages/dataretrieval/ogc/chunking.py:160</span>, in <span class="ansi-cyan-fg">multi_value_chunked.&lt;locals&gt;.decorator.&lt;locals&gt;.wrapper</span><span class="ansi-blue-fg">(args, finalize)</span>
 <span class="ansi-green-fg">    146</span> retry_policy = RetryPolicy.from_configuration(adapter=adapter)

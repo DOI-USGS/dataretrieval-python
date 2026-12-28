@@ -5,14 +5,14 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dataretrieval.waterdata.time_series &mdash; dataretrieval 0.1.dev1+g4d10da21c documentation</title>
+  <title>dataretrieval.waterdata.time_series &mdash; dataretrieval 0.1.dev1+gd0646e634 documentation</title>
       <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../../_static/documentation_options.js?v=7ab151a2"></script>
+      <script src="../../../_static/documentation_options.js?v=8fb700b3"></script>
       <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -213,7 +213,7 @@
 <span class="sd">            * A list of two values: ["2018-02-12", "2018-03-18"], with None</span>
 <span class="sd">                for an open end: ["2018-02-12", None]</span>
 <span class="sd">            * Duration objects: "P1M" for data from the past month or</span>
-<span class="sd">                "PT36H" for the last 36 hours</span>
+<span class="sd">                "PT36H" for the last 36 hours, or a ``datetime.timedelta``</span>
 
 <span class="sd">    skip_geometry : boolean, optional</span>
 <span class="sd">        If True, the response omits the geometry of each feature and the</span>
@@ -236,7 +236,7 @@
 <span class="sd">            * A list of two values: ["2018-02-12", "2018-03-18"], with None</span>
 <span class="sd">                for an open end: ["2018-02-12", None]</span>
 <span class="sd">            * Duration objects: "P1M" for data from the past month or</span>
-<span class="sd">                "PT36H" for the last 36 hours</span>
+<span class="sd">                "PT36H" for the last 36 hours, or a ``datetime.timedelta``</span>
 
 <span class="sd">    bbox : list of numbers, optional</span>
 <span class="sd">        Only features whose geometry intersects the bounding box are selected.</span>
@@ -464,7 +464,7 @@
 <span class="sd">            * A list of two values: ["2018-02-12", "2018-03-18"], with None</span>
 <span class="sd">                for an open end: ["2018-02-12", None]</span>
 <span class="sd">            * Duration objects: "P1M" for data from the past month or</span>
-<span class="sd">                "PT36H" for the last 36 hours</span>
+<span class="sd">                "PT36H" for the last 36 hours, or a ``datetime.timedelta``</span>
 
 <span class="sd">    time : string, optional</span>
 <span class="sd">        The date an observation represents. You can query this field using</span>
@@ -483,7 +483,7 @@
 <span class="sd">            * A list of two values: ["2018-02-12", "2018-03-18"], with None</span>
 <span class="sd">                for an open end: ["2018-02-12", None]</span>
 <span class="sd">            * Duration objects: "P1M" for data from the past month or</span>
-<span class="sd">                "PT36H" for the last 36 hours</span>
+<span class="sd">                "PT36H" for the last 36 hours, or a ``datetime.timedelta``</span>
 
 <span class="sd">    limit : int, optional</span>
 <span class="sd">        The number of features returned in each page. The maximum allowable</span>
@@ -690,7 +690,7 @@
 <span class="sd">            * A list of two values: ["2018-02-12", "2018-03-18"], with None</span>
 <span class="sd">                for an open end: ["2018-02-12", None]</span>
 <span class="sd">            * Duration objects: "P1M" for data from the past month or</span>
-<span class="sd">                "PT36H" for the last 36 hours</span>
+<span class="sd">                "PT36H" for the last 36 hours, or a ``datetime.timedelta``</span>
 
 <span class="sd">    skip_geometry : boolean, optional</span>
 <span class="sd">        If True, the response omits the geometry of each feature and the</span>
@@ -713,7 +713,7 @@
 <span class="sd">            * A list of two values: ["2018-02-12", "2018-03-18"], with None</span>
 <span class="sd">                for an open end: ["2018-02-12", None]</span>
 <span class="sd">            * Duration objects: "P1M" for data from the past month or</span>
-<span class="sd">                "PT36H" for the last 36 hours</span>
+<span class="sd">                "PT36H" for the last 36 hours, or a ``datetime.timedelta``</span>
 
 <span class="sd">    bbox : list of numbers, optional</span>
 <span class="sd">        Only features whose geometry intersects the bounding box are selected.</span>
@@ -912,7 +912,7 @@
 <span class="sd">            * A list of two values: ["2018-02-12", "2018-03-18"], with None</span>
 <span class="sd">                for an open end: ["2018-02-12", None]</span>
 <span class="sd">            * Duration objects: "P1M" for data from the past month or</span>
-<span class="sd">                "PT36H" for the last 36 hours</span>
+<span class="sd">                "PT36H" for the last 36 hours, or a ``datetime.timedelta``</span>
 
 <span class="sd">    skip_geometry : boolean, optional</span>
 <span class="sd">        If True, the response omits the geometry of each feature and the</span>
@@ -935,7 +935,7 @@
 <span class="sd">            * A list of two values: ["2018-02-12", "2018-03-18"], with None</span>
 <span class="sd">                for an open end: ["2018-02-12", None]</span>
 <span class="sd">            * Duration objects: "P1M" for data from the past month or</span>
-<span class="sd">                "PT36H" for the last 36 hours</span>
+<span class="sd">                "PT36H" for the last 36 hours, or a ``datetime.timedelta``</span>
 
 <span class="sd">    bbox : list of numbers, optional</span>
 <span class="sd">        Only features whose geometry intersects the bounding box are selected.</span>
