@@ -15,6 +15,7 @@ from pandas import DataFrame
 
 import dataretrieval
 from dataretrieval import configuration
+from dataretrieval.ogc import engine
 from dataretrieval.ogc.policy import OgcDialect
 from dataretrieval.ogc.requests import (
     _check_monitoring_location_id,
@@ -878,6 +879,25 @@ def test_qualifier_filter_matches_the_whole_list_in_order():
     assert reversed_.empty
 
 
+@pytest.mark.parametrize("skip_geometry", [False, True])
+def test_get_daily_holds_a_repeated_string_once(httpx_mock, skip_geometry):
+    """JSON decoding makes a new string for every value, so the codes repeated on
+    each row used to take most of a result's memory. A missing value stays missing."""
+    body = _fixture("daily")
+    body["features"][0]["properties"]["unit_of_measure"] = None
+    _mock_items(httpx_mock, "daily", body=body)
+
+    with pd.option_context("mode.string_storage", "python"):
+        df, _ = get_daily(
+            monitoring_location_id="USGS-05427718", skip_geometry=skip_geometry
+        )
+        first, second = df["monitoring_location_id"]
+
+    assert first is second
+    assert df["unit_of_measure"].isna().tolist() == [True, False]
+    assert df["daily_id"].tolist() == [f["id"] for f in body["features"]]
+
+
 def test_get_daily_properties(httpx_mock):
     """``properties`` selects and orders the output columns, and is forwarded to
     the collection so it does the projection too."""
@@ -964,6 +984,80 @@ def test_get_daily_empty_no_geometry(httpx_mock):
     assert type(df) is DataFrame
     assert "geometry" not in df.columns
     assert {"monitoring_location_id", "value"}.issubset(df.columns)
+
+
+def _with_and_without_rows(httpx_mock, getter, collection, **kwargs):
+    """One query's result with rows, then its result with none.
+
+    The mocked schema lists ``geometry`` first, then the properties in the order
+    of the records, then ``id``.
+    """
+    body = _fixture(collection)
+    names = ["geometry", *body["features"][0]["properties"], "id"]
+    httpx_mock.add_response(
+        method="GET",
+        url=_schema_url(collection),
+        json={"properties": {name: {} for name in names}},
+    )
+    _mock_items(httpx_mock, collection, body=body)
+    _mock_items(httpx_mock, collection, body={"features": [], "links": []})
+
+    with_rows, _ = getter(**kwargs)
+    empty, _ = getter(**kwargs)
+    assert len(with_rows) == 2 and empty.empty
+    return with_rows, empty
+
+
+@pytest.mark.parametrize(
+    ("getter", "collection"),
+    [(get_daily, "daily"), (get_monitoring_locations, "monitoring-locations")],
+)
+def test_empty_result_without_geopandas_has_the_same_column_order(
+    httpx_mock, monkeypatch, getter, collection
+):
+    """Without geopandas, ``geometry`` follows the properties whether or not the
+    result has rows, although the schema lists it first."""
+    monkeypatch.setattr(engine, "GEOPANDAS", False)
+
+    with_rows, empty = _with_and_without_rows(httpx_mock, getter, collection)
+
+    assert type(empty) is DataFrame
+    assert with_rows.columns[0] != "geometry"
+    assert list(empty.columns) == list(with_rows.columns)
+
+
+@pytest.mark.skipif(not engine.GEOPANDAS, reason="requires geopandas")
+def test_empty_result_with_geopandas_has_geometry_first(httpx_mock):
+    """With geopandas, ``geometry`` is first whether or not the result has rows."""
+    with_rows, empty = _with_and_without_rows(httpx_mock, get_daily, "daily")
+
+    assert with_rows.columns[0] == "geometry"
+    assert list(empty.columns) == list(with_rows.columns)
+
+
+@pytest.mark.parametrize(
+    "geopandas",
+    [
+        pytest.param(
+            True,
+            marks=pytest.mark.skipif(not engine.GEOPANDAS, reason="requires geopandas"),
+        ),
+        False,
+    ],
+)
+def test_empty_result_keeps_the_order_of_explicit_properties(
+    httpx_mock, monkeypatch, geopandas
+):
+    """A caller that names ``geometry`` in ``properties`` gets it in that position."""
+    monkeypatch.setattr(engine, "GEOPANDAS", geopandas)
+    requested = ["value", "geometry", "daily_id", "time"]
+
+    with_rows, empty = _with_and_without_rows(
+        httpx_mock, get_daily, "daily", properties=requested
+    )
+
+    assert list(with_rows.columns) == requested
+    assert list(empty.columns) == requested
 
 
 def test_get_continuous(httpx_mock):
@@ -1813,6 +1907,20 @@ def test_get_stats_por_expanded_false(httpx_mock):
     # comma-joined form.
     qs = parse_qs(urlsplit(url).query)
     assert qs["computation_type"] == ["minimum", "percentile"]
+
+
+def test_get_stats_por_holds_a_repeated_string_once(httpx_mock):
+    """As for the OGC getters: every row repeats the same few codes."""
+    _mock_stats(httpx_mock, "observationNormals")
+
+    with pd.option_context("mode.string_storage", "python"):
+        df, _ = get_stats_por(
+            monitoring_location_id="USGS-12451000", expand_percentiles=False
+        )
+        statuses = list(df["approval_status"])
+
+    assert len(statuses) > 1
+    assert len({id(status) for status in statuses}) == len(set(statuses))
 
 
 def test_get_stats_date_range(httpx_mock):
