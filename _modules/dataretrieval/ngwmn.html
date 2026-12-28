@@ -5,14 +5,14 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dataretrieval.ngwmn &mdash; dataretrieval 0.1.dev1+gd0646e634 documentation</title>
+  <title>dataretrieval.ngwmn &mdash; dataretrieval 0.1.dev1+g6dd3797b9 documentation</title>
       <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../_static/documentation_options.js?v=8fb700b3"></script>
+      <script src="../../_static/documentation_options.js?v=02842de1"></script>
       <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
@@ -166,7 +166,8 @@
 <span class="c1"># (Water Data uses ``time``) and report depths/levels in feet. Its firewall</span>
 <span class="c1"># rejects ``datetime=../2016-01-01`` with HTTP 403, so an open start is sent</span>
 <span class="c1"># empty (``/2016-01-01``), which NGWMN treats as open. It answers a duration</span>
-<span class="c1"># (``datetime=P7D``) with HTTP 400.</span>
+<span class="c1"># (``datetime=P7D``) with HTTP 400. It leaves out a value at the exact start of an</span>
+<span class="c1"># interval, which many are, because many wells have one value a day, at midnight.</span>
 <span class="n">NGWMN_DIALECT</span> <span class="o">=</span> <span class="n">OgcDialect</span><span class="p">(</span>
     <span class="n">time_cols</span><span class="o">=</span><span class="nb">frozenset</span><span class="p">({</span><span class="s2">"sample_time"</span><span class="p">}),</span>
     <span class="n">numerical_cols</span><span class="o">=</span><span class="nb">frozenset</span><span class="p">(</span>
@@ -179,6 +180,7 @@
     <span class="n">sort_cols</span><span class="o">=</span><span class="p">(</span><span class="s2">"sample_time"</span><span class="p">,</span> <span class="s2">"monitoring_location_id"</span><span class="p">),</span>
     <span class="n">open_start</span><span class="o">=</span><span class="s2">""</span><span class="p">,</span>
     <span class="n">durations</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+    <span class="n">start_excluded</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
 <span class="p">)</span>
 
 
@@ -356,7 +358,8 @@
 <span class="sd">    datetime : str or iterable of str, optional</span>
 <span class="sd">        Temporal filter: a single instant or a two-element ``[start, end]``</span>
 <span class="sd">        range (ISO-8601 dates/datetimes); ``None`` or ``".."`` denotes an</span>
-<span class="sd">        open end.</span>
+<span class="sd">        open end. NGWMN leaves out a value at the exact start of an interval,</span>
+<span class="sd">        so the request starts a microsecond earlier and the result includes it.</span>
 <span class="sd">    properties : str or iterable of str, optional</span>
 <span class="sd">        Subset of columns to return. ``None`` (default) returns all columns.</span>
 <span class="sd">    limit : int, optional</span>
