@@ -60,6 +60,7 @@
     {
       "members": [
         "dataretrieval/waterdata/measurements.py::get_field_measurements",
+        "dataretrieval/waterdata/measurements.py::get_latest_field_measurements",
         "dataretrieval/waterdata/measurements.py::get_peaks",
         "dataretrieval/waterdata/time_series.py::get_daily",
         "dataretrieval/waterdata/time_series.py::get_latest_continuous",

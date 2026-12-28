@@ -1,3 +1,4 @@
+import datetime
 import re
 import warnings
 from urllib.parse import parse_qs, urlsplit
@@ -43,13 +44,11 @@ def test_get_ratings_rejects_invalid_file_type():
         get_ratings(monitoring_location_id="USGS-01104475", file_type="bogus")
 
 
-def test_get_ratings_rejects_iso_8601_duration_in_time():
+@pytest.mark.parametrize("time", ["P7D", datetime.timedelta(days=7)])
+def test_get_ratings_rejects_a_duration_in_time(time):
     """STAC ratings doesn't accept ISO 8601 durations; raise a clear error."""
     with pytest.raises(ValueError, match=r"durations.*not supported"):
-        get_ratings(
-            monitoring_location_id="USGS-01104475",
-            time="P7D",
-        )
+        get_ratings(monitoring_location_id="USGS-01104475", time=time)
 
 
 def test_build_filter_escapes_quotes():
