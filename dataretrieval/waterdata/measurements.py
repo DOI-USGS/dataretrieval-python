@@ -150,7 +150,7 @@ def get_field_measurements(
             * A list of two values: ["2018-02-12", "2018-03-18"], with None
                 for an open end: ["2018-02-12", None]
             * Duration objects: "P1M" for data from the past month or
-                "PT36H" for the last 36 hours
+                "PT36H" for the last 36 hours, or a ``datetime.timedelta``
 
     observing_procedure : string or iterable of strings, optional
         Water measurement or water-quality observing procedure descriptions.
@@ -180,7 +180,7 @@ def get_field_measurements(
             * A list of two values: ["2018-02-12", "2018-03-18"], with None
                 for an open end: ["2018-02-12", None]
             * Duration objects: "P1M" for data from the past month or
-                "PT36H" for the last 36 hours
+                "PT36H" for the last 36 hours, or a ``datetime.timedelta``
 
     bbox : list of numbers, optional
         Only features whose geometry intersects the bounding box are selected.
@@ -494,7 +494,7 @@ def get_channel(
             * A list of two values: ["2018-02-12", "2018-03-18"], with None
               for an open end: ["2018-02-12", None]
             * Duration objects: "P1M" for data from the past month or "PT36H"
-              for the last 36 hours
+              for the last 36 hours, or a ``datetime.timedelta``
 
     channel_name : string or iterable of strings, optional
         The channel name.
@@ -549,7 +549,7 @@ def get_channel(
             * A list of two values: ["2018-02-12", "2018-03-18"], with None
                 for an open end: ["2018-02-12", None]
             * Duration objects: "P1M" for data from the past month or
-                "PT36H" for the last 36 hours
+                "PT36H" for the last 36 hours, or a ``datetime.timedelta``
 
     skip_geometry : boolean, optional
         If True, the response omits the geometry of each feature and the
