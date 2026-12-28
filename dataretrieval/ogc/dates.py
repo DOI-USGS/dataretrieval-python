@@ -11,6 +11,7 @@ import re
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import date as _date
 from datetime import datetime, timedelta
+from typing import TypeGuard
 from zoneinfo import ZoneInfo
 
 import pandas as pd
@@ -70,8 +71,9 @@ _OPEN_BOUND = ".."
 
 # One element of a date argument: an ISO 8601 string, or a ``date``,
 # ``datetime`` or ``pandas.Timestamp`` (both subclasses of ``datetime.date``),
-# with ``None`` (or ``NaN`` / ``NaT``) for an open bound.
-_DateLike = str | _date | None
+# with ``None`` (or ``NaN`` / ``NaT``) for an open bound. A ``timedelta`` is a
+# duration, which must be the only element.
+_DateLike = str | _date | timedelta | None
 
 
 def _is_blank(dt: _DateLike) -> bool:
@@ -83,7 +85,7 @@ def _is_blank(dt: _DateLike) -> bool:
     return dt is None or bool(pd.isna(dt)) or dt in ("", _OPEN_BOUND)
 
 
-def _to_datetime(dt: str | _date, *, name: str) -> datetime:
+def _to_datetime(dt: str | _date | timedelta, *, name: str) -> datetime:
     """Read one non-blank element as a ``datetime`` (naive iff it has no zone).
 
     A ``date`` is midnight of that day, like the string ``"2024-01-01"``.
@@ -111,7 +113,7 @@ def _to_datetime(dt: str | _date, *, name: str) -> datetime:
     return parsed
 
 
-def _to_utc(dt: str | _date, *, name: str) -> datetime:
+def _to_utc(dt: str | _date | timedelta, *, name: str) -> datetime:
     """Read one non-blank element as a naive ``datetime`` in UTC.
 
     As in pandas, a naive value is UTC and an aware one is converted to UTC, so
@@ -140,7 +142,7 @@ def _format_one(dt: _DateLike, *, date: bool, name: str) -> str:
 
 
 def _coerce_to_list(
-    datetime_input: str | _date | Sequence[_DateLike],
+    datetime_input: _DateLike | Sequence[_DateLike],
     name: str = "date input",
 ) -> list[_DateLike]:
     """Normalize datetime input to a list, raising on invalid shapes."""
@@ -171,7 +173,7 @@ def _split_interval(interval: str, *, name: str) -> tuple[str, str]:
     HTTP 400.
     """
     sides = [side.strip() for side in interval.split("/")]
-    if len(sides) != 2 or any(_DURATION_RE.match(side) for side in sides):
+    if len(sides) != 2 or any(_is_duration(side) for side in sides):
         raise ValueError(
             f"{name} is not a valid interval: {interval!r}. Pass a start and "
             "an end separated by '/', such as '2024-01-01/2024-12-31', with "
@@ -179,6 +181,49 @@ def _split_interval(interval: str, *, name: str) -> tuple[str, str]:
             "duration."
         )
     return sides[0], sides[1]
+
+
+def _is_duration(value: object) -> TypeGuard[str | timedelta]:
+    """True for a ``timedelta`` or an ISO 8601 duration string."""
+    return isinstance(value, timedelta) or (
+        isinstance(value, str) and _DURATION_RE.match(value) is not None
+    )
+
+
+def _format_duration(value: str | timedelta, *, name: str, durations: bool) -> str:
+    """Format a duration, the time before now, as ISO 8601.
+
+    A string is one already. Raises ``ValueError`` naming *name* unless the
+    service accepts *durations*, and for a ``timedelta`` that is not positive.
+    """
+    if not durations:
+        raise ValueError(
+            f"{name} is a duration ({value!r}), and durations are not supported by "
+            "this service. Provide a date or an interval instead, such as "
+            "['2024-01-01', None]."
+        )
+    if isinstance(value, str):
+        return value
+    if value <= timedelta(0):
+        raise ValueError(
+            f"{name} must be a positive timedelta, got {value!r}. It counts back "
+            "from now, so pass timedelta(days=7) for the last seven days."
+        )
+    return str(pd.Timedelta(value).isoformat())
+
+
+def _check_date_count(items: list[_DateLike], *, name: str, durations: bool) -> None:
+    """Raise ``ValueError`` naming *name* for more than a start and an end."""
+    if len(items) <= 2:
+        return
+    single = "an instant ('2020-01-01')"
+    if durations:
+        single = "an instant or a duration ('2020-01-01', 'P7D')"
+    raise ValueError(
+        f"{name} takes at most 2 values, got {len(items)}: {items!r}. "
+        f"Pass one value for {single}, "
+        "or two for a closed interval ('2020-01-01', '2020-12-31')."
+    )
 
 
 def _all_blank(items: list[_DateLike]) -> bool:
@@ -214,11 +259,11 @@ def _join_dates(
 
 
 def _format_api_dates(
-    datetime_input: str | _date | Sequence[_DateLike] | None,
+    datetime_input: _DateLike | Sequence[_DateLike],
     date: bool = False,
     *,
     name: str = "date input",
-    single_value_hint: str = "an instant or a duration ('2020-01-01', 'P7D')",
+    durations: bool = True,
     open_start: str = _OPEN_BOUND,
     start_excluded: bool = False,
 ) -> str | None:
@@ -230,8 +275,9 @@ def _format_api_dates(
 
     Parameters
     ----------
-    datetime_input : Union[str, date, List[Optional[Union[str, date]]], None]
-        A single date/datetime or a list of one or two of them. Each may be a
+    datetime_input : Union[str, date, timedelta, List[Optional[Union[str, date]]], None]
+        A ``datetime.timedelta`` or ``pandas.Timedelta`` (the time before now),
+        or a single date/datetime or a list of one or two of them. Each may be a
         ``datetime.date``, ``datetime.datetime`` or ``pandas.Timestamp`` (a
         naive one is read as UTC, as a naive string is), or a
         string. Strings accept formats like "%Y-%m-%d %H:%M:%S", ISO 8601 (with or
@@ -246,12 +292,10 @@ def _format_api_dates(
         every message raised here. Defaults to a generic "date input"; pass
         the real parameter name (``"time"``, ``"last_modified"``) so a caller
         correcting the error edits an argument their getter accepts.
-    single_value_hint : str, optional
-        How the "too many values" message describes an acceptable single
-        value. It changes only the wording. A getter that rejects some of the default's
-        forms (``get_ratings`` rejects durations) enforces that itself and
-        passes a hint naming only what it accepts, so the remedy does not
-        direct a caller to a value that is rejected.
+    durations : bool, optional
+        Whether the service accepts a duration (True by default). If not, one
+        raises here rather than being sent, and no message offers one; see
+        :attr:`OgcDialect.durations`.
     open_start : str, optional
         The string written for an open range start (``".."`` by default).
         OGC API Features and STAC also allow an empty string
@@ -276,7 +320,9 @@ def _format_api_dates(
     ------
     ValueError
         If `datetime_input` contains more than two values, or an element that
-        is not blank matches no supported format or is of another type.
+        is not blank matches no supported format or is of another type, or if
+        it is a duration that *durations* rejects or a ``timedelta`` that is
+        not positive.
 
     Notes
     -----
@@ -285,7 +331,7 @@ def _format_api_dates(
       (``"2024-01-01/.."``) and an open start as ``open_start``. The range is
       None only when *every* element is blank/NA/``".."``.
     - Supports ISO 8601 durations such as "P7D" and "PT36H", which are passed
-      through unchanged.
+      through unchanged. A ``timedelta`` is written as one.
     - A single string containing ``"/"`` is an interval: it is split into the
       two-value form, so ``"2024-01-01/.."`` and ``["2024-01-01", None]`` are
       formatted alike. A duration is not accepted as either side.
@@ -304,16 +350,9 @@ def _format_api_dates(
     if _all_blank(items):
         return None
 
-    if len(items) > 2:
-        raise ValueError(
-            f"{name} takes at most 2 values, got {len(items)}: {items!r}. "
-            f"Pass one value for {single_value_hint}, "
-            "or two for a closed interval ('2020-01-01', '2020-12-31')."
-        )
-
-    # Pass through a duration ("P7D", "PT36H")
-    if len(items) == 1 and isinstance(items[0], str) and _DURATION_RE.match(items[0]):
-        return items[0]
+    _check_date_count(items, name=name, durations=durations)
+    if len(items) == 1 and _is_duration(items[0]):
+        return _format_duration(items[0], name=name, durations=durations)
 
     if start_excluded:
         items = _include_start(items, name=name)

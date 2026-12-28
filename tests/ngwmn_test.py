@@ -12,6 +12,7 @@ cannot verify, because the mock is what would need updating.
 """
 
 import re
+from datetime import timedelta
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -453,6 +454,14 @@ def test_get_water_level_starts_an_interval_a_microsecond_early(
     ngwmn.get_water_level(monitoring_location_id=_SITE, datetime=datetime)
 
     assert _queries(httpx_mock, "waterLevelObs")[0]["datetime"] == [sent]
+
+
+@pytest.mark.parametrize("datetime", ["P7D", timedelta(days=7)])
+def test_get_water_level_rejects_a_duration_before_any_request(httpx_mock, datetime):
+    """The service answers a duration with HTTP 400 ("Unknown string format")."""
+    with pytest.raises(ValueError, match=r"^datetime.*durations are not supported"):
+        ngwmn.get_water_level(monitoring_location_id=_SITE, datetime=datetime)
+    assert httpx_mock.get_requests() == []
 
 
 @pytest.mark.parametrize(

@@ -212,6 +212,7 @@ def _construct_api_requests(
                     collection in dialect.date_only_services and key != "last_modified"
                 ),
                 open_start=dialect.open_start,
+                durations=dialect.durations,
                 start_excluded=dialect.start_excluded,
             )
     json_filter = _pop_json_filter(kwargs)
