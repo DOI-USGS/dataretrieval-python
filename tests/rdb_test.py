@@ -86,6 +86,12 @@ def test_read_rdb_refuses_a_row_with_more_fields_than_the_header():
         read_rdb("# c\na\tb\n5s\t5s\n1\t2\n1\t2\t3\n")
 
 
+def test_read_rdb_refuses_an_empty_header_field_before_a_named_column():
+    """Without the check, the unnamed column's ``2`` is returned as ``b``."""
+    with pytest.raises(ValueError, match="header field 2 is empty"):
+        read_rdb("a\t\tb\n5s\t5s\t5s\n1\t2\t\n")
+
+
 def test_read_rdb_ignores_empty_fields_after_the_last_column():
     """A trailing tab adds an empty field, which holds no value to misplace."""
     df = read_rdb("a\tb\t\n5s\t5s\t\n1\t2\t\n3\t4\t\n")

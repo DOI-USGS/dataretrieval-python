@@ -54,9 +54,10 @@ def read_rdb(text: str, dtypes: dict[str, type] | None = None) -> pd.DataFrame:
     ------
     ValueError
         If the response body looks like HTML, which usually means the
-        service has been moved, is degraded, or returned an error page; or if a
-        data row has more fields than the header names, because its values
-        cannot be matched to columns.
+        service has been moved, is degraded, or returned an error page; or if
+        the header has an empty field before a named column or a data row has
+        more fields than the header names, because the values cannot be matched
+        to columns.
     """
     if "<html>" in text.lower() or "<!doctype html>" in text.lower():
         raise ValueError(
@@ -80,7 +81,15 @@ def read_rdb(text: str, dtypes: dict[str, type] | None = None) -> pd.DataFrame:
         return pd.DataFrame()
 
     fields = [f.replace(",", "").strip() for f in lines[0].split("\t")]
-    fields = [f for f in fields if f]
+    while fields and not fields[-1]:
+        fields.pop()  # A trailing tab adds an empty field.
+    if "" in fields:
+        raise ValueError(
+            f"RDB header field {fields.index('') + 1} is empty but a named column "
+            "follows it, so values cannot be matched to columns. "
+            "Retrying will not help; report the response at "
+            "https://github.com/DOI-USGS/dataretrieval-python/issues."
+        )
     # lines[1] is the format-spec row.
     rows = [_fit_row(line, i, len(fields)) for i, line in enumerate(lines[2:], start=1)]
 
