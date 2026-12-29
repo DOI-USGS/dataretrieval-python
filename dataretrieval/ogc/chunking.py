@@ -8,18 +8,18 @@ every chunk URL under the budget. Requests that already fit get a single-chunk p
 so the executor has one code path either way.
 
 This module implements the OGC-specific half: the byte budget, the
-``parallel_chunks`` setting, and the ``multi_value_chunked`` decorator that
+``target_chunks`` setting, and the ``multi_value_chunked`` decorator that
 ties a plan to a fetcher. It passes the plan to
 :class:`dataretrieval.transport.fanout.FanOut`, which runs the chunks to
 completion; :class:`~dataretrieval.ogc.planning.ChunkPlan` satisfies
 :class:`~dataretrieval.transport.fanout.FanOutPlan` structurally. That split
 is ADR 0008.
 
-Parallel chunks: the planner is conservative by default and splits only as
-far as the byte limit forces. A caller who knows their result is large can opt
-into a finer split via the ``parallel_chunks(n)`` context manager, which fans
-the query out into ``n`` parallel chunks. ``n`` is the input to
-:meth:`ChunkPlan._refine`; see ``parallel_chunks`` for when to use it.
+Target chunks: the planner is conservative by default and splits only as
+far as the byte limit forces. A caller who knows their result is large can ask
+for about ``n`` chunks with an adapter's ``target_chunks(n)`` context manager,
+which sets the ``target_chunks`` setting for that adapter's calls. ``n`` is the
+input to :meth:`ChunkPlan._refine`.
 
 Concurrency, retries, and interruption semantics are documented on
 :mod:`dataretrieval.transport.fanout`; the ``concurrency`` and ``retries``
@@ -36,8 +36,7 @@ Dedup: list-axis chunks don't overlap; filter-axis chunks can, so
 from __future__ import annotations
 
 import functools
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from collections.abc import Callable
 from typing import Any
 
 import httpx2
@@ -71,104 +70,6 @@ _chunked_client = _active_client
 _OGC_URL_BYTE_LIMIT = 8000
 
 
-@contextmanager
-def parallel_chunks(n: int) -> Iterator[None]:
-    """
-    Fan the OGC getters' multi-value requests out into ``n`` parallel chunks.
-
-    By default the Water Data / NGWMN getters chunk a request only as much as the
-    server's ~8 KB URL-byte limit forces, so the plan has the fewest chunks that fit.
-    Large queries benefit from more chunks. Because every chunk paginates, a finer
-    split costs little or no extra quota *as long as each chunk still spans many
-    pages*: a request for ten states takes nearly as many pages as ten requests for
-    one state each. When a split leaves each chunk only a page or two, its partial
-    final page is extra, so finer chunks do add some requests. This context manager
-    requests the finer split for a query the caller knows is large. The result is
-    roughly the same pages in more, smaller chunks. With smaller chunks, the progress
-    line advances in smaller steps, the work is distributed more evenly across the
-    concurrent requests, and a retry or resume repeats less.
-
-    A per-call setting scoped to a ``with`` block, with no environment
-    variable (ADR 0009). Outside any block the getters use the
-    conservative default. Only the OGC getters (Water Data, NGWMN) read this;
-    wrapping a call to any other adapter in the block is a no-op.
-
-    Parameters
-    ----------
-    n : int
-        The number of chunks to fan the whole call out into: a positive integer such as
-        ``2``, ``8``, or ``32``. It caps the plan's *total* chunk count (the cartesian
-        product across every multi-value argument combined), so
-        several multi-value arguments cannot multiply past it. The cap is a ceiling,
-        never exceeded: the actual count is bounded below by what the ~8 KB URL limit
-        already forces and above by ``n``. So an ``n`` larger than the input allows
-        yields one chunk per value, and with several multi-value arguments the total may
-        be somewhat below ``n`` because splits are whole (the plan can't always divide
-        evenly onto ``n``). ``n=1`` requests no extra fan-out.
-
-        Each chunk fetches at least one page, so each counts as at least one
-        request against your hourly rate limit, and a larger ``n`` uses more
-        quota. How many chunks run concurrently is capped separately by
-        the ``concurrency`` setting (default 32), so an ``n`` beyond that
-        adds quota without adding concurrency; the useful range is roughly
-        ``2`` up to the effective ``concurrency``.
-
-    Yields
-    ------
-    None
-
-    Raises
-    ------
-    ValueError
-        If ``n`` is not a positive integer. Raised on ``with`` entry, before
-        any request is issued.
-
-    Notes
-    -----
-    Fanning out has the same consequences as the byte-limit chunking the
-    getters already do for oversized requests; opting in applies them to a
-    request that would otherwise be a single call:
-
-    - ``max_rows``: each chunk paginates up to ``max_rows`` rows
-      independently, then the combined result is sorted and truncated to
-      ``max_rows``. So a call with ``max_rows`` set returns a *different*
-      (though still valid and deterministically sorted) row set inside a
-      ``parallel_chunks`` block than without one. The cap applies to the
-      union of the chunks. Do not combine a small
-      ``max_rows`` preview with ``parallel_chunks`` if you need exactly the
-      rows the un-fanned call would return.
-    - Resumability: a single request either fully succeeds or fully fails,
-      but a fanned-out call can fail partway (e.g. a mid-call rate-limit) and
-      raise a resumable :class:`~dataretrieval.interruptions.ChunkInterrupted`
-      (or ``QuotaExhausted``) with the completed chunks. Finish the
-      call with ``exc.call.resume()``.
-    - Cross-chunk de-duplication keys on the feature ``id``; features
-      with no ``id`` can't be deduped, so overlapping filter clauses split
-      across chunks may yield duplicate rows.
-
-    Examples
-    --------
-    >>> from dataretrieval import waterdata
-    >>> with waterdata.parallel_chunks(32):
-    ...     df, md = waterdata.get_daily(
-    ...         monitoring_location_id=many_sites, parameter_code="00060"
-    ...     )  # doctest: +SKIP
-
-    See Also
-    --------
-    ChunkPlan._refine : the planning-side effect of ``n``.
-    """
-    # Validate at ``with`` entry, before any request, through the setting's
-    # own parser (one grammar, ADR 0009). The source label makes the message
-    # name ``parallel_chunks(n)`` rather than the ``Configuration`` built
-    # below.
-    _configuration._validated_raw("parallel_chunks", n, "parallel_chunks(n)")
-    # Reuses the package-wide ``Configuration`` ContextVar and opens no scope
-    # of its own (ADR 0009).
-    with _configuration.configure(_configuration.Configuration(parallel_chunks=n)):
-        yield
-
-
 def multi_value_chunked(
     *,
     build_request: Callable[..., httpx2.Request],
@@ -183,9 +84,9 @@ def multi_value_chunked(
     ``async def fetch(args) -> (df, response)``, and runs it to
     completion via :meth:`ChunkedCall.resume`. The plan splits multi-value
     list params and the cql-text filter so each chunk URL fits the
-    byte limit. An already-fitting request is a one-step plan, unless an
-    active :func:`parallel_chunks` block requests a finer fan-out. See the
-    module docstring for the concurrency model.
+    byte limit. An already-fitting request is a one-chunk plan, unless the
+    ``target_chunks`` setting asks for more chunks. See the module docstring
+    for the concurrency model.
 
     Parameters
     ----------
@@ -231,8 +132,8 @@ def multi_value_chunked(
             finalize: _Finalize = _passthrough_result,
         ) -> tuple[pd.DataFrame, Any]:
             limit = _OGC_URL_BYTE_LIMIT if url_limit is None else url_limit
-            # Resolve the parallel_chunks setting ``n`` through the configuration
-            # chain (1 = off unless a ``parallel_chunks``/``configure`` block or
+            # Resolve the target_chunks setting ``n`` through the configuration
+            # chain (1 = off unless a ``target_chunks``/``configure`` block or
             # the config file set it higher; otherwise the requested total chunk
             # cap). It affects only planning, done here before execution, so a later
             # resume, which re-issues the already-planned chunks, reuses this plan.
@@ -240,7 +141,7 @@ def multi_value_chunked(
                 args,
                 build_request,
                 limit,
-                max_chunks=_configuration.parallel_chunks(adapter=adapter),
+                max_chunks=_configuration.target_chunks(adapter=adapter),
             )
             retry_policy = RetryPolicy.from_configuration(adapter=adapter)
             # The concurrency cap is resolved inside ``resume()`` through the

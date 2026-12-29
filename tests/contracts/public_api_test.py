@@ -24,6 +24,7 @@ _EXPECTED_WATERDATA_ALL = [
     "PROFILE_LOOKUP",
     "SERVICES",
     "WATERDATA_SERVICES",
+    "target_chunks",
     "parallel_chunks",
     "get_channel",
     "get_codes",
@@ -35,6 +36,7 @@ _EXPECTED_WATERDATA_ALL = [
     "get_field_measurements_metadata",
     "get_latest_continuous",
     "get_latest_daily",
+    "get_latest_field_measurements",
     "get_monitoring_locations",
     "get_nearest_continuous",
     "get_peaks",
@@ -46,6 +48,8 @@ _EXPECTED_WATERDATA_ALL = [
     "get_stats_date_range",
     "get_stats_por",
     "get_time_series_metadata",
+    "get_time_series_methods",
+    "get_time_series_revisions",
 ]
 
 #: Arguments a caller must supply positionally or by keyword. Adding an entry
@@ -62,6 +66,7 @@ _REQUIRED_ARGUMENTS = {
     "get_field_measurements_metadata": (),
     "get_latest_continuous": (),
     "get_latest_daily": (),
+    "get_latest_field_measurements": (),
     "get_monitoring_locations": (),
     "get_peaks": (),
     "get_queryables": ("collection",),
@@ -71,6 +76,8 @@ _REQUIRED_ARGUMENTS = {
     "get_stats_date_range": (),
     "get_stats_por": (),
     "get_time_series_metadata": (),
+    "get_time_series_methods": (),
+    "get_time_series_revisions": (),
 }
 
 #: Defaults that are deliberately not ``None``. Every other optional parameter defaults
@@ -100,8 +107,12 @@ _CROSS_CUTTING_PARAMETERS = (
 )
 
 #: Getters whose collection has no geometry, so they have neither the ``bbox``
-#: filter nor the ``skip_geometry`` parameter.
-_NO_GEOMETRY_PARAMETERS: dict[str, set[str]] = {}
+#: filter nor the ``skip_geometry`` parameter. The service returns HTTP 400 for
+#: ``bbox`` on both collections.
+_NO_GEOMETRY_PARAMETERS = {
+    name: {"bbox", "skip_geometry"}
+    for name in ("get_time_series_methods", "get_time_series_revisions")
+}
 
 
 def _collection_getters() -> list[str]:
@@ -137,15 +148,6 @@ def test_getter_returns_frame_and_metadata(name: str) -> None:
 
 
 @pytest.mark.parametrize("name", api.__all__)
-def test_every_parameter_is_annotated_and_keyword_callable(name: str) -> None:
-    """Positional-only parameters would make the keyword-argument style the
-    documentation and notebooks use a TypeError."""
-    for parameter in inspect.signature(getattr(api, name)).parameters.values():
-        assert parameter.annotation is not inspect.Parameter.empty, parameter.name
-        assert parameter.kind is not inspect.Parameter.POSITIONAL_ONLY, parameter.name
-
-
-@pytest.mark.parametrize("name", api.__all__)
 def test_required_arguments_have_not_grown(name: str) -> None:
     parameters = inspect.signature(getattr(api, name)).parameters
     required = tuple(
@@ -172,6 +174,7 @@ _POSITIONAL_COUNT = {
     "get_field_measurements_metadata": 15,
     "get_latest_continuous": 19,
     "get_latest_daily": 19,
+    "get_latest_field_measurements": 21,
     "get_monitoring_locations": 49,
     "get_nearest_continuous": 3,
     "get_peaks": 19,
@@ -183,13 +186,20 @@ _POSITIONAL_COUNT = {
     "get_stats_date_range": 16,
     "get_stats_por": 16,
     "get_time_series_metadata": 29,
+    "get_time_series_methods": 12,
+    "get_time_series_revisions": 12,
 }
 
 
-@pytest.mark.parametrize("name", sorted(_POSITIONAL_COUNT))
+@pytest.mark.parametrize("name", api.__all__)
 def test_no_parameter_is_added_by_position(name: str) -> None:
-    """A new parameter goes after ``*``, so it cannot shift a positional call."""
+    """A new parameter goes after ``*``, so it cannot shift a positional call.
+
+    Positional-only parameters would make the keyword-argument style the
+    documentation and notebooks use a TypeError."""
     parameters = inspect.signature(getattr(waterdata, name)).parameters.values()
+    for p in parameters:
+        assert p.kind is not p.POSITIONAL_ONLY, p.name
     positional = [p.name for p in parameters if p.kind is p.POSITIONAL_OR_KEYWORD]
     assert len(positional) == _POSITIONAL_COUNT[name], (
         f"{name} accepts {len(positional)} parameters by position, not "

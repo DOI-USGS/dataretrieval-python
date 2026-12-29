@@ -1,3 +1,4 @@
+import datetime
 import re
 import warnings
 from urllib.parse import parse_qs, urlsplit
@@ -43,13 +44,11 @@ def test_get_ratings_rejects_invalid_file_type():
         get_ratings(monitoring_location_id="USGS-01104475", file_type="bogus")
 
 
-def test_get_ratings_rejects_iso_8601_duration_in_time():
+@pytest.mark.parametrize("time", ["P7D", datetime.timedelta(days=7)])
+def test_get_ratings_rejects_a_duration_in_time(time):
     """STAC ratings doesn't accept ISO 8601 durations; raise a clear error."""
     with pytest.raises(ValueError, match=r"durations.*not supported"):
-        get_ratings(
-            monitoring_location_id="USGS-01104475",
-            time="P7D",
-        )
+        get_ratings(monitoring_location_id="USGS-01104475", time=time)
 
 
 def test_build_filter_escapes_quotes():
@@ -351,6 +350,34 @@ def test_get_ratings_feature_without_asset_warns_and_skips(httpx_mock):
         out = get_ratings(monitoring_location_id=["USGS-99999999", "USGS-01104475"])
 
     assert sorted(out) == ["USGS-01104475.exsa.rdb"]
+
+
+@pytest.mark.parametrize("escape", ["relative", "absolute", "parent", "current"])
+def test_get_ratings_skips_a_feature_id_that_is_not_a_file_name(
+    httpx_mock, tmp_path, escape
+):
+    """A feature ID that is not a plain file name is skipped before download."""
+    outside = tmp_path / "escaped.rdb"
+    body = _two_feature_search_response()
+    body["features"][0]["id"] = {
+        "relative": "../escaped.rdb",
+        "absolute": str(outside),
+        "parent": "..",
+        "current": ".",
+    }[escape]
+    httpx_mock.add_response(method="GET", url=STAC_SEARCH_RE, json=body)
+    httpx_mock.add_response(method="GET", url=_BAD_ASSET, text=_SAMPLE_RDB)
+    httpx_mock.add_response(method="GET", url=_GOOD_ASSET, text=_SAMPLE_RDB)
+
+    with pytest.warns(SkippedRatingWarning, match=r"ratings catalog\. Retrying"):
+        out = get_ratings(
+            monitoring_location_id=["USGS-99999999", "USGS-01104475"],
+            file_path=str(tmp_path / "ratings"),
+        )
+
+    assert sorted(out) == ["USGS-01104475.exsa.rdb"]
+    assert not outside.exists()
+    assert not httpx_mock.get_requests(url=_BAD_ASSET)
 
 
 def test_get_ratings_skip_warning_escalates_to_error(httpx_mock):

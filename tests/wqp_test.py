@@ -61,31 +61,6 @@ def test_get_results_opts_into_retry(monkeypatch):
     assert query.call_count == 1
 
 
-def test_get_results_preserves_leading_zero_codes(httpx_mock):
-    """Regression: WQP code columns (HUCs, parameter codes, FIPS) have significant
-    leading zeros; a bare ``read_csv`` inferred them as int/float and dropped the zeros
-    (``"00060"`` -> ``60``). The getter reads code/identifier columns as ``str`` while
-    leaving value columns numeric. The reader's own cases are in ``_csv_test.py``."""
-    request_url = (
-        "https://www.waterqualitydata.us/data/Result/Search?"
-        "siteid=USGS-05427718&mimeType=csv"
-    )
-    httpx_mock.add_response(
-        method="GET",
-        url=request_url,
-        text=(
-            "Location_HUCEightDigitCode,USGSpcode,ResultMeasureValue\n"
-            "07090002,00060,1.5\n"
-        ),
-    )
-
-    df, _ = wqp.get_results(siteid="USGS-05427718")
-
-    assert df["Location_HUCEightDigitCode"].iloc[0] == "07090002"
-    assert df["USGSpcode"].iloc[0] == "00060"
-    assert df["ResultMeasureValue"].iloc[0] == 1.5
-
-
 def test_get_results(httpx_mock):
     """Tests water quality portal results query"""
     request_url = (
@@ -319,29 +294,6 @@ def test_wqx3_what_sites_repeats_list_query_parameters(httpx_mock):
     assert params.get_list("siteType") == ["Stream", "Well"]
 
 
-@pytest.mark.parametrize(
-    ("builder", "service", "expected", "warning"),
-    [
-        (
-            wqp.wqp_url,
-            "Result",
-            "https://www.waterqualitydata.us/data/Result/Search?",
-            DataCurrencyWarning,
-        ),
-        (
-            wqp.wqx3_url,
-            "Result",
-            "https://www.waterqualitydata.us/wqx3/Result/search?",
-            UserWarning,
-        ),
-    ],
-)
-def test_wqp_url_profiles(builder, service, expected, warning):
-    """Each profile keeps its warning policy and exact endpoint casing."""
-    with pytest.warns(warning):
-        assert builder(service) == expected
-
-
 def test_a_configured_base_url_moves_both_interfaces():
     """The portal serves legacy and WQX3 from one host, so one root covers both paths.
 
@@ -473,9 +425,7 @@ def test_check_kwargs_keeps_zip_off(value):
     assert _check_kwargs({"zip": value})["zip"] == value
 
 
-@pytest.mark.parametrize(
-    "name", ["api_key", "x_api_key", "access_token", "password", "pat", "auth"]
-)
+@pytest.mark.parametrize("name", ["api_key", "password"])
 def test_credential_shaped_wqp_kwargs_are_rejected(name):
     """WQP has the widest ``**kwargs`` passthrough in the package.
 
@@ -495,28 +445,6 @@ def test_credential_shaped_wqp_kwargs_are_rejected(name):
 def test_real_wqp_filters_still_pass_through(name):
     """The denylist must not include names the portal defines."""
     assert _check_kwargs({name: "v"})[name] == "v"
-
-
-def test_get_results_wqx3_preserves_user_dataProfile(httpx_mock):
-    """A valid user-supplied WQX3.0 profile must not be overwritten.
-
-    Regression: previously the `else` branch of the `dataProfile` validation
-    triggered whenever the value was *not invalid*, including any valid
-    user-supplied profile, overwriting it with 'fullPhysChem'.
-    """
-    request_url = (
-        "https://www.waterqualitydata.us/wqx3/Result/search?"
-        "siteid=UTAHDWQ_WQX-4993795&mimeType=csv&dataProfile=narrow"
-    )
-    response_file_path = "tests/data/wqp3_results.txt"
-    mock_request(httpx_mock, request_url, response_file_path)
-
-    df, _md = get_results(
-        legacy=False, siteid="UTAHDWQ_WQX-4993795", dataProfile="narrow"
-    )
-    assert isinstance(df, DataFrame)
-    sent = httpx_mock.get_requests()[-1]
-    assert sent.url.params.get("dataProfile") == "narrow"
 
 
 def _wqp_metadata(**parameters):

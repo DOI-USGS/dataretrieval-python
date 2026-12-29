@@ -37,7 +37,7 @@ sometimes want:
 
    [waterdata.overnight]           # a named profile: only when selected
    concurrency = "unbounded"
-   parallel_chunks = 8
+   target_chunks = 8
 
    [ngwmn.gentle]
    concurrency = 2
@@ -114,11 +114,11 @@ Settings
      - ``API_USGS_PROGRESS``
      - Whether to draw the status line. Auto means on for a terminal or
        Jupyter kernel, off for redirected output and CI.
-   * - ``parallel_chunks``
+   * - ``target_chunks``
      - ``1``
      - *(none; see below)*
-     - Default fan-out for multi-value queries. ``1`` means split only as far
-       as the URL byte limit forces.
+     - The number of chunks to aim for when splitting a multi-value query.
+       ``1`` means split only as far as the byte limit forces.
    * - ``stall_timeout``
      - ``60``
      - ``API_USGS_STALL_TIMEOUT``
@@ -277,15 +277,15 @@ enclosing block had scoped to one adapter, and the innermost block takes
 precedence.
 
 Each adapter accepts only the settings it reads, and they are the fields of its
-configuration class. ``concurrency`` and ``parallel_chunks`` are meaningless to
+configuration class. ``concurrency`` and ``target_chunks`` are meaningless to
 an adapter that issues a single request, so ``StreamstatsConfiguration`` has no
-such field and ``[streamstats] parallel_chunks = 8`` is an error rather than a
+such field and ``[streamstats] target_chunks = 8`` is an error rather than a
 line that does nothing:
 
 ====================================  ======================================  ========================================
 Adapter                               Configuration                           Accepts
 ====================================  ======================================  ========================================
-``waterdata``                         ``waterdata.WaterdataConfiguration``    ``concurrency``, ``parallel_chunks``,
+``waterdata``                         ``waterdata.WaterdataConfiguration``    ``concurrency``, ``target_chunks``,
                                                                               ``retries``, ``stall_timeout``,
                                                                               ``base_url``, ``api_version``
 ``ngwmn``                             ``ngwmn.NgwmnConfiguration``            the same, without ``api_version``
@@ -319,7 +319,7 @@ is that adapter's **default profile**, always in effect as above, while a
 
    [waterdata.bulk-pull]
    concurrency = "unbounded" # only when selected
-   parallel_chunks = 8
+   target_chunks = 8
 
 So one file can contain an overnight bulk profile beside a low-rate daytime one,
 and define as many profiles as an adapter needs.
@@ -426,19 +426,19 @@ the ``bulk`` profile selected for the block:
    >>> with dataretrieval.configure(WaterdataConfiguration.load("bulk")):
    ...     dataretrieval.show_configuration()
    config file  /home/u/.dataretrieval/config.toml (found)
-   api_key          <set>  /home/u/.dataretrieval/config.toml
-   concurrency      16     /home/u/.dataretrieval/config.toml
-   retries          8      $API_USGS_RETRIES
-   progress         auto   built-in default
-   parallel_chunks  1      built-in default
-   stall_timeout    60s    built-in default
+   api_key        <set>  /home/u/.dataretrieval/config.toml
+   concurrency    16     /home/u/.dataretrieval/config.toml
+   retries        8      $API_USGS_RETRIES
+   progress       auto   built-in default
+   target_chunks  1      built-in default
+   stall_timeout  60s    built-in default
 
    A built-in default is package-wide. An adapter may use its own default for
    its own calls; a value from any source above overrides both.
 
    adapter overrides
-     waterdata  parallel_chunks  8  configure() block [waterdata.bulk]
-     ngwmn      concurrency      4  /home/u/.dataretrieval/config.toml [ngwmn]
+     waterdata  target_chunks  8  configure() block [waterdata.bulk]
+     ngwmn      concurrency    4  /home/u/.dataretrieval/config.toml [ngwmn]
 
    profiles in the file: [waterdata.bulk]
      A profile applies only where a row above names it; select one in
@@ -470,10 +470,10 @@ setting's own row), because the report is most useful when the
 configuration is broken.
 
 
-Why ``parallel_chunks`` has no environment variable
+Why ``target_chunks`` has no environment variable
 ---------------------------------------------------
 
-Every other setting can be set from the environment. ``parallel_chunks``
+Every other setting can be set from the environment. ``target_chunks``
 cannot, on purpose.
 
 Raising it splits a query into more chunks, and *each chunk uses rate-limit
@@ -482,12 +482,16 @@ query, which the library cannot know in advance. The setting therefore has no
 environment variable, because an exported variable would apply to every
 subprocess.
 
-Set it per call, which is almost always what you want:
+Set it per call, which is almost always what you want. Each OGC adapter has
+its own context manager, which applies to that adapter's calls:
 
 .. code-block:: python
 
-   with waterdata.parallel_chunks(8):
+   with waterdata.target_chunks(8):
        df, md = waterdata.get_daily(monitoring_location_id=many_sites)
+
+   with ngwmn.target_chunks(8):
+       df, md = ngwmn.get_water_level(monitoring_location_id=many_wells)
 
 or as a baseline in the config file, where ``show_configuration()`` reports
 it. Put it in a ``[<adapter>.<name>]`` table rather than
@@ -499,10 +503,11 @@ The value limits optional refinement only. URL-byte safety can require more
 chunks than the configured value, and an input with nothing to split
 stays a single request.
 
-``parallel_chunks(n)`` is shorthand for
-``configure(Configuration(parallel_chunks=n))``: one scoping mechanism, so the
-innermost block takes precedence whichever form set it, and
-``show_configuration()`` always reports the value the chunker will use.
+``waterdata.target_chunks(n)`` is shorthand for
+``configure(WaterdataConfiguration(target_chunks=n))``, and
+``ngwmn.target_chunks(n)`` for ``configure(NgwmnConfiguration(target_chunks=n))``:
+one mechanism, so the innermost block takes precedence whichever form set it,
+and ``show_configuration()`` always reports the value the chunker will use.
 
 
 .. _configuration-redirect:

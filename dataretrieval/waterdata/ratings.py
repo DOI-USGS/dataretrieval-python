@@ -20,7 +20,7 @@ import pandas as pd
 
 from dataretrieval._validation import render_options
 from dataretrieval.exceptions import DataRetrievalError, SkippedRatingWarning
-from dataretrieval.ogc.dates import _DURATION_RE, _coerce_to_list, _format_api_dates
+from dataretrieval.ogc.dates import _format_api_dates
 from dataretrieval.ogc.errors import _raise_for_non_200
 from dataretrieval.ogc.filters import _cql_in_clause
 from dataretrieval.ogc.requests import _check_monitoring_location_id
@@ -77,10 +77,10 @@ def get_ratings(
     file_type : ``"exsa"``, ``"base"``, ``"corr"``, or a list, default ``"exsa"``
         Which rating file(s) to request.
     file_path : string, optional
-        Directory the downloaded RDB files are written to. If ``None``
-        (the default), the parsed ``DataFrame`` is returned without
-        persisting the bytes to disk; ``df.attrs["url"]`` still records
-        where each rating came from.
+        Directory the downloaded RDB files are written to, each named for its
+        feature ID. If ``None`` (the default), the parsed ``DataFrame`` is
+        returned without persisting the bytes to disk; ``df.attrs["url"]``
+        still records where each rating came from.
     time : string, date, datetime, or pandas.Timestamp, or a list of them, optional
         STAC ``datetime`` filter: a single date / datetime, an interval
         (``"start/end"``, optionally half-bounded with ``..``), or a list of
@@ -135,7 +135,8 @@ def get_ratings(
     -----
     SkippedRatingWarning
         One feature of the batch failed *permanently*: a stale catalog entry
-        (404 on its data asset), a feature with no data asset, or a malformed RDB file.
+        (404 on its data asset), a feature with no data asset, a malformed RDB file,
+        or, with ``file_path``, a feature ID that is not a plain file name.
         That feature is skipped and its id is absent from the returned dict; the rest of
         the batch is unaffected. A monitoring location with no published rating never
         produces a warning, because it matches no feature in the search and there is
@@ -177,12 +178,11 @@ def get_ratings(
     monitoring_location_id = _check_monitoring_location_id(monitoring_location_id)
     file_types = _as_list(file_type)
     _validate_file_types(file_types)
-    _validate_time_no_duration(time)
     time_str = (
         _format_api_dates(
             time,
             name="time",
-            single_value_hint="an instant ('2020-01-01')",
+            durations=False,
             # The STAC firewall rejects ``datetime=../2026-01-01`` with HTTP
             # 403; STAC treats an empty start (``/2026-01-01``) as open.
             open_start="",
@@ -220,20 +220,6 @@ def _validate_file_types(file_types: list[str]) -> None:
         raise ValueError(
             f"Invalid file_type: {render_options(invalid)}. "
             f"Valid options are: {render_options(_VALID_FILE_TYPES)}."
-        )
-
-
-def _validate_time_no_duration(time: str | list[str] | None) -> None:
-    """Raise ValueError if ``time`` contains an ISO 8601 duration."""
-    if time is None:
-        return
-    # ``_coerce_to_list`` keeps a lone ``date``/``Timestamp`` whole, where
-    # ``_as_list`` would try to iterate it.
-    values = _coerce_to_list(time, "time")
-    if any(isinstance(v, str) and _DURATION_RE.match(v) for v in values):
-        raise ValueError(
-            "ISO 8601 durations (e.g. 'P7D') are not supported in `time` "
-            "for the rating-curve service. Provide a date or interval instead."
         )
 
 
@@ -359,6 +345,22 @@ def _inert_response(
     return httpx2.Response(status, headers=headers, request=httpx2.Request("GET", url))
 
 
+def _rating_file_path(directory: str, fid: str) -> str:
+    """The path feature *fid* is saved to under *directory*.
+
+    The ID comes from the catalog response. One with a path separator or drive
+    names a file outside *directory*, and ``""``, ``.`` and ``..`` name a directory.
+    """
+    if fid in ("", os.curdir, os.pardir) or os.path.basename(fid) != fid:
+        raise ValueError(
+            f"Rating feature {fid!r} cannot be saved under file_path, because its "
+            "ID is not a plain file name that would exist in the ratings catalog. "
+            "Retrying will not help; call get_ratings without file_path to return "
+            "the parsed rating without saving it."
+        )
+    return os.path.join(directory, fid)
+
+
 def _write_rating(path: str, body: str) -> None:
     """Write one rating to disk as UTF-8, preserving line endings."""
     with open(path, "w", encoding="utf-8", newline="") as f:
@@ -382,6 +384,7 @@ async def _fetch_rating(
             "to fetch. Retrying will not help; exclude this monitoring "
             "location, or report it if a rating curve file is expected."
         )
+    path = None if file_path is None else _rating_file_path(file_path, fid)
     headers = _default_headers(href)
     session = active_client()
     if session is None:
@@ -389,10 +392,8 @@ async def _fetch_rating(
     response = await session.get(href, headers=headers)
     _raise_for_non_200(response)
 
-    if file_path is not None:
-        await anyio.to_thread.run_sync(
-            _write_rating, os.path.join(file_path, fid), response.text
-        )
+    if path is not None:
+        await anyio.to_thread.run_sync(_write_rating, path, response.text)
 
     df = read_rdb(response.text)
     df.attrs["comment"] = extract_rdb_comment(response.text)

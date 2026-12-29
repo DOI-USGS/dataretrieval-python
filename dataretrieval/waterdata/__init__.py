@@ -8,7 +8,6 @@ See https://api.waterdata.usgs.gov/ for the API reference.
 
 from __future__ import annotations
 
-from dataretrieval.ogc.chunking import parallel_chunks
 from dataretrieval.ogc.filters import FILTER_LANG
 
 # Public API exports
@@ -23,6 +22,7 @@ from .api import (
     get_field_measurements_metadata,
     get_latest_continuous,
     get_latest_daily,
+    get_latest_field_measurements,
     get_monitoring_locations,
     get_peaks,
     get_queryables,
@@ -32,8 +32,10 @@ from .api import (
     get_stats_date_range,
     get_stats_por,
     get_time_series_metadata,
+    get_time_series_methods,
+    get_time_series_revisions,
 )
-from .configuration import WaterdataConfiguration
+from .configuration import WaterdataConfiguration, parallel_chunks, target_chunks
 from .nearest import get_nearest_continuous
 from .ratings import get_ratings
 from .types import (
@@ -52,6 +54,8 @@ __all__ = [
     "PROFILE_LOOKUP",
     "SERVICES",
     "WATERDATA_SERVICES",
+    "target_chunks",
+    # Deprecated alias of target_chunks (ADR 0015).
     "parallel_chunks",
     "get_channel",
     "get_codes",
@@ -63,6 +67,7 @@ __all__ = [
     "get_field_measurements_metadata",
     "get_latest_continuous",
     "get_latest_daily",
+    "get_latest_field_measurements",
     "get_monitoring_locations",
     "get_nearest_continuous",
     "get_peaks",
@@ -74,4 +79,6 @@ __all__ = [
     "get_stats_date_range",
     "get_stats_por",
     "get_time_series_metadata",
+    "get_time_series_methods",
+    "get_time_series_revisions",
 ]

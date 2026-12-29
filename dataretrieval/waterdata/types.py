@@ -89,9 +89,12 @@ WATERDATA_COLLECTIONS = Literal[
     "field-measurements-metadata",
     "latest-continuous",
     "latest-daily",
+    "latest-field-measurements",
     "monitoring-locations",
     "peaks",
     "time-series-metadata",
+    "time-series-methods",
+    "time-series-revisions",
 ]
 
 #: Previous name for ``WATERDATA_COLLECTIONS``, retained for compatibility.

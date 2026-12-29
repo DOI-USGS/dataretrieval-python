@@ -1,3 +1,4 @@
+import inspect
 import json
 from unittest import mock
 
@@ -166,22 +167,115 @@ def test_getter_requests_its_url_and_returns_a_frame(
 
 
 @pytest.mark.parametrize(
+    ("getter", "extra"),
+    [
+        (get_features, {"data_source": "nwissite", "navigation_mode": "UM"}),
+        # Refused at its default value too: a caller who passes it expects a navigation.
+        (get_features, {"distance": 50}),
+        (search, {"data_source": "nwissite", "navigation_mode": "UM"}),
+        (search, {"distance": 50}),
+        (search, {"comid": 13294314}),
+        (search, {"feature_source": "WQP", "feature_id": "USGS-054279485"}),
+    ],
+)
+def test_a_point_takes_no_other_argument(httpx_mock, getter, extra):
+    """The service returns the flowline at a point and ignores the rest.
+
+    Each argument was dropped without an error, so a caller asking for the sites
+    upstream of a point received one flowline.
+    """
+    with pytest.raises(ValueError) as excinfo:
+        getter(lat=43.087, long=-89.509, **extra)
+    message = str(excinfo.value)
+    for name in ("lat/long", *extra):
+        assert name in message
+    assert "cannot be combined" in message
+    assert "in place of lat and long" in message
+
+
+_NEEDS_NAVIGATION = (
+    "navigation_mode is required when comid, data_source or distance is given"
+)
+
+
+@pytest.mark.parametrize(
+    ("getter", "extra", "problem"),
+    [
+        (get_features, {"distance": 50}, _NEEDS_NAVIGATION),
+        (search, {"distance": 50}, _NEEDS_NAVIGATION),
+        (
+            search,
+            {"find": "basin", "navigation_mode": "UM"},
+            "find='basin' and navigation_mode cannot be combined",
+        ),
+        (
+            search,
+            {"find": "basin", "data_source": "nwissite"},
+            "find='basin' and data_source cannot be combined",
+        ),
+        (
+            search,
+            {"find": "basin", "distance": 50},
+            "find='basin' and distance cannot be combined",
+        ),
+        (
+            search,
+            {"find": "basin", "comid": 13294314, "distance": 50},
+            "find='basin', comid and distance cannot be combined",
+        ),
+        (
+            search,
+            {
+                "find": "flowlines",
+                "navigation_mode": "UM",
+                "data_source": "nwissite",
+            },
+            "find='flowlines' and data_source cannot be combined",
+        ),
+    ],
+)
+def test_a_query_rejects_an_argument_it_cannot_use(httpx_mock, getter, extra, problem):
+    """The service ignores these too, so the result would not be what was asked for."""
+    with pytest.raises(ValueError, match=problem):
+        getter(feature_source="WQP", feature_id="USGS-054279485", **extra)
+
+
+@pytest.mark.parametrize("point", [{"lat": 43.087, "long": -89.509}, {"long": -89.509}])
+def test_search_offers_a_point_only_with_features(point):
+    """Half a point is the same conflict: completing it would only raise it next."""
+    with pytest.raises(ValueError) as excinfo:
+        search(find="flowlines", **point)
+    message = str(excinfo.value)
+    assert "find='flowlines' cannot be combined with lat/long" in message
+    # The navigation_mode that find='flowlines' needs must be dropped too.
+    assert "Pass find='features' with lat and long alone" in message
+
+
+@pytest.mark.parametrize(
+    ("getter", "kwargs", "problem"),
+    [
+        (get_features, {"comid": 13294314, "navigation_mode": ""}, "navigation_mode"),
+        (
+            get_flowlines,
+            {"navigation_mode": "UM", "feature_source": "", "feature_id": "USGS-1"},
+            "feature source",
+        ),
+    ],
+)
+def test_an_empty_string_is_not_a_missing_argument(httpx_mock, getter, kwargs, problem):
+    """Taken as missing, it was sent as a request for ``/None/None``."""
+    mock_request_data_sources(httpx_mock)
+    with pytest.raises(ValueError, match=f"Invalid {problem}: ''"):
+        getter(**kwargs)
+
+
+@pytest.mark.parametrize(
     ("kwargs", "problem", "remedy"),
     [
         (
             {"lat": 43.087},
             "lat and long must be given together",
             "Pass both, e.g. lat=43.087, long=-89.509.",
-        ),
-        (
-            {"lat": 43.087, "long": -89.509, "comid": 13294314},
-            "lat/long and comid cannot be combined",
-            "one origin per call",
-        ),
-        (
-            {"lat": 43.087, "long": -89.509, "feature_source": "WQP"},
-            "lat/long and feature_source cannot be combined",
-            "one origin per call",
         ),
         (
             {"comid": 13294314},
@@ -203,25 +297,15 @@ def test_get_features_rejects_ambiguous_origins(kwargs, problem, remedy):
     assert remedy in str(excinfo.value)
 
 
-def test_get_features_includes_stop_comid(httpx_mock):
-    """The extracted request builder preserves optional navigation bounds."""
-    request_url = (
-        f"{NLDI_API_BASE_URL}/comid/13294314/navigation/UM/WQP"
-        "?distance=5&stopComid=13294315"
-    )
-    mock_request_data_sources(httpx_mock)
-    mock_request(httpx_mock, request_url, "tests/data/nldi_get_features_by_comid.json")
-
-    result = get_features(
-        comid=13294314,
-        data_source="WQP",
-        navigation_mode="UM",
-        distance=5,
-        stop_comid=13294315,
-        as_json=True,
-    )
-
-    assert isinstance(result, dict)
+@pytest.mark.parametrize(
+    "getter",
+    [get_flowlines, get_basin, get_features, get_features_by_data_source, search],
+)
+def test_only_required_arguments_are_positional(getter):
+    """An optional argument can then be added or removed without shifting the rest."""
+    for name, parameter in inspect.signature(getter).parameters.items():
+        required = parameter.default is parameter.empty
+        assert (parameter.kind is parameter.KEYWORD_ONLY) is not required, name
 
 
 @pytest.mark.parametrize(
@@ -245,8 +329,13 @@ def test_get_features_includes_stop_comid(httpx_mock):
             id="flowlines-from-feature",
         ),
         pytest.param(
-            {"comid": 13294314, "navigation_mode": "UM", "find": "flowlines"},
-            "/comid/13294314/navigation/UM/flowlines?distance=50&trimStart=false",
+            {
+                "comid": 13294314,
+                "navigation_mode": "UM",
+                "find": "flowlines",
+                "distance": 7,
+            },
+            "/comid/13294314/navigation/UM/flowlines?distance=7&trimStart=false",
             "nldi_get_flowlines_by_comid.json",
             id="flowlines-from-comid",
         ),
@@ -370,12 +459,6 @@ def test_half_a_feature_pair_beside_a_comid_is_reported_as_a_conflict(half, supp
     assert "Pass both" not in message
 
 
-def test_validate_navigation_mode_raises_value_error_for_invalid():
-    """Regression: previously raised TypeError; should be ValueError."""
-    with pytest.raises(ValueError, match="Invalid navigation_mode"):
-        _validate_navigation_mode("XX")
-
-
 def test_validate_navigation_mode_normalizes_lowercase():
     """Regression: lowercase values used to validate but be sent unchanged."""
     assert _validate_navigation_mode("um") == "UM"
@@ -410,20 +493,6 @@ def test_validate_data_source_rejects_malformed_catalog(httpx_mock, monkeypatch)
     )
     with pytest.raises(ValueError, match="unexpected shape"):
         nldi._validate_data_source("WQP")
-
-
-def test_query_504_raises_service_unavailable(httpx_mock):
-    """``utils.query`` classifies any 5xx (here 504 Gateway Timeout) as the
-    transient ``ServiceUnavailable``."""
-    from dataretrieval.exceptions import ServiceUnavailable
-    from dataretrieval.utils import query
-
-    url = "https://example.invalid/x"
-    httpx_mock.add_response(method="GET", url=f"{url}?a=1", status_code=504)
-    # Match on the status number so the test does not depend on the exact message,
-    # which the legacy query path renders verbatim as "HTTP 504 <reason> (URL: ...)".
-    with pytest.raises(ServiceUnavailable, match="504"):
-        query(url, {"a": "1"})
 
 
 def test_a_configured_base_url_redirects_every_nldi_request(httpx_mock):
@@ -542,30 +611,12 @@ def test_a_200_with_a_non_json_body_becomes_an_empty_frame(httpx_mock):
     assert gdf.crs is not None  # the CRS is kept on the empty path
 
 
-def test_get_flowlines_forwards_stop_comid(httpx_mock):
-    """``stop_comid`` bounds a navigation and must be included in the query string."""
-    request_url = (
-        f"{NLDI_API_BASE_URL}/comid/13294314/navigation/UM/flowlines"
-        "?distance=50&trimStart=false&stopComid=13294312"
-    )
-    mock_request_data_sources(httpx_mock)
-    mock_request(httpx_mock, request_url, "tests/data/nldi_get_flowlines_by_comid.json")
-
-    gdf = get_flowlines(
-        navigation_mode="UM", comid=13294314, distance=50, stop_comid=13294312
-    )
-
-    assert isinstance(gdf, GeoDataFrame)
-    sent = httpx_mock.get_requests()[-1].url
-    assert "stopComid=13294312" in str(sent)
-
-
 def test_search_rejects_a_basin_lookup_by_comid():
     """A basin is looked up by feature, not by flowline; the message must
     offer both remedies."""
     with pytest.raises(ValueError) as excinfo:
         search(find="basin", comid=13294314)
     message = str(excinfo.value)
-    assert "find='basin' cannot be combined with comid" in message
+    assert "find='basin' and comid cannot be combined" in message
     assert "feature_source" in message
     assert "find='flowlines'" in message

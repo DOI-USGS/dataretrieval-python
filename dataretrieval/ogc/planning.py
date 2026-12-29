@@ -347,17 +347,17 @@ class ChunkPlan:
         Byte budget for the request (URL + body): a hard ceiling every
         chunk must fit.
     max_chunks : int, optional
-        Hard cap on the plan's total chunk count (default ``1`` = off). ``1`` chunks
-        only as much as ``url_limit`` requires (the plan with the fewest chunks), so a
-        fitting request is a passthrough. A cap of ``2`` or more fans the plan out to up
-        to ``max_chunks`` chunks overall (the cartesian product across axes, never fewer
-        than the byte budget already forces). The cap applies to the plan as a whole,
-        so several multi-value axes can't multiply past it. The plan never
-        exceeds the cap and may fall below it when no whole split reaches it exactly.
+        Cap on the chunks the planner adds beyond the byte budget (default ``1`` =
+        off). ``1`` chunks only as much as ``url_limit`` requires (the plan with the
+        fewest chunks), so a fitting request is a passthrough. A cap of ``2`` or more
+        splits the plan further, to at most ``max_chunks`` chunks overall (the
+        cartesian product across axes). The cap applies to the plan as a whole, so
+        several multi-value axes can't multiply past it. Splitting further never
+        exceeds the cap and may fall below it when no whole split reaches it exactly,
+        but the byte budget alone can require more chunks than the cap.
         ``max_chunks`` is a chunk count, so a value below ``1`` (``0`` or negative) is a
-        caller error and raises ``ValueError``. Set from the
-        :func:`~dataretrieval.ogc.chunking.parallel_chunks` ``n``; see
-        :meth:`_refine`.
+        caller error and raises ``ValueError``. Set from the ``target_chunks``
+        setting; see :meth:`_refine`.
 
     Attributes
     ----------
@@ -484,11 +484,10 @@ class ChunkPlan:
         """
         Fan the plan out more finely than the byte budget alone requires.
 
-        This is what ``parallel_chunks`` controls: see
-        :func:`~dataretrieval.ogc.chunking.parallel_chunks` for when a caller
-        uses this, and :class:`ChunkPlan`'s ``max_chunks`` parameter for
-        the cap's contract (a total across all axes; a hard ceiling the plan
-        may stop below).
+        This is what the ``target_chunks`` setting controls. See
+        :class:`ChunkPlan`'s ``max_chunks`` parameter for the cap's contract (a
+        total across all axes; a ceiling on further splitting that the plan may
+        stop below).
 
         Implementation. Each split multiplies the plan by ``(k+1)/k`` for the chosen
         axis (adding ``total // k`` chunks, not one), so a split is taken only when it
@@ -504,7 +503,7 @@ class ChunkPlan:
         Parameters
         ----------
         max_chunks : int
-            The ``parallel_chunks(n)`` value; see :class:`ChunkPlan`'s
+            The ``target_chunks(n)`` value; see :class:`ChunkPlan`'s
             ``max_chunks`` parameter for the full contract.
         """
         if max_chunks <= 1:

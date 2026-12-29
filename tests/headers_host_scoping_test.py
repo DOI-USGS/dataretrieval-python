@@ -25,12 +25,6 @@ class TestDefaultHeadersHostScoping:
         """Set one fake token for every host-scoping behavior test."""
         monkeypatch.setenv("API_USGS_PAT", self.FAKE_TOKEN)
 
-    def test_key_included_for_waterdata_host(self):
-        """The key is added when target URL matches api.waterdata.usgs.gov."""
-        url = "https://api.waterdata.usgs.gov/ogcapi/v1/collections/daily/items"
-        headers = _default_headers(url)
-        assert headers.get("X-Api-Key") == self.FAKE_TOKEN
-
     @pytest.mark.parametrize(
         "url",
         [

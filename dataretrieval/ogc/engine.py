@@ -50,7 +50,12 @@ from dataretrieval.ogc.requests import (
     _switch_arg_id,
     _switch_properties_id,
 )
-from dataretrieval.ogc.shaping import GEOPANDAS, _finalize_ogc, _get_resp_data
+from dataretrieval.ogc.shaping import (
+    GEOPANDAS,
+    _decode_page,
+    _finalize_ogc,
+    _get_resp_data,
+)
 from dataretrieval.transport.fanout import FanOut
 from dataretrieval.transport.links import resolve_next_url
 from dataretrieval.transport.pagination import paginate
@@ -130,7 +135,7 @@ def _ogc_parse_response(
     ``while cursor is not None`` terminates, because an empty href
     ``is not None`` and would never end pagination.
     """
-    body = resp.json()
+    body = _decode_page(resp)
     return (
         _get_resp_data(
             resp,
@@ -286,7 +291,7 @@ def get_ogc_data(
     # Enforce a positive integer before any request: a float (even ``10.0``) or
     # ``bool`` would pass a bare ``< 1`` check and then raise an unclear
     # ``TypeError`` from ``pd.DataFrame.head`` after the HTTP requests have
-    # already been sent. Shared with ``parallel_chunks(n)`` via the helper.
+    # already been sent. Shared with ``target_chunks(n)`` via the helper.
     if max_rows is not None:
         _require_positive_int(max_rows, "max_rows")
 

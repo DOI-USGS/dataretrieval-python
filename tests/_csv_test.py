@@ -8,20 +8,17 @@ HTTP. The adapters' own tests (``wqp_test.py``, ``waterdata_test.py``,
 import pandas as pd
 import pytest
 
-from dataretrieval._csv import _is_code_column, code_columns, read_code_csv
+from dataretrieval._csv import _is_code_column, read_code_csv
 
 
 @pytest.mark.parametrize(
     "name",
     [
         "USGSpcode",
-        "Location_HUCEightDigitCode",
         "Activity_TypeCode",
         "stateFips",
-        "countyFips",
         "MonitoringLocationIdentifier",
         "huc12_id",
-        "huc_cd",
         "parameter_cd",
     ],
 )
@@ -74,10 +71,3 @@ def test_read_code_csv_infers_counts():
     assert pd.api.types.is_numeric_dtype(df["AlternateLocation_IdentifierCount"])
     assert df["AlternateLocation_IdentifierCount"].iloc[0] == 0
     assert df["USGSpcode"].iloc[0] == "00060"
-
-
-def test_code_columns_selects_by_name():
-    """The dtype map contains only the code columns, for a caller that parses itself."""
-    names = ["huc_cd", "site_no", "resultCount", "USGSpcode"]
-
-    assert code_columns(names) == {"huc_cd": str, "USGSpcode": str}

@@ -18,6 +18,9 @@ REMOVALS: dict[str, str] = {
     "waterdata.get_cql(service=)": "2027-08-09",
     "wateruse": "2027-08-11",
     "ogc.interruptions": "2027-08-25",
+    # Every public name of the setting renamed to target_chunks (ADR 0015): the
+    # two context managers, the configuration keyword, and the file key.
+    "parallel_chunks": "2027-12-11",
     # The service sets this date. v0 of the collection serves these
     # filters until June 2027, and the shim stops working when that endpoint is
     # retired (https://waterdata.usgs.gov/blog/api-v1-release/).
