@@ -6,9 +6,8 @@ next request, with that request's headers and API key. Three pagination loops (t
 engine's ``links`` array, the ratings STAC pagination, and Water Use's ``Link:`` header)
 each need the same things of it before it is used: parse it, resolve a relative
 reference against the page it came from, reject a host the caller did not request,
-reject a link that leaves ``https`` for plain ``http``, and
-drop any embedded ``user:pass@`` (which ``httpx2`` would otherwise turn into an
-``Authorization: Basic`` header).
+keep a link from an ``https`` page on ``https``, and drop any embedded ``user:pass@``
+(which ``httpx2`` would otherwise turn into an ``Authorization: Basic`` header).
 
 They had three implementations of that policy, and the three differed: only two
 resolved relative references, only two rejected an unparseable link, and each
@@ -50,8 +49,8 @@ def resolve_next_url(
     """Return *href* as a URL safe to request, or raise if it is not.
 
     ``response.url`` is read only when it is needed: to resolve a relative reference,
-    as the default acceptable host, or to check that a plain ``http`` link did not
-    come from an ``https`` page. A caller that names its own acceptable hosts and
+    as the default acceptable host, or to check whether a plain ``http`` link came
+    from an ``https`` page. A caller that names its own acceptable hosts and
     receives an absolute ``https`` link never reads it, which keeps this usable on a
     response whose request was never attached.
 
@@ -80,7 +79,9 @@ def resolve_next_url(
     Returns
     -------
     str
-        An absolute URL on an acceptable host, with no embedded credentials.
+        An absolute URL on an acceptable host, with no embedded credentials. A plain
+        ``http`` link from an ``https`` page is changed to ``https``, or refused if
+        it names a port.
     """
     try:
         target = httpx2.URL(href)
@@ -120,6 +121,10 @@ def resolve_next_url(
         # passes in that case, so strip it.
         final = without_embedded_credentials(target)
     if final.scheme == "http" and _page_url(response).scheme == "https":
+        # A server behind a TLS proxy often writes its links as http. A port in the
+        # link belongs to http, so there is no https URL to use instead.
+        if final.port is None:
+            return str(final.copy_with(scheme="https"))
         raise error(
             f"Not following a next-page link that drops HTTPS: the {service} "
             f"response served over https points at {final.copy_with(query=None)}. "

@@ -672,7 +672,7 @@ _FETCHES = [pytest.param(_sync_get, id="sync"), pytest.param(_async_get, id="asy
 
 
 class TestHttpsDowngrade:
-    """Nothing fetched over https is followed onto plain http."""
+    """No redirect or next-page link leads from https to plain http."""
 
     @staticmethod
     def _redirecting(location: str, seen: list[httpx2.Request]):
@@ -751,11 +751,12 @@ class TestHttpsDowngrade:
         assert response.status_code == 200
         assert [str(r.url) for r in seen] == [start, location]
 
-    def test_next_page_link_onto_http_is_refused(self):
+    def test_next_page_link_onto_an_http_port_is_refused(self):
+        """The port belongs to http, so the link cannot be changed to https."""
         page = _response(url="https://api.waterdata.usgs.gov/ogcapi/v1/items")
         with pytest.raises(DataRetrievalError, match="drops HTTPS") as excinfo:
             resolve_next_url(
-                "http://api.waterdata.usgs.gov/ogcapi/v1/items?offset=10&sig=secret",
+                "http://api.waterdata.usgs.gov:8080/items?offset=10&sig=secret",
                 page,
                 service="OGC",
             )
@@ -771,6 +772,22 @@ class TestHttpsDowngrade:
                 "http://mirror.example/items?offset=10",
                 id="http-base",
             ),
+            # A server that redirects to https, or is behind a TLS proxy, can still
+            # write its links as http.
+            pytest.param(
+                "https://mirror.example/items",
+                "http://a:b@mirror.example/items?offset=10",
+                {},
+                "https://mirror.example/items?offset=10",
+                id="changed-to-https",
+            ),
+            pytest.param(
+                "https://mirror.example/items",
+                "http://mirror.example:80/items?offset=10",
+                {},
+                "https://mirror.example/items?offset=10",
+                id="default-port-changed-to-https",
+            ),
             # The rewrite already upgrades the scheme, so it is not refused.
             pytest.param(
                 "https://api.water.usgs.gov/items",
@@ -784,7 +801,7 @@ class TestHttpsDowngrade:
             ),
         ],
     )
-    def test_next_page_links_that_do_not_drop_https_are_followed(
+    def test_next_page_links_that_keep_or_gain_https_are_followed(
         self, page_url, href, options, expected
     ):
         page = _response(url=page_url)
