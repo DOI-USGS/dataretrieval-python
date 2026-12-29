@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from importlib.metadata import PackageNotFoundError
@@ -15,8 +16,9 @@ from dataretrieval.credentials import (
     api_key,
     strip_api_key_from_untrusted_host,
     strip_api_key_from_untrusted_host_async,
+    without_embedded_credentials,
 )
-from dataretrieval.exceptions import NetworkError
+from dataretrieval.exceptions import DataRetrievalError, NetworkError
 
 # Re-exported for the adapters that import credential policy through the
 # transport module they already import. ``dataretrieval.credentials`` is the
@@ -71,10 +73,63 @@ def default_headers(target_url: str | httpx2.URL | None = None) -> dict[str, str
     return headers
 
 
+def refuse_downgrade_redirect(response: httpx2.Response) -> None:
+    """Raise instead of following a redirect from ``https`` to plain ``http``.
+
+    The API key is already withheld from an ``http`` hop, but the response would still
+    arrive unencrypted. Installed as a *response* hook because ``httpx2`` runs those on
+    every hop before it builds the redirect request.
+    """
+    if not response.has_redirect_location:
+        return
+    source = response.request.url
+    if source.scheme != "https":
+        return
+    try:
+        target = source.join(response.headers["Location"])
+    except httpx2.InvalidURL:
+        # httpx2 rejects the location itself when it builds the next request.
+        return
+    if target.scheme == "http":
+        raise DataRetrievalError(
+            f"Not following a redirect from HTTPS to plain HTTP: {source.host} "
+            f"redirected {without_embedded_credentials(source).copy_with(query=None)} "
+            f"to {without_embedded_credentials(target).copy_with(query=None)}. "
+            f"The response would "
+            f"arrive unencrypted and could be altered in transit. Retrying will not "
+            f"help; report this to the service operator."
+        )
+
+
+async def refuse_downgrade_redirect_async(response: httpx2.Response) -> None:
+    """Async-client form of :func:`refuse_downgrade_redirect`."""
+    refuse_downgrade_redirect(response)
+
+
 HTTPX_ASYNC_DEFAULTS: dict[str, Any] = {
     **HTTPX_DEFAULTS,
-    "event_hooks": {"request": [strip_api_key_from_untrusted_host_async]},
+    "event_hooks": {
+        "request": [strip_api_key_from_untrusted_host_async],
+        "response": [refuse_downgrade_redirect_async],
+    },
 }
+
+
+def _warn_if_unverified(options: dict[str, Any]) -> None:
+    """Warn when a client is about to skip certificate verification."""
+    if options.get("verify") is False:
+        warnings.warn(
+            "ssl_check=False turns off TLS certificate verification, so anyone on the "
+            "network path can impersonate the service and alter the data returned. If "
+            "your network inspects TLS with its own root certificate, add that "
+            "certificate to the operating system's trust store, or point the "
+            "SSL_CERT_FILE environment variable at a bundle that contains it, and "
+            "leave ssl_check=True.",
+            UserWarning,
+            # Callers reach this through a retry closure or ``contextlib``, so no fixed
+            # level names the user's frame; attribute it to this module instead.
+            stacklevel=2,
+        )
 
 
 def network_error(url: str | httpx2.URL, exc: httpx2.TransportError) -> NetworkError:
@@ -90,7 +145,17 @@ def get(url: str | httpx2.URL, **kwargs: Any) -> httpx2.Response:
         for key in ("follow_redirects", "timeout", "transport", "verify")
         if key in kwargs
     }
-    client_options["event_hooks"] = {"request": [strip_api_key_from_untrusted_host]}
+    # httpx2 runs response hooks on a redirect it will not follow, so the refusal is
+    # installed only on a client that follows them.
+    client_options["event_hooks"] = {
+        "request": [strip_api_key_from_untrusted_host],
+        "response": (
+            [refuse_downgrade_redirect]
+            if client_options.get("follow_redirects")
+            else []
+        ),
+    }
+    _warn_if_unverified(client_options)
     try:
         with httpx2.Client(**client_options) as client:
             return client.get(url, **kwargs)
@@ -102,5 +167,17 @@ def get(url: str | httpx2.URL, **kwargs: Any) -> httpx2.Response:
 async def open_async_client(**overrides: Any) -> AsyncIterator[httpx2.AsyncClient]:
     """Open a short-lived async client with redirect-safe shared defaults."""
     options = {**HTTPX_ASYNC_DEFAULTS, **overrides}
+    if not options.get("follow_redirects"):
+        # As in :func:`get`: a client that returns a redirect does not refuse it.
+        hooks = options.get("event_hooks", {})
+        options["event_hooks"] = {
+            **hooks,
+            "response": [
+                hook
+                for hook in hooks.get("response", [])
+                if hook is not refuse_downgrade_redirect_async
+            ],
+        }
+    _warn_if_unverified(options)
     async with httpx2.AsyncClient(**options) as client:
         yield client
