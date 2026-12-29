@@ -22,6 +22,7 @@ from dataretrieval.ogc.errors import _raise_for_non_200
 from dataretrieval.ogc.shaping import (
     GEOPANDAS,
     _attach_coordinates,
+    _decode_page,
     _empty_feature_frame,
     _geo_feature_frame,
 )
@@ -30,6 +31,20 @@ from dataretrieval.transport.pagination import run_paginated
 from dataretrieval.waterdata.endpoints import statistics_api_url
 
 __all__ = ["get_data"]
+
+# The columns that identify a statistic and hold its value. The service sends more
+# with each statistic.
+_STATISTIC_COLUMNS = [
+    "monitoring_location_id",
+    "parameter_code",
+    "unit_of_measure",
+    "parent_time_series_id",
+    "parent_statistic_id",
+    "parent_statistic_name",
+    "computation_id",
+    "computation",
+    "value",
+]
 
 
 def _handle_nesting(
@@ -52,7 +67,8 @@ def _handle_nesting(
     Returns
     -------
     pd.DataFrame
-        A DataFrame containing the flattened statistical data.
+        A DataFrame containing the flattened statistical data. A location
+        without statistics has one row, whose statistics columns are missing.
 
     Notes
     -----
@@ -88,6 +104,9 @@ def _handle_nesting(
         meta_prefix="",
         errors="ignore",
     )
+    if dat.empty:
+        # No location has statistics, so there is no record to name the columns.
+        dat = pd.DataFrame(columns=_STATISTIC_COLUMNS)
     dat.columns = dat.columns.str.split(".").str[-1]
 
     return df.merge(dat, on="monitoring_location_id", how="left")
@@ -263,7 +282,7 @@ def get_data(
     headers = req.headers
 
     def parse_response(resp: httpx2.Response) -> tuple[pd.DataFrame, str | None]:
-        body = resp.json()
+        body = _decode_page(resp)
         # Coerce falsy cursors ("", 0) to None so _paginate terminates.
         # USGS uses "next": null on the last page, but the coercion
         # also covers any "" sentinel a future schema might use.

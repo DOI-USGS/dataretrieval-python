@@ -35,6 +35,7 @@ _GETTERS = {
     "field-measurements-metadata": waterdata.get_field_measurements_metadata,
     "latest-continuous": waterdata.get_latest_continuous,
     "latest-daily": waterdata.get_latest_daily,
+    "latest-field-measurements": waterdata.get_latest_field_measurements,
     "monitoring-locations": waterdata.get_monitoring_locations,
     "peaks": waterdata.get_peaks,
     "time-series-metadata": waterdata.get_time_series_metadata,

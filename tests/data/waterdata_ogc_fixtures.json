@@ -665,6 +665,80 @@
   "numberReturned": 2,
   "type": "FeatureCollection"
  },
+ "latest-field-measurements": {
+  "features": [
+   {
+    "geometry": {
+     "coordinates": [
+      -89.35249999999999,
+      43.20888888888889
+     ],
+     "type": "Point"
+    },
+    "id": "c63fad7b-7cd1-4bf8-9a10-a980bc756ae9",
+    "properties": {
+     "approval_status": "Provisional",
+     "control_condition": "Vegetation - Light",
+     "day": 5,
+     "field_measurements_series_id": "086122bb-eab3-4b8d-8d6b-ae950508d969",
+     "field_visit_id": "ebb29fea-1c93-4e8d-8eba-667f847e27c8",
+     "last_modified": "2026-12-22T20:57:37.859014+00:00",
+     "measurement_rated": null,
+     "measuring_agency": "WI034",
+     "monitoring_location_id": "USGS-05427718",
+     "month": 10,
+     "observing_procedure": "Gage height, reference point",
+     "observing_procedure_code": "Z",
+     "parameter_code": "00065",
+     "qualifier": null,
+     "sublocation_identifier": null,
+     "time": "2026-10-05",
+     "time_of_day": "16:43:00+00:00",
+     "unit_of_measure": "ft",
+     "value": "1.19",
+     "vertical_datum": "None",
+     "year": 2026
+    },
+    "type": "Feature"
+   },
+   {
+    "geometry": {
+     "coordinates": [
+      -89.35249999999999,
+      43.20888888888889
+     ],
+     "type": "Point"
+    },
+    "id": "6415b6de-3f65-4d2f-9a0b-16e70e32c11b",
+    "properties": {
+     "approval_status": "Provisional",
+     "control_condition": "Clear",
+     "day": 22,
+     "field_measurements_series_id": "1d51bdc1-57cf-456b-b6b1-9ca27f1a7003",
+     "field_visit_id": "a19b1cae-4bf4-4945-a3a3-89141fad795a",
+     "last_modified": "2026-12-22T20:57:37.859014+00:00",
+     "measurement_rated": "Good",
+     "measuring_agency": "USGS",
+     "monitoring_location_id": "USGS-05427718",
+     "month": 12,
+     "observing_procedure": "Mid-section",
+     "observing_procedure_code": "Z",
+     "parameter_code": "00060",
+     "qualifier": null,
+     "sublocation_identifier": null,
+     "time": "2026-12-22",
+     "time_of_day": "17:13:33+00:00",
+     "unit_of_measure": "ft^3/s",
+     "value": "16.4",
+     "vertical_datum": "None",
+     "year": 2026
+    },
+    "type": "Feature"
+   }
+  ],
+  "numberReturned": 2,
+  "type": "FeatureCollection"
+ },
  "method-categories": {
   "features": [
    {

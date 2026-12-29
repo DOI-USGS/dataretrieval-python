@@ -14,7 +14,7 @@ from __future__ import annotations
 import logging
 import re
 import warnings
-from typing import Any
+from typing import Any, cast
 
 import httpx2
 import pandas as pd
@@ -59,9 +59,10 @@ def _empty_feature_frame(
     collection schema; page-level empty frames intentionally have no schema columns.
     """
     result_columns = list(columns or [])
-    if not include_geometry:
+    if not geopd:
+        # ``_plain_feature_frame`` adds ``geometry`` after the properties.
         result_columns = [name for name in result_columns if name != "geometry"]
-    elif "geometry" not in result_columns:
+    if include_geometry and "geometry" not in result_columns:
         result_columns.append("geometry")
 
     data = {name: pd.Series(dtype=object) for name in result_columns}
@@ -116,6 +117,23 @@ def _spatial_feature_frame(features: list[dict[str, Any]]) -> pd.DataFrame:
     df = _geo_feature_frame(features)
     df["id"] = [f.get("id") for f in features]
     return df[["id"] + [col for col in df.columns if col != "id"]]
+
+
+def _decode_page(resp: httpx2.Response) -> dict[str, Any]:
+    """Decode a page of features, holding each distinct string once.
+
+    Decoding makes a new object for every value, and most columns repeat a few
+    ids and codes on every row. Without PyArrow, a DataFrame keeps those objects.
+    """
+    seen: dict[str, str] = {}
+
+    def share(obj: dict[str, Any]) -> dict[str, Any]:
+        for key, value in obj.items():
+            if isinstance(value, str):
+                obj[key] = seen.setdefault(value, value)
+        return obj
+
+    return cast("dict[str, Any]", resp.json(object_hook=share))
 
 
 def _get_resp_data(
