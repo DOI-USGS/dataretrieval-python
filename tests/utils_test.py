@@ -601,27 +601,37 @@ class TestFormatDatetime:
         assert out["datetime"][0].hour == 15
         assert out["datetime"][1].hour == 14
 
-    def test_warns_and_keeps_going_when_a_timestamp_will_not_parse(self):
-        """An unparseable row becomes NaT rather than failing the whole frame,
-        but dropping timestamps would return an incomplete frame with
-        nothing to mark the gap, so it warns and names the columns to
-        check."""
+    @pytest.mark.parametrize(
+        "date, time, zone",
+        [
+            (numpy.nan, "10:30", "EST"),
+            ("2018-01-24", numpy.nan, "EST"),
+            ("2018-01-24", "10:30", numpy.nan),
+            ("2018-01-24", "10:30", "UNKNOWN"),
+        ],
+    )
+    def test_warns_and_marks_only_the_incomplete_timestamp_as_nat(
+        self, date, time, zone
+    ):
         df = pd.DataFrame(
             {
-                # A missing date field, as an RDB row with an unrecorded
-                # sample date arrives. There is no ``errors="coerce"``, so a
-                # malformed *string* raises; only an absent value reaches here.
-                "sample_dt": ["2018-01-24", numpy.nan],
-                "sample_tm": ["10:30", "10:30"],
-                "sample_tz_cd": ["EST", "EST"],
+                "sample_dt": ["2018-01-24", date],
+                "sample_tm": ["10:30", time],
+                "sample_tz_cd": ["EST", zone],
             }
         )
 
         with pytest.warns(UserWarning, match="incomplete dates"):
             out = utils.format_datetime(df, "sample_dt", "sample_tm", "sample_tz_cd")
 
-        assert out["datetime"].isna().sum() == 1
-        assert out["datetime"].notna().sum() == 1
+        assert out["datetime"].iloc[0] == pd.Timestamp("2018-01-24T15:30Z")
+        assert pd.isna(out["datetime"].iloc[1])
+
+    def test_impossible_date_raises_instead_of_becoming_nat(self):
+        df = pd.DataFrame({"d": ["2018-02-30"], "t": ["10:30"], "z": ["EST"]})
+
+        with pytest.raises(ValueError):
+            utils.format_datetime(df, "d", "t", "z")
 
     def test_leaves_the_zone_column_as_it_was(self):
         """The codes used to be replaced by offsets, so a second call looked up
