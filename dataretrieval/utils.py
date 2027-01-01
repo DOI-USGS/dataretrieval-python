@@ -40,7 +40,8 @@ def format_datetime(
 ) -> pd.DataFrame:
     """Create a datetime field from separate date, time, and time zone fields.
 
-    Assumes ISO 8601.
+    Supply ISO 8601 dates and times and time zone codes from
+    ``dataretrieval.codes.tz``, such as ``EST`` or ``EDT``.
 
     Parameters
     ----------
@@ -58,6 +59,18 @@ def format_datetime(
     df: ``pandas.DataFrame``
         ``df`` itself, with a UTC 'datetime' column added. Its other columns
         are unchanged.
+
+    Raises
+    ------
+    ValueError
+        If a complete timestamp cannot be parsed, for example when the
+        date is February 30.
+
+    Warns
+    -----
+    UserWarning
+        If a date, time, or time zone is missing or a time zone code is
+        unrecognized. The affected rows have ``NaT`` in ``datetime``.
 
     """
     df["datetime"] = pd.to_datetime(
